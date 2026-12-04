@@ -3,6 +3,7 @@
 
     python3.13 tools/mutants.py              # every mutant; exit 1 if any survives
     python3.13 tools/mutants.py A3 V5        # only these
+    python3.13 tools/mutants.py --jobs 4     # mutants at a time (default: half the CPU count; --jobs 1 is one after another)
 
 Each mutant is one small, plausible mistake in the app (a flipped sign, a removed guard, a wrong count). For each, a
 temporary copy of the repo is made (never the working tree), the mistake is put in, and the unit tests run; if they
@@ -11,9 +12,12 @@ killed when either fails, and survives when both pass. A mutant whose original t
 error, not a pass: the list must be updated with the code, so it cannot rot silently.
 
 Before any mutant, the unmutated copy must pass both, or the gate stops (a red baseline would kill every mutant).
-The copy is made under the system's temporary folder (set TMPDIR to choose it) and removed at the end.
+The copy is made under the system's temporary folder (set TMPDIR to choose it) and removed at the end. With --jobs N,
+N copies are made and N mutants run at once, each in its own copy with its own browser and local server; results are
+printed in the order of the list, whatever order they finish in.
 """
-import glob, os, shutil, subprocess, sys, tempfile, time
+import glob, os, queue, shutil, subprocess, sys, tempfile, time
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -32,9 +36,9 @@ MUTANTS = [
     ("S1", "src/store.js", "b.saved - a.saved", "a.saved - b.saved", 1, "Your lookups oldest first"),
     ("S2", "src/store.js", "const row = memory.get(key) || (await run('readonly', s => s.get(key))) || null;", "const row = memory.get(key) || null;", 1, "nothing read back from IndexedDB"),
     ("V1", "src/viewer.js", "const ball = this.style === 'ball' || (m.hetero && !m.radii);", "const ball = this.style !== 'ball' || (m.hetero && !m.radii);", 1, "drawing styles swapped"),
-    ("V2", "src/viewer.js", "if (this.labels && balls.length <= 400)", "if (this.labels && balls.length > 400)", 1, "labels never drawn on molecules"),
+    ("V2", "src/viewer.js", "if (this.labels && balls.length <= LABEL_LIMIT)", "if (this.labels && balls.length > LABEL_LIMIT)", 1, "labels never drawn on molecules"),
     ("V3", "src/viewer.js", "> Math.floor((i * m.z) / total);", ">= Math.floor((i * m.z) / total);", 1, "every nucleon proton-coloured"),
-    ("V4", "src/viewer.js", "new THREE.InstancedMesh(this.sphere, this.solid, list.length);", "new THREE.InstancedMesh(this.sphere, this.solid, Math.min(1, list.length));", 1, "one sphere drawn for many"),
+    ("V4", "src/viewer.js", "new THREE.InstancedMesh(this.sphere, material, list.length);", "new THREE.InstancedMesh(this.sphere, material, Math.min(1, list.length));", 1, "one sphere drawn for many"),
     ("V5", "src/viewer.js", "export const sticksFor = order => (order === 2 || order === 3 ? order : 1);", "export const sticksFor = order => 1;", 1, "double and triple bonds drawn single"),
     # 0.1.2: the code this change-set added or touched
     ("N1", "src/chem.js", "if (text.trim().length > chars)", "if (false)", 1, "formula length limit removed"),
@@ -52,7 +56,7 @@ MUTANTS = [
     ("N13", "src/store.js", "if (c.value?.v !== SCHEMA) c.delete();", "", 1, "rows of an older schema kept"),
     ("N14", "src/store.js", "    check(row.model);\n", "", 1, "stored models not checked on reading"),
     ("N15", "src/viewer.js", "if (o.isSprite) { drawn.labels++; return; }", "if (o.isSprite) return;", 1, "stats: labels not counted"),
-    ("N16", "src/viewer.js", "if (same(c, i, proton)) drawn.protons++;", "if (same(c, i, proton)) drawn.neutrons++;", 1, "stats: protons counted as neutrons"),
+    ("N16", "src/viewer.js", "if (same(c, i, proton)) { drawn.protons++;", "if (same(c, i, proton)) { drawn.neutrons++;", 1, "stats: protons counted as neutrons"),
     # 0.2.0 (change-set B): the science and data fixes
     ("B1", "src/chem.js", "neutrons: e.isotope.A - e.z", "neutrons: Math.round(e.mass) - e.z", 1, "neutrons from the rounded average mass again (BUG-026)"),
     ("B2", "src/app.js", "[k, v.r]", "[k, 1]", 1, "every ion drawn the same size (BUG-030)"),
@@ -69,6 +73,28 @@ MUTANTS = [
     ("B13", "src/app.js", "if (elements && /^\\d+$/.test(typed)) {", "if (false) {", 1, "an atomic number typed is not an element"),
     ("B14", "src/chem.js", "m += (p.iso || e.mass) * p.n;", "m += e.mass * p.n;", 1, "an isotope label does not change the molar mass"),
     # in the data build (a mutant under tools/ rebuilds data/ in the copy first; a build that refuses to finish kills it)
+    # change-set C (0.3.0, accessibility): each one a defect the audit found, put back
+    ("C1", "index.html", 'role="img" aria-labelledby="view-name title" ', "", 1, "the 3D picture has no name (B1)"),
+    ("C2", "src/app.js", "if (C && sameBuilt === C) {", "if (false) {", 1, "the list of matches rebuilt on a pick: focus lost (B2)"),
+    ("C3", "src/app.js", "  live.textContent = live.textContent === text ? text + '\\u00a0' : text;", "", 1, "nothing announced after a click (B5)"),
+    ("C4", "src/app.js", "if (S.sel !== before) focusTitle();", "focusTitle();", 1, "focus leaves the search box when nothing was found (B5)"),
+    ("C5", "styles.css", "@media (forced-colors: active) {", "@media (forced-colors: none-such) {", 1, "no forced-colours styles (B10)"),
+    ("C6", "src/boot.js", "m = localStorage.getItem('ml-motion');", "m = null;", 1, "the Motion choice is forgotten on reload (B11)"),
+    ("C7", "src/viewer.js", "if (e.target === canvas && !e.ctrlKey && document.activeElement !== canvas) e.stopPropagation();", "", 1, "the wheel zooms the picture while scrolling past it (B16)"),
+    ("C8", "src/app.js", "$('shot').hidden = false;", "", 1, "the printed page has no picture (B22)"),
+    ("C9", "styles.css", "width: 7px; height: 7px; background: var(--ink); clip-path: var(--cue); }", "width: 7px; height: 7px; background: var(--ink); }", 1, "every category's corner mark the same square (B7)"),
+    ("C10", "src/viewer.js", "uRim, 0.9 * smoothstep(", "uRim, 0.0 * smoothstep(", 1, "dark atoms without their light rim (B8)"),
+    ("C11", "src/app.js", "$('cells-more').setAttribute('aria-disabled', S.cells >= CELLS_MAX);", "", 1, "the block-size button does not say it is at its limit (B18)"),
+    ("C12", "src/app.js", "q.setAttribute('aria-invalid', 'true');", "", 1, "the search box not marked invalid (B12)"),
+    ("C13", "src/app.js", "'56>': 57, ", "", 1, "the arrow key skips the lanthanides (B17)"),
+    ("C14", "src/app.js", "const byHand = async fn => { pushNext = true;", "const byHand = async fn => { pushNext = false;", 1, "Back leaves the page instead of going to the last molecule (B20)"),
+    ("C15", "src/viewer.js", "if (protons.length) this.spheres(protons, 'nucleons', this.plus);", "if (protons.length) this.spheres(protons, 'nucleons');", 1, "protons told from neutrons by colour only (B7)"),
+    ("C16", "src/app.js", "    e.preventDefault();\n    const target = $('view').hidden", "    const target = $('view').hidden", 1, "the skip link changes the address (B6)"),
+    ("C17", "src/app.js", "document.body.classList.add('no-3d');", "", 1, "dead viewer controls shown without WebGL (B13)"),
+    ("C18", "src/viewer.js", "this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));", "", 2, "the picture blurred after browser zoom (B21)"),
+    ("C19", "src/app.js", "onLost: lost => { $('lost').hidden = !lost; }", "onLost: () => {}", 1, "a lost picture is not explained (B14)"),
+    ("C20", "src/app.js", "$('labels').setAttribute('aria-disabled', tooMany);", "", 1, "Labels above 400 atoms does nothing and does not say why (B19)"),
+    ("C21", "src/app.js", "const work = d => { working += d;", "const work = d => { working = 0;", 1, "the page never says it is working, so the check's wait after a click is a race (BUG-049)"),
     ("B15", "tools/crystal.py", "math.sqrt(3) / 2 * a * a * a * c_over_a", "a * a * a * c_over_a", 1, "hcp cell volume wrong: the density assertion must stop the build"),
     ("B16", "tools/build_data.py", "row = min(rows, key=lambda r: (abs(ROMAN[r[\"cn\"]] - want), ROMAN[r[\"cn\"]]))", "row = rows[0]", 1, "ionic radius for the wrong coordination number"),
 ]
@@ -95,19 +121,45 @@ def gates(copy, build=False):
     if rc:
         fails = [l for l in out.splitlines() if l.startswith("✖") and "failing tests" not in l]
         return False, None, f"unit tests: {fails[0] if fails else out.strip().splitlines()[-1]}"
-    rc, out = run([PY, str(copy / "tools" / "check_layout.py"), "--smoke", "--fail-fast"], copy, 600)
+    rc, out = run([PY, str(copy / "tools" / "check_layout.py"), "--smoke", "--fail-fast", "--jobs", "1"], copy, 600)
     lines = [l for l in out.splitlines() if l.startswith(("FAIL ", "LAYOUT "))]
     return True, rc == 0, f"layout: {lines[0] if lines else out.strip().splitlines()[-1] if out.strip() else rc}"
 
 
+def one(mid, f, old, new, what, copies):
+    """Put one mutant into a free copy, run the gates, put the copy back: (killed, the line to print)."""
+    copy = copies.get()
+    try:
+        path = copy / f
+        original = path.read_text()
+        path.write_text(original.replace(old, new))
+        t0 = time.time()
+        build = f.startswith("tools/")
+        unit_ok, layout_ok, why = gates(copy, build)
+        path.write_text(original)
+        if build:                                                  # put the unmutated data back for the next mutant
+            rc, out = run([PY, str(copy / "tools" / "build_data.py"), "--offline"], copy, 300)
+            if rc:
+                raise RuntimeError(f"the unmutated build fails after {mid}: {out.strip().splitlines()[-1:]}")
+        killed = not unit_ok or layout_ok is False
+        return killed, f"{'killed  ' if killed else 'SURVIVED'} {mid:<4} {what:<62} {time.time() - t0:5.1f} s  {why if killed else ''}"[:220]
+    finally:
+        copies.put(copy)
+
+
 def main():
-    pick = set(sys.argv[1:])
+    args = sys.argv[1:]
+    jobs = max(1, (os.cpu_count() or 2) // 2)
+    if "--jobs" in args:
+        i = args.index("--jobs"); jobs = max(1, int(args[i + 1])); del args[i:i + 2]
+    pick = set(args)
     chosen = [m for m in MUTANTS if not pick or m[0] in pick]
     if pick - {m[0] for m in MUTANTS}:
         sys.exit(f"unknown mutant ids: {sorted(pick - {m[0] for m in MUTANTS})}")
+    jobs = min(jobs, len(chosen))
     start = time.time()
     with tempfile.TemporaryDirectory(prefix="molecule-lab-mutants-") as tmp:
-        copy = Path(tmp) / "repo"
+        copy = Path(tmp) / "repo0"
         shutil.copytree(ROOT, copy, ignore=IGNORE)
         # every original text must still be in its file the stated number of times
         stale = [(mid, f, n, (copy / f).read_text().count(old)) for mid, f, old, new, n, _ in chosen if (copy / f).read_text().count(old) != n]
@@ -119,27 +171,27 @@ def main():
         if not (unit_ok and layout_ok):
             print(f"ERROR baseline: the unmutated copy fails ({why}); fix that first")
             sys.exit(1)
-        print(f"baseline: unit tests and layout smoke pass ({time.time() - start:.0f} s)")
+        print(f"baseline: unit tests and layout smoke pass ({time.time() - start:.0f} s); {jobs} at a time", flush=True)
+        copies = queue.Queue()
+        copies.put(copy)
+        for k in range(1, jobs):                                   # one copy per mutant running at once, from the baseline copy
+            other = Path(tmp) / f"repo{k}"
+            shutil.copytree(copy, other)
+            copies.put(other)
         survived = []
-        for mid, f, old, new, n, what in chosen:
-            path = copy / f
-            original = path.read_text()
-            path.write_text(original.replace(old, new))
-            t0 = time.time()
-            build = f.startswith("tools/")
-            unit_ok, layout_ok, why = gates(copy, build)
-            path.write_text(original)
-            if build:                                                  # put the unmutated data back for the next mutant
-                rc, out = run([PY, str(copy / "tools" / "build_data.py"), "--offline"], copy, 300)
-                if rc:
-                    sys.exit(f"ERROR: the unmutated build fails after {mid}: {out.strip().splitlines()[-1:]}")
-            killed = not unit_ok or layout_ok is False
-            if not killed:
-                survived.append(mid)
-            print(f"{'killed  ' if killed else 'SURVIVED'} {mid:<4} {what:<62} {time.time() - t0:5.1f} s  {why if killed else ''}"[:220])
+        with ThreadPoolExecutor(jobs) as ex:
+            futures = [(m[0], ex.submit(one, m[0], m[1], m[2], m[3], m[5], copies)) for m in chosen]
+            for mid, fut in futures:                               # printed in list order
+                try:
+                    killed, line = fut.result()
+                except RuntimeError as e:
+                    sys.exit(f"ERROR: {e}")
+                if not killed:
+                    survived.append(mid)
+                print(line, flush=True)
     total = len(chosen)
     print(f"{'MUTANTS OK' if not survived else 'MUTANTS FAIL'}: {total - len(survived)} of {total} killed"
-          + (f", survived: {' '.join(survived)}" if survived else "") + f" ({time.time() - start:.0f} s)")
+          + (f", survived: {' '.join(survived)}" if survived else "") + f" ({time.time() - start:.0f} s, {jobs} at a time)")
     sys.exit(1 if survived else 0)
 
 

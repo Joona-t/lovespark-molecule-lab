@@ -1,4 +1,6 @@
 # Every gate on a clean Linux machine. Locally the same gates run with tools/gates.sh.
+# Four jobs side by side: the browser gates are slow on a runner without a graphics card (about 2 s a page state),
+# and one job for all of them had reached 59 of its 90 minutes at 0.2.0.
 name: check
 on:
   push:
@@ -6,9 +8,9 @@ on:
 permissions:
   contents: read
 jobs:
-  gates:
+  quick:
     runs-on: ubuntu-24.04   # pinned: Playwright 1.60 has no browser build for the newer image that ubuntu-latest now points to
-    timeout-minutes: 90
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -22,19 +24,35 @@ jobs:
       - name: Offline rebuild is byte-identical
         run: python3 tools/build_data.py --offline && git diff --exit-code data/
       - name: Vendor checksums
-        run: sha256sum -c vendor/SHA256SUMS
+        run: sha256sum -c vendor/SHA256SUMS && (cd tools/vendor && sha256sum -c SHA256SUMS)
       - name: No local paths
         # the brackets match the same text but keep this file from matching itself
         run: "! git grep -nE '(^|[^A-Za-z0-9._-])(/User[s]/[^/]+/|/hom[e]/[^/]+/)|claude-[0-9]+|scratch-workspace[s]'"
+  browser:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Layout check
+            run: python tools/check_layout.py --jobs "$(nproc)"
+          - name: Injected defects are caught
+            run: MOL_INJECT_DEFECT=1 python tools/check_layout.py --quick --jobs "$(nproc)" && MOL_INJECT_DEFECT=2 python tools/check_layout.py --quick --jobs "$(nproc)"
+          - name: Mutation gate
+            run: python tools/mutants.py --jobs "$(nproc)"
+    name: ${{ matrix.name }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
       - name: Install the check's tools
         run: |
           python -m pip install -r tools/requirements-check.txt
           python -m playwright install --with-deps chromium
-      - name: Layout check
-        run: python tools/check_layout.py
-      - name: Injected defect 1 is caught
-        run: MOL_INJECT_DEFECT=1 python tools/check_layout.py --quick
-      - name: Injected defect 2 is caught
-        run: MOL_INJECT_DEFECT=2 python tools/check_layout.py --quick
-      - name: Mutation gate
-        run: python tools/mutants.py
+      - name: ${{ matrix.name }}
+        run: ${{ matrix.run }}

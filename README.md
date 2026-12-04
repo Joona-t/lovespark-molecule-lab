@@ -39,7 +39,25 @@ A formula that does not compile gets a plain message that says where it went wro
 - **The pure element.** What the element is at room temperature and normal pressure: a metal crystal, a molecule such as O2 or S8, single atoms of a noble gas, graphite for carbon, the spiral chains of selenium and tellurium. Crystal cells come from published records (the Crystallography Open Database) or ASE, and each is checked against the element's density. You can grow a crystal block to 3 cells wide.
 - **Molecules and crystals.** Compounds in ball and stick or space filling, with labels if you want them. Salts with lattice data are drawn as an ion crystal with each ion at its own size (Shannon's ionic radii). Quartz and graphite are drawn from their published cells.
 
-Drag to turn, scroll or pinch to zoom. With the keyboard, the arrow keys turn, `+` and `−` zoom and `0` resets.
+Drag to turn. To zoom, scroll while the picture has focus or hold Ctrl and scroll; on a touch screen two fingers turn and pinch, and one finger scrolls the page. The buttons under the picture turn, tilt and zoom (hold one to keep going), and on the focused picture the arrow keys turn, `+` and `−` zoom and `0` resets.
+
+## Accessibility
+
+Aimed at WCAG 2.2 level AA. What is built in (0.3.0):
+
+- **The picture has words.** The 3D picture is an image named after what it shows (`role="img"`, labelled "3D picture:" and the title). Under it a description counts the atoms and bonds and says what each atom is bonded to, so ethanol and dimethyl ether read differently; for larger molecules the bonds are summed by kind and every atom is listed in a disclosure.
+- **Nothing needs dragging.** Six buttons turn, tilt and zoom; they repeat while held. The hint under them lists only what works on the device in use.
+- **Focus stays where you acted.** Picking an element, a chip, a view or another match keeps focus on that control and a status message says what is shown ("Showing dimethyl ether, 2 of 2"). Only a typed search moves focus, to the title, fully in view. A control at its limit says so and keeps focus. After "forget all", focus goes to the search box. The skip link moves focus to the picture (or the title) and leaves the address alone.
+- **Colour is never the only cue.** Each element category has its own corner mark (circle, square, diamond, triangles, plus, cross, hexagon, bar, star) on the table and in the legend; protons carry a "+" in the atom view. Dark atoms get a light rim, and shell rings and cell outlines are solid tubes, at 3:1 or more against the stage in every theme.
+- **Errors say where.** A formula that does not compile is caught before anything is sent; the message names the character ("the 5th character"), the field is marked invalid and the fault is selected.
+- **The periodic table** moves by arrow keys in reading order through the lanthanides and actinides; Home and End go to the ends of a row, Ctrl+Home and Ctrl+End to hydrogen and oganesson. Each element's name gives its period and group.
+- **Motion** has one control for the model and the glyph background, is remembered in this browser, starts off when the system asks for reduced motion, and follows a change of that setting. Turning the model stops its spin.
+- **Windows High Contrast (forced colours):** pressed and current states use system colours, categories keep their colours, the stage stays dark with a border.
+- **Also:** Back returns to the previous molecule; the picture stays sharp after browser zoom; without WebGL, or when the graphics driver drops the picture, the page says so and hides what cannot work; printing gives a white sheet with the picture redrawn for paper, the facts and the page's address; the search box takes 400 characters.
+
+The layout check runs axe-core 4.11.1 on every page state in every theme and size (zero violations), checks where focus is after every action, and measures the picture's edge against the stage on screenshots.
+
+**Not tested:** real screen readers (VoiceOver, NVDA, JAWS, TalkBack), Firefox and Safari (the checks run Chromium only), real phones and tablets (only emulated sizes), Windows High Contrast themes themselves (only Chromium's forced-colours emulation), and a real printer (only print emulation).
 
 ## Themes and fonts
 
@@ -62,7 +80,7 @@ Run every gate, in order, with one summary line at the end:
 tools/gates.sh
 ```
 
-It runs the unit tests, the offline rebuild (which must leave `data/` byte-identical), the checksums of the vendored three.js, a search for local paths, the full layout check, both injected-defect runs and the mutation gate. The sections below run them one at a time.
+It runs the unit tests, the offline rebuild (which must leave `data/` byte-identical), the checksums of the vendored three.js and axe-core, a search for local paths, the full layout check, both injected-defect runs and the mutation gate. The sections below run them one at a time.
 
 Rebuild the data in `data/`:
 
@@ -82,13 +100,14 @@ node --test tests/*.test.mjs
 Run the layout check. It needs Python 3.13 with the versions in `tools/requirements-check.txt` (Playwright and Pillow). It serves the repo itself and answers PubChem requests from `tools/cache/` and constructed stand-ins, so nothing leaves the machine.
 
 ```sh
-python3.13 tools/check_layout.py               # every theme, font and screen size, in 41 page states
+python3.13 tools/check_layout.py               # every theme, font and screen size, 78 page states each
+python3.13 tools/check_layout.py --jobs 4      # 4 combinations at a time (default: half the CPU count; --jobs 1 is serial)
 python3.13 tools/check_layout.py --quick       # theme font only
 python3.13 tools/check_layout.py --smoke       # one theme, one font, one size: every state in under a minute
 python3.13 tools/check_layout.py --shots DIR   # also saves screenshots to DIR
 ```
 
-It fails on sideways scroll, content cut off inside a box, text or controls running out of their card, text on text, small tap targets, low contrast measured on the painted pixels, a 3D picture that is missing or cut off, and a 3D scene that does not draw what the page says. The scene is counted from what is drawn, not from the model: one sphere per atom; in the atom view as many protons and electrons as the atomic number, and the right number of neutrons; two sticks per bond order in ball and stick and none in space filling; one label per atom when Labels is on. Each state also checks its message, title, list of matches, address, facts and notes, "Your lookups", and how many requests reached the stand-in PubChem (retries, timeouts and shared requests).
+It fails on axe-core violations (WCAG 2.0 to 2.2 A and AA, and best practice; axe's "needs review" items are counted and printed), focus that is not where it should be after an action, sideways scroll, content cut off inside a box, text or controls running out of their card, text on text, small tap targets, low contrast measured on the painted pixels, a 3D picture that is missing or cut off, and a 3D scene that does not draw what the page says. The scene is counted from what is drawn, not from the model: one sphere per atom; in the atom view as many protons and electrons as the atomic number, and the right number of neutrons; two sticks per bond order in ball and stick and none in space filling; one label per atom when Labels is on. Each state also checks its message, title, list of matches, address, facts and notes, "Your lookups", and how many requests reached the stand-in PubChem (retries, timeouts and shared requests).
 
 To prove the check still catches real defects, run it with past bugs put back. Each run passes only when the check reports the problems that defect must cause, and prints `INJECT 1 OK` or `INJECT 2 OK`; `BROKEN` means the check has gone blind to it:
 
@@ -101,8 +120,10 @@ MOL_INJECT_DEFECT=2 python3.13 tools/check_layout.py --quick   # the app's guard
 The mutation gate puts small mistakes into a temporary copy of the app, one at a time (a flipped sign, a removed guard, a wrong count), and runs the unit tests and the smoke check on each. Every mistake must be caught:
 
 ```sh
-python3.13 tools/mutants.py
+python3.13 tools/mutants.py            # --jobs N runs N mutants at once, each in its own copy
 ```
+
+`tools/vendor/` holds the check's copy of axe-core 4.11.1 (MPL-2.0, with its licence files and `SHA256SUMS`). It is a test tool and is never served to the page.
 
 `tools/vendor_three.sh` says how `vendor/` was made from three.js 0.187.0 and checks it against `vendor/SHA256SUMS`.
 

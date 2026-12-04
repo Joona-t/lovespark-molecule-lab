@@ -11,7 +11,7 @@
 </head>
 <body>
 <canvas id="glyphField" aria-hidden="true"></canvas>
-<a class="skip" href="#view">Skip to the 3D viewer</a>
+<a class="skip" id="skip" href="#view">Skip to the 3D viewer</a>
 
 <header class="top">
   <div class="brand">
@@ -38,22 +38,26 @@
 </header>
 
 <main class="wrap">
+  <p id="live" class="sr" role="status" aria-live="polite"></p>
   <section class="card find" aria-labelledby="find-h">
     <h2 id="find-h" class="h-small">Type a composition or a name</h2>
     <form id="search" class="search" autocomplete="off">
       <label class="sr" for="q">A formula such as C2H6O, or the name of an element or compound</label>
-      <input id="q" name="q" type="search" list="known" placeholder="C2H6O, salt, iron" spellcheck="false" autocapitalize="off" autocorrect="off" maxlength="120">
+      <input id="q" name="q" type="search" list="known" placeholder="C2H6O, salt, iron" spellcheck="false" autocapitalize="off" autocorrect="off" maxlength="400">
       <datalist id="known"></datalist>
       <button class="btn" type="submit">Build it</button>
     </form>
     <p id="msg" class="msg" role="status" aria-live="polite"></p>
-    <div class="shelf">
-      <h3 class="shelf-h">Built in <button id="more" class="link" type="button" aria-expanded="false" aria-controls="picks">Show all</button></h3>
-      <ul id="picks" class="chips short" aria-label="Built-in compounds"></ul>
+    <div id="down" class="down" hidden>
+      <button id="reload" class="btn" type="button">Reload</button>
+    </div>
+    <div class="shelf" id="picks-shelf">
+      <div class="shelf-row"><h3 id="picks-h" class="shelf-h">Built in</h3><button id="more" class="link" type="button" aria-expanded="false" aria-controls="picks">Show all</button></div>
+      <ul id="picks" class="chips short" aria-labelledby="picks-h"></ul>
     </div>
     <div class="shelf" id="mine-shelf" hidden>
-      <h3 class="shelf-h">Your lookups <button id="forget" class="link" type="button" aria-label="Forget all compounds and formula searches kept in this browser">forget all</button></h3>
-      <ul id="mine" class="chips" aria-label="Compounds you looked up"></ul>
+      <div class="shelf-row"><h3 id="mine-h" class="shelf-h">Your lookups</h3><button id="forget" class="link" type="button" aria-label="Forget all compounds and formula searches kept in this browser">forget all</button></div>
+      <ul id="mine" class="chips" aria-labelledby="mine-h"></ul>
       <p id="mine-only-searches" class="hint" hidden>Only formula searches are kept so far. They open offline next time.</p>
     </div>
   </section>
@@ -64,37 +68,55 @@
         <p id="kind" class="kicker"></p>
         <h2 id="title" tabindex="-1">Loading…</h2>
       </div>
-      <p id="formula" class="formula" aria-label="Formula"></p>
+      <p id="formula" class="formula"></p>
     </div>
     <div id="same" class="same" hidden>
       <h3 id="same-h" class="shelf-h"></h3>
       <ul id="same-list" class="chips" aria-labelledby="same-h"></ul>
     </div>
-    <div id="views" class="seg" role="group" aria-label="What to show" hidden>
-      <button type="button" id="view-atom" aria-pressed="true">The atom</button>
-      <button type="button" id="view-form" aria-pressed="false" title="The pure element at room temperature and normal pressure">The pure element</button>
-    </div>
+    <fieldset id="views" class="seg" hidden>
+      <legend class="sr">What to show</legend>
+      <label><input type="radio" name="view" id="view-atom" value="atom" checked><span>The atom</span></label>
+      <label title="The pure element at room temperature and normal pressure"><input type="radio" name="view" id="view-form" value="form"><span>The pure element</span></label>
+    </fieldset>
     <div id="stage" class="stage">
-      <canvas id="view" tabindex="0" role="img" aria-describedby="desc keys"></canvas>
+      <span id="view-name" class="sr">3D picture:</span>
+      <canvas id="view" tabindex="0" role="img" aria-labelledby="view-name title" aria-describedby="desc keys"></canvas>
       <p id="nogl" class="nogl" hidden>This browser could not start 3D graphics. The description and facts below still work.</p>
+      <p id="lost" class="nogl" role="status" hidden>The 3D picture was lost by the graphics driver. It comes back by itself when the browser restores it.</p>
+      <img id="shot" class="shot" alt="" hidden>
     </div>
-    <p id="keys" class="hint">Drag to turn, scroll or pinch to zoom. Keyboard: arrow keys turn, + and − zoom, 0 resets.</p>
+    <div id="nav" class="nav" role="group" aria-label="Turn and zoom">
+      <button type="button" class="navb" data-step="left" aria-label="Turn left" title="Turn left"><span aria-hidden="true">↺</span></button>
+      <button type="button" class="navb" data-step="right" aria-label="Turn right" title="Turn right"><span aria-hidden="true">↻</span></button>
+      <button type="button" class="navb" data-step="up" aria-label="Tilt up" title="Tilt up"><span aria-hidden="true">▲</span></button>
+      <button type="button" class="navb" data-step="down" aria-label="Tilt down" title="Tilt down"><span aria-hidden="true">▼</span></button>
+      <button type="button" class="navb" data-step="in" aria-label="Zoom in" title="Zoom in"><span aria-hidden="true">+</span></button>
+      <button type="button" class="navb" data-step="out" aria-label="Zoom out" title="Zoom out"><span aria-hidden="true">−</span></button>
+    </div>
+    <p id="keys" class="hint"></p>
     <div class="tools" role="group" aria-label="Viewer controls">
-      <div id="styles" class="seg" role="group" aria-label="Drawing style">
-        <button type="button" id="style-ball" aria-pressed="true">Ball and stick</button>
-        <button type="button" id="style-fill" aria-pressed="false">Space filling</button>
-      </div>
+      <fieldset id="styles" class="seg">
+        <legend class="sr">Drawing style</legend>
+        <label><input type="radio" name="style" id="style-ball" value="ball" checked><span>Ball and stick</span></label>
+        <label><input type="radio" name="style" id="style-fill" value="fill"><span>Space filling</span></label>
+      </fieldset>
       <div id="cells" class="stepper" role="group" aria-label="Size of the crystal block" hidden>
         <button type="button" id="cells-less" aria-label="Smaller block">−</button>
         <output id="cells-n" aria-live="polite">1 cell</output>
         <button type="button" id="cells-more" aria-label="Bigger block">+</button>
       </div>
-      <button type="button" class="tog" id="labels" aria-pressed="false">Labels</button>
+      <button type="button" class="tog" id="labels" aria-pressed="false" aria-describedby="labels-why">Labels</button>
       <button type="button" class="tog" id="motion" aria-pressed="true">Motion</button>
       <button type="button" class="tog" id="reset">Reset view</button>
     </div>
+    <p id="labels-why" class="hint" hidden></p>
     <ul id="legend" class="legend" aria-label="What the colours mean"></ul>
     <p id="desc" class="desc"></p>
+    <details id="joins" class="joins" hidden>
+      <summary>Every atom and what it is bonded to</summary>
+      <p id="joins-list"></p>
+    </details>
   </section>
 
   <section class="card facts" aria-labelledby="facts-h">
@@ -102,16 +124,17 @@
     <dl id="facts" class="dl"></dl>
     <div id="notes" class="notes"></div>
     <p id="source" class="source"></p>
+    <p id="print-link" class="print-only"></p>
   </section>
 
   <section class="card table" aria-labelledby="table-h">
     <h2 id="table-h" class="h-small">Periodic table</h2>
-    <p class="hint">Pick an element to see its atom. Arrow keys move around the table.</p>
+    <p class="hint">Pick an element to see its atom. Arrow keys move around the table; Home and End go to the ends of a row, Ctrl+Home and Ctrl+End to the first and last element.</p>
     <p class="hint swipe">Swipe sideways to see the whole table.</p>
-    <div class="scroll-x" data-scroll-x tabindex="0" role="region" aria-label="Periodic table, scrolls sideways on small screens">
+    <div id="ptable-scroll" class="scroll-x" data-scroll-x role="region" aria-label="Periodic table, scrolls sideways on small screens">
       <div id="ptable" class="ptable" role="group" aria-label="Elements"></div>
     </div>
-    <ul id="cats" class="cats" aria-label="Element groups"></ul>
+    <ul id="cats" class="cats" aria-label="Element categories: each has its own colour and corner mark"></ul>
   </section>
 </main>
 

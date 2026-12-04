@@ -8,10 +8,45 @@ import { OrbitControls } from '../vendor/OrbitControls.js';
 import { ballPoints, gasPoints } from './chem.js';
 
 export const PARTICLE = { proton: '#ff6fbe', neutron: '#cdbfe0', electron: '#7fe0c4' };
-const RING = '#ffffff', CELL = '#ffb6d5';
+// Lines and rims on the dark stage: opaque and light, so every part of the picture reaches 3:1 against the stage (WCAG
+// 1.4.11). PRINT: the same parts on white paper.
+const SCREEN = { rim: '#f6eeff', ring: '#efe4ff', cell: '#ffc4de' };
+const PRINT = { rim: '#1c1020', ring: '#3a2a3a', cell: '#7a3a6a' };
+/** Labels are drawn for at most this many atoms; past it the page says why there are none. */
+export const LABEL_LIMIT = 400;
+/** What each turn and zoom button, and each key, does: one step of the same code. */
+export const STEPS = ['left', 'right', 'up', 'down', 'in', 'out', 'reset'];
+const KEYS = { ArrowLeft: 'left', ArrowRight: 'right', ArrowUp: 'up', ArrowDown: 'down', '+': 'in', '=': 'in', '-': 'out', '_': 'out', '0': 'reset', Home: 'reset' };
 const UP = new THREE.Vector3(0, 1, 0), tmpM = new THREE.Matrix4(), tmpQ = new THREE.Quaternion(), tmpS = new THREE.Vector3(), tmpC = new THREE.Color();
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 const FALLBACK = '#b0a0b8';
+/**
+ * A light rim on every sphere and stick: the part of the surface seen edge-on is mixed toward uniforms.uRim, so a dark
+ * atom (caesium, iodine, iridium) keeps its own colour in the middle and still has an outline at 3:1 or more against
+ * the stage. Added to three's standard shader after its opaque output.
+ */
+function rimmed(material, uniforms) {
+  material.onBeforeCompile = shader => {
+    shader.uniforms.uRim = uniforms.uRim;
+    shader.fragmentShader = shader.fragmentShader.replace('void main() {', 'uniform vec3 uRim;\nvoid main() {')
+      .replace('#include <opaque_fragment>', '#include <opaque_fragment>\n\tgl_FragColor.rgb = mix( gl_FragColor.rgb, uRim, 0.9 * smoothstep( 0.55, 0.85, 1.0 - abs( dot( normal, normalize( vViewPosition ) ) ) ) );');
+  };
+  material.customProgramCacheKey = () => 'rim';
+  return material;
+}
+/** A sphere texture with dark "+" marks all round it, for protons: they differ from neutrons by shape, not only colour (WCAG 1.4.1). */
+function plusTexture() {
+  const c = document.createElement('canvas'); c.width = 512; c.height = 256;
+  const g = c.getContext('2d');
+  g.fillStyle = '#ffffff'; g.fillRect(0, 0, c.width, c.height);
+  g.fillStyle = '#3a0024';
+  for (const [v, cols] of [[0.5, 6], [0.27, 4], [0.73, 4]]) for (let k = 0; k < cols; k++) {
+    const x = ((k + (v === 0.5 ? 0 : 0.5)) / cols) * c.width, y = v * c.height, arm = v === 0.5 ? 30 : 22, w = v === 0.5 ? 11 : 8;
+    g.fillRect(x - arm, y - w / 2, arm * 2, w); g.fillRect(x - w / 2, y - arm, w, arm * 2);   // 512 x 256 over 360 x 180 degrees: square pixels at the equator
+  }
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = THREE.RepeatWrapping; t.anisotropy = 4;
+  return t;
+}
 /** A colour three.js reads exactly ("#rrggbb"); anything else (a missing or 4-digit value) is drawn in the fallback grey, never the previous atom's colour. */
 export const safeColor = c => (typeof c === 'string' && /^#[0-9a-fA-F]{6}$/.test(c) ? c : FALLBACK);
 /** Sticks drawn for a bond: 2 for double, 3 for triple, 1 for everything else (an aromatic bond, type 4, is one stick, never three). */
@@ -19,10 +54,13 @@ export const sticksFor = order => (order === 2 || order === 3 ? order : 1);
 
 export class Viewer {
   /** stage: element holding a <canvas>. look: { colorOf(el) -> '#hex', radiusOf(el) -> van der Waals radius in pm or null }. */
-  constructor(stage, look, { motion = true, onMotion = () => {} } = {}) {
-    this.stage = stage; this.look = look; this.motion = motion; this.onMotion = onMotion;
-    this.style = 'ball'; this.labels = false; this.model = null; this.raf = 0; this.last = 0; this.phase = 0;
+  /** onLost(true | false): the WebGL context was lost, or is back. */
+  constructor(stage, look, { motion = true, onMotion = () => {}, onLost = () => {} } = {}) {
+    this.stage = stage; this.look = look; this.motion = motion; this.onMotion = onMotion; this.onLost = onLost;
+    this.style = 'ball'; this.labels = false; this.model = null; this.raf = 0; this.last = 0; this.phase = 0; this.lost = false;
+    this.colors = SCREEN;
     const canvas = stage.querySelector('canvas');
+    this.canvas = canvas;
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     this.scene = new THREE.Scene();
@@ -34,19 +72,31 @@ export class Viewer {
     this.root = new THREE.Group(); this.scene.add(this.root);
     this.sphere = new THREE.SphereGeometry(1, 40, 24);
     this.cylinder = new THREE.CylinderGeometry(1, 1, 1, 16, 1, true);
-    this.solid = new THREE.MeshStandardMaterial({ roughness: 0.36, metalness: 0.04 });
+    this.rim = { uRim: { value: new THREE.Color(SCREEN.rim) } };
+    this.solid = rimmed(new THREE.MeshStandardMaterial({ roughness: 0.36, metalness: 0.04 }), this.rim);
+    this.plus = rimmed(new THREE.MeshStandardMaterial({ roughness: 0.36, metalness: 0.04, map: plusTexture() }), this.rim);
     this.sprites = new Map();
     this.controls = new OrbitControls(this.camera, canvas);
     this.controls.enablePan = false; this.controls.enableDamping = false; this.controls.rotateSpeed = 0.9;
+    // touch: one finger scrolls the page (touch-action: pan-y in styles.css), two fingers turn and pinch to zoom
+    this.controls.touches = { ONE: -1, TWO: THREE.TOUCH.DOLLY_ROTATE };
     this.controls.addEventListener('change', () => this.requestRender());
-    this.controls.addEventListener('start', () => {                // grabbing a spinning structure stops the spin; electrons keep going
-      if (this.motion && this.model?.kind !== 'atom') { this.motion = false; this.onMotion(false); }
-    });
+    this.controls.addEventListener('start', () => this.grab());
     canvas.addEventListener('keydown', e => this.key(e));
+    // the wheel zooms the model only while the picture has focus or with Ctrl held; otherwise the page scrolls past it
+    stage.addEventListener('wheel', e => { if (e.target === canvas && !e.ctrlKey && document.activeElement !== canvas) e.stopPropagation(); }, { capture: true });
+    canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); this.lost = true; this.onLost(true); });
+    canvas.addEventListener('webglcontextrestored', () => { this.lost = false; this.onLost(false); this.rebuild(false); this.requestRender(); });
     new ResizeObserver(() => this.resize()).observe(stage);
+    // a change of device pixel ratio (browser zoom, a move to another screen) changes no CSS size, so it is watched apart
+    const watch = () => matchMedia(`(resolution: ${window.devicePixelRatio || 1}dppx)`).addEventListener('change', () => { this.resize(); watch(); }, { once: true });
+    watch();
     document.addEventListener('visibilitychange', () => { this.last = 0; this.requestRender(); });
     this.resize();
   }
+
+  /** Grabbing, or turning by key or button, stops a spinning structure; the electrons of an atom keep going. */
+  grab() { if (this.motion && this.model?.kind !== 'atom') { this.motion = false; this.onMotion(false); } }
 
   show(model) { this.model = model; this.rebuild(true); }
   setStyle(style) { this.style = style; this.rebuild(false); }
@@ -56,7 +106,8 @@ export class Viewer {
 
   // ------------------------------------------------------------ building
   rebuild(refit) {
-    for (const o of [...this.root.children]) { this.root.remove(o); if (o.isInstancedMesh || o.isLineSegments) o.dispose?.(); if (o.isLineSegments || o.userData.own) { o.geometry.dispose(); o.material.dispose(); } }
+    // shared geometries (sphere, cylinder) and materials (solid, plus) stay; what one object made for itself goes
+    for (const o of [...this.root.children]) { this.root.remove(o); if (o.isInstancedMesh) o.dispose?.(); if (o.userData.ownGeometry) o.geometry.dispose(); if (o.userData.ownMaterial) o.material.dispose(); }
     this.electrons = null; this.labelSprites = [];
     const m = this.model;
     if (!m) return;
@@ -65,8 +116,8 @@ export class Viewer {
   }
 
   /** part names what the instances are, for stats(): 'atoms', 'nucleons' or 'electrons'. */
-  spheres(list, part) {
-    const mesh = new THREE.InstancedMesh(this.sphere, this.solid, list.length);
+  spheres(list, part, material = this.solid) {
+    const mesh = new THREE.InstancedMesh(this.sphere, material, list.length);
     mesh.userData.part = part; mesh.userData.els = list.map(s => s.el ?? null);
     list.forEach((s, i) => {
       mesh.setMatrixAt(i, tmpM.compose(new THREE.Vector3(s.x, s.y, s.z), tmpQ.identity(), tmpS.setScalar(s.r)));
@@ -130,13 +181,20 @@ export class Viewer {
       }
       this.sticks(list);
     }
-    if (m.lines) {
-      const pts = []; for (const [p, q] of m.lines) pts.push(...p, ...q);
-      const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
-      this.root.add(new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color: CELL, transparent: true, opacity: 0.55 })));
+    const R = Math.max(...balls.map(s => Math.hypot(s.x, s.y, s.z) + s.r));
+    if (m.lines) {                                                  // the cell outline: opaque light tubes, not 1 px lines
+      const r = Math.max(0.03, R * 0.0045), mesh = new THREE.InstancedMesh(this.cylinder, new THREE.MeshBasicMaterial({ color: this.colors.cell }), m.lines.length);
+      const p = new THREE.Vector3(), q = new THREE.Vector3(), d = new THREE.Vector3(), mid = new THREE.Vector3();
+      m.lines.forEach(([a, b], i) => {
+        p.set(...a); q.set(...b); d.subVectors(q, p); const len = d.length();
+        tmpQ.setFromUnitVectors(UP, d.normalize()); mid.addVectors(p, q).multiplyScalar(0.5);
+        mesh.setMatrixAt(i, tmpM.compose(mid, tmpQ, tmpS.set(r, len, r)));
+      });
+      mesh.userData.part = 'cell'; mesh.userData.ownMaterial = true;
+      this.root.add(mesh);
     }
-    if (this.labels && balls.length <= 400) this.addLabels(balls);
-    return Math.max(...balls.map(s => Math.hypot(s.x, s.y, s.z) + s.r));
+    if (this.labels && balls.length <= LABEL_LIMIT) this.addLabels(balls);
+    return R;
   }
 
   buildAtom(m) {
@@ -144,17 +202,21 @@ export class Viewer {
     let s = 0.23, R = total === 1 ? s : s * Math.cbrt(total / pack);
     if (R > 1.0) { s *= 1.0 / R; R = 1.0; }
     const pts = total === 1 ? [[0, 0, 0]] : ballPoints(total);
-    this.spheres(pts.map((p, i) => {
+    const nucleons = pts.map((p, i) => {
       const proton = Math.floor(((i + 1) * m.z) / total) > Math.floor((i * m.z) / total);   // protons spread evenly through the ball
-      return { x: p[0] * (R - s * 0.6), y: p[1] * (R - s * 0.6), z: p[2] * (R - s * 0.6), r: s, color: proton ? PARTICLE.proton : PARTICLE.neutron };
-    }), 'nucleons');
+      return { x: p[0] * (R - s * 0.6), y: p[1] * (R - s * 0.6), z: p[2] * (R - s * 0.6), r: s, color: proton ? PARTICLE.proton : PARTICLE.neutron, proton };
+    });
+    // protons on the material with "+" marks, neutrons plain: two meshes, both counted as nucleons
+    const protons = nucleons.filter(n => n.proton), neutrons = nucleons.filter(n => !n.proton);
+    if (protons.length) this.spheres(protons, 'nucleons', this.plus);
+    if (neutrons.length) this.spheres(neutrons, 'nucleons');
     this.drawnStyle = null;
-    const ringMat = new THREE.MeshBasicMaterial({ color: RING, transparent: true, opacity: 0.34 });
+    const ringMat = new THREE.MeshBasicMaterial({ color: this.colors.ring });
     this.electrons = { shells: [], mesh: null };
     let count = 0;
     m.shells.forEach((n, i) => {
       const r = 1.7 + 1.05 * i;
-      const ring = new THREE.Mesh(new THREE.TorusGeometry(r, 0.014, 8, 160), ringMat); ring.userData.own = true;
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(r, 0.03, 8, 160), ringMat); Object.assign(ring.userData, { part: 'ring', ownGeometry: true, ownMaterial: true });
       this.root.add(ring);
       this.electrons.shells.push({ r, n, start: count, speed: 0.55 / (i + 1), offset: i * 0.7 });
       count += n;
@@ -218,21 +280,30 @@ export class Viewer {
   }
 
   key(e) {
-    const step = Math.PI / 18, sph = new THREE.Spherical().setFromVector3(this.camera.position);
-    if (e.key === 'ArrowLeft') sph.theta -= step; else if (e.key === 'ArrowRight') sph.theta += step;
-    else if (e.key === 'ArrowUp') sph.phi = clamp(sph.phi - step, 0.05, Math.PI - 0.05);
-    else if (e.key === 'ArrowDown') sph.phi = clamp(sph.phi + step, 0.05, Math.PI - 0.05);
-    else if (e.key === '+' || e.key === '=') sph.radius = Math.max(this.controls.minDistance, sph.radius * 0.88);
-    else if (e.key === '-' || e.key === '_') sph.radius = Math.min(this.controls.maxDistance, sph.radius / 0.88);
-    else if (e.key === '0' || e.key === 'Home') { e.preventDefault(); this.reset(); return; }
-    else return;
+    const action = KEYS[e.key];
+    if (!action || e.ctrlKey || e.metaKey || e.altKey) return;
     e.preventDefault();
+    this.step(action);
+  }
+
+  /** One step of turning or zooming: the arrow keys, + and −, and the turn and zoom buttons all come here. */
+  step(action) {
+    if (action === 'reset') { this.reset(); return; }
+    const step = Math.PI / 18, sph = new THREE.Spherical().setFromVector3(this.camera.position);
+    if (action === 'left') sph.theta -= step; else if (action === 'right') sph.theta += step;
+    else if (action === 'up') sph.phi = clamp(sph.phi - step, 0.05, Math.PI - 0.05);
+    else if (action === 'down') sph.phi = clamp(sph.phi + step, 0.05, Math.PI - 0.05);
+    else if (action === 'in') sph.radius = Math.max(this.controls.minDistance, sph.radius * 0.88);
+    else if (action === 'out') sph.radius = Math.min(this.controls.maxDistance, sph.radius / 0.88);
+    else return;
+    this.grab();
     this.camera.position.setFromSpherical(sph); this.controls.update(); this.requestRender();
   }
 
   resize() {
     const w = this.stage.clientWidth, h = this.stage.clientHeight;
     if (!w || !h) return;
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));   // sharp after browser zoom (WCAG 1.4.4)
     this.renderer.setSize(w, h, false);
     this.camera.aspect = w / h; this.camera.updateProjectionMatrix();
     if (this.model) this.fit(true); else this.requestRender();
@@ -253,7 +324,32 @@ export class Viewer {
     this.render();
   }
 
+  /**
+   * The picture for printing: drawn again at w x h CSS px for white paper (dark rims, rings and cell lines), as a PNG
+   * data URL. The screen picture is put back afterwards.
+   */
+  snapshot(w, h) {
+    if (this.lost || !this.model) return null;
+    const size = new THREE.Vector2(); this.renderer.getSize(size);
+    const ratio = this.renderer.getPixelRatio(), aspect = this.camera.aspect;
+    this.setColors(PRINT);
+    this.renderer.setPixelRatio(2); this.renderer.setSize(w, h, false);
+    this.camera.aspect = w / h; this.camera.updateProjectionMatrix();
+    this.render();
+    const url = this.canvas.toDataURL('image/png');
+    this.setColors(SCREEN);
+    this.renderer.setPixelRatio(ratio); this.renderer.setSize(size.x, size.y, false);
+    this.camera.aspect = aspect; this.camera.updateProjectionMatrix();
+    this.render();
+    return url;
+  }
+  setColors(set) {
+    this.colors = set; this.rim.uRim.value.set(set.rim);
+    this.root.traverse(o => { if (o.userData.part === 'ring') o.material.color.set(set.ring); else if (o.userData.part === 'cell') o.material.color.set(set.cell); });
+  }
+
   render() {
+    if (this.lost) return;
     if (this.labelSprites?.length) {                               // keep each label on the side of its atom that faces the camera
       const cam = this.root.worldToLocal(this.camera.position.clone());
       for (const sp of this.labelSprites) sp.position.copy(sp.userData.at).add(cam.clone().sub(sp.userData.at).normalize().multiplyScalar(sp.userData.r * 1.04));
@@ -273,13 +369,17 @@ export class Viewer {
     let lit = 0, minX = w, maxX = -1, minY = h, maxY = -1;
     for (let y = 0; y < h; y += 2) for (let x = 0; x < w; x += 2) if (px[(y * w + x) * 4 + 3] > 8) { lit++; if (x < minX) minX = x; if (x > maxX) maxX = x; if (y < minY) minY = y; if (y > maxY) maxY = y; }
     // radii: the largest drawn radius of each element's balls, read back from the instance matrices
-    const drawn = { spheres: 0, atoms: 0, nucleons: 0, protons: 0, neutrons: 0, electrons: 0, sticks: 0, labels: 0, style: this.drawnStyle ?? null, radii: {} };
+    const drawn = { spheres: 0, atoms: 0, nucleons: 0, protons: 0, neutrons: 0, protonsMarked: 0, electrons: 0, sticks: 0, labels: 0, rings: 0, cellEdges: 0, rimmed: true,
+      style: this.drawnStyle ?? null, radii: {} };
     const same = (a, i, c) => Math.abs(a[i * 3] - c.r) < 1e-4 && Math.abs(a[i * 3 + 1] - c.g) < 1e-4 && Math.abs(a[i * 3 + 2] - c.b) < 1e-4;
     const proton = new THREE.Color(PARTICLE.proton), neutron = new THREE.Color(PARTICLE.neutron);
     this.root.traverse(o => {
       if (o.isSprite) { drawn.labels++; return; }
+      if (o.userData.part === 'ring') { drawn.rings++; return; }
       if (!o.isInstancedMesh) return;
       const part = o.userData.part;
+      if (part === 'cell') { drawn.cellEdges += o.count; return; }
+      if (o.material.customProgramCacheKey?.() !== 'rim') drawn.rimmed = false;
       if (part === 'sticks') { drawn.sticks += o.count; return; }
       drawn.spheres += o.count;
       if (part === 'atoms') {
@@ -295,14 +395,14 @@ export class Viewer {
       else if (part === 'nucleons') {
         drawn.nucleons += o.count;
         const c = o.instanceColor?.array;
-        for (let i = 0; c && i < o.count; i++) { if (same(c, i, proton)) drawn.protons++; else if (same(c, i, neutron)) drawn.neutrons++; }
+        for (let i = 0; c && i < o.count; i++) { if (same(c, i, proton)) { drawn.protons++; if (o.material.map) drawn.protonsMarked++; } else if (same(c, i, neutron)) drawn.neutrons++; }
       }
     });
     const m = this.model || {};
     const model = { kind: m.kind ?? null, atoms: m.atoms?.length ?? (m.kind === 'gas' ? m.count : 0), bonds: m.bonds?.length ?? 0,
       orderSum: (m.bonds || []).reduce((s, b) => s + sticksFor(b.order), 0),
       z: m.kind === 'atom' ? m.z : null, neutrons: m.kind === 'atom' ? m.neutrons : null,
-      electrons: m.kind === 'atom' ? m.shells.reduce((s, n) => s + n, 0) : 0, labelsAsked: !!this.labels, styleAsked: this.style };
+      electrons: m.kind === 'atom' ? m.shells.reduce((s, n) => s + n, 0) : 0, shells: m.kind === 'atom' ? m.shells.length : 0, lines: m.lines?.length ?? 0, labelsAsked: !!this.labels, styleAsked: this.style };
     return { kind: m.kind, drawn, model, coverage: lit / ((w * h) / 4),
       touchesEdge: lit > 0 && (minX <= 1 || minY <= 1 || maxX >= w - 3 || maxY >= h - 3) };
   }

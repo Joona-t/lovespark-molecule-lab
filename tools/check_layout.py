@@ -6,6 +6,9 @@
     python3.13 tools/check_layout.py --quick         # one font, for a fast pass while editing
     python3.13 tools/check_layout.py --smoke         # one theme, one font, one size, every state (the mutation gate's run)
     python3.13 tools/check_layout.py --fail-fast     # stop at the first state with a problem
+    python3.13 tools/check_layout.py --jobs 4        # combinations at a time, each worker with its own browser and server
+                                                     # (default: half the CPU count; --jobs 1 is the serial path). The
+                                                     # problem lines are sorted, so they are the same at any job count.
     MOL_INJECT_DEFECT=1 python3.13 tools/check_layout.py --quick   # puts two real past defects back (BUG-001, BUG-004)
     MOL_INJECT_DEFECT=2 python3.13 tools/check_layout.py --quick   # puts BUG-013 back: the app's drawn-versus-typed guard is
                                                                     # removed from the served copy of src/app.js, and PubChem
@@ -30,7 +33,7 @@ notes, "Your lookups" and how many requests reached the stand-in PubChem.
 import functools, http.server, io, json, math, os, re, socketserver, statistics, sys, threading
 from collections import Counter
 from pathlib import Path
-from PIL import Image
+from PIL import Image, ImageChops, ImageFilter
 from playwright.sync_api import sync_playwright
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -74,7 +77,8 @@ def atom_of(symbol):
 
 TUNE_FAST = ("eval", "() => { window.molLabTune = { timeoutMs: 400, retryMs: 50 }; }")   # short timeouts and waits for one state
 TUNE_OFF = ("eval", "() => { delete window.molLabTune; }")
-IDLE = "() => !document.getElementById('search').hasAttribute('aria-busy') && !document.getElementById('msg').textContent.endsWith('…')"
+# nothing a person started is still running: the status line is aria-busy for a search, a pick from the strip and a chip (BUG-049)
+IDLE = "() => !document.getElementById('msg').hasAttribute('aria-busy') && !document.getElementById('msg').textContent.endsWith('…')"
 # rows written by an older version (no schema) and a current row whose model cannot be drawn; the app must drop both
 SEED = """([schema]) => new Promise((res, rej) => {
   const r = indexedDB.open('molecule-lab', 1);
@@ -96,7 +100,9 @@ STORED_KEYS = """() => new Promise(res => { const r = indexedDB.open('molecule-l
 STATES = [
     ("water", "", [], 3, {"sticks": 4}),
     ("oganesson-atom", "#e=Og&v=atom", [], 295, {"atom": "Og"}),
-    ("iron-crystal-3", "#e=Fe&v=form", [("click", "#cells-more"), ("click", "#cells-more")], 91, {"fact": ("Melting point", "1811 K (1538 °C)")}),
+    # 0.3.0: the third press is at the limit: the button says so (aria-disabled) and keeps focus (BUG-038)
+    ("iron-crystal-3", "#e=Fe&v=form", [("click", "#cells-more"), ("click", "#cells-more"), ("click", "#cells-more")], 91,
+     {"fact": ("Melting point", "1811 K (1538 °C)"), "attr": ("#cells-more", "aria-disabled", "true"), "live": "3 cells wide is the largest block"}),
     ("magnesium-filled", "#e=Mg&v=form", [("click", "#style-fill")], 17, {"sticks": 0}),
     ("mercury-no-form", "#e=Hg&v=form", [("click", "#style-ball")], 80 + 122, {"atom": "Hg", "fact": ("Neutrons", "122 (most common isotope, mercury-202)")}),
     ("neon-gas-labels", "#e=Ne&v=form", [("click", "#labels")], 12, {"labels": 12}),
@@ -108,19 +114,27 @@ STATES = [
     ("offline", None, [("search", "offlinium")], None, {"msg": "Could not reach PubChem"}),
     # compositions: typed, compiled, and every molecule with those atoms offered
     ("formula-isomers", None, [("search", "C2H6O")], 9, {"title": "ethanol", "same": 2, "msg": "C2H6O: 9 atoms, 46.07 g/mol. 2 matches.", "note": "isomers"}),
-    ("formula-second-isomer", None, [("search", "CH3OCH3"), ("click", "#same-list li:nth-child(2) button")], 9,
-     {"title": "dimethyl ether", "same": 2, "msg": "CH3OCH3: 9 atoms, 46.07 g/mol (C2H6O in Hill order)", "hash": "f=CH3OCH3&n=dimethyl+ether"}),
+    # 0.3.0: the list is updated in place, so the pressed button keeps focus, and the change is announced (BUG-037)
+    # the shape of the second isomer is held back: for as long as it is on its way the status line is aria-busy, which is
+    # what every click step waits for. 0.2.0 judged this state before the answer on one CI run in 1,944 (BUG-049)
+    ("formula-second-isomer", None, [("search", "CH3OCH3"), ("clickheld", "#same-list li:nth-child(2) button", "/cid/8254/")], 9,
+     {"title": "dimethyl ether", "same": 2, "msg": "CH3OCH3: 9 atoms, 46.07 g/mol (C2H6O in Hill order)", "hash": "f=CH3OCH3&n=dimethyl+ether",
+      "live": "Showing dimethyl ether, 2 of 2", "desc": "Oxygen is bonded to carbon 1 and carbon 2."}),
+    # 0.3.0: from the moment of the click until the answer is shown, the status line says the page is working (BUG-049)
+    ("pick-is-busy", None, [("busyclick", "#same-list li:nth-child(1) button")], 9, {"title": "ethanol", "same": 2, "hash": "f=CH3OCH3&n=ethanol"}),
     ("formula-from-link", "#f=C2H6O&n=dimethyl+ether", [], 9, {"title": "dimethyl ether", "same": 2}),
     ("formula-salt", None, [("search", "NaCl")], 27, {"title": "sodium chloride", "same": 1, "msg": "One match"}),
     ("formula-many-long", None, [("search", "C6H12O6"), ("click", "#labels")], 24, {"title": "glucose", "same": 8, "msg": "First 8 matches", "labels": 24}),
     # PubChem's flat record for CID 24463 (tools/cache/2d-cid-24463.sdf): 21 atoms, Cu 1, H 10, O 9, S 1, every hydrogen drawn
     ("formula-hydrate", None, [("search", "CuSO4·5H2O")], 21, {"title": "copper sulfate pentahydrate", "same": 1, "msg": "CuSO4·5H2O: 21 atoms, 249.68 g/mol (CuH10O9S in Hill order)", "nonote": "isomers"}),
-    ("formula-bad", None, [("search", "C2H6Qx")], None, {"msg": "does not compile as a formula: “Qx” is not an element symbol."}),
+    # 0.3.0: decided before any request; the position is named, the field is marked and the fault selected (BUG-041)
+    ("formula-bad", None, [("search", "C2H6Qx")], None,
+     {"msg": "does not compile as a formula: “Qx” is not an element symbol (the 5th character).", "invalid": [4, 6], "requests_any": 0}),
     ("formula-no-match", None, [("search", "Xe9")], None, {"msg": "no named, neutral compound"}),
     ("formula-offline", None, [("search", "C3H8O")], None, {"msg": "Could not reach PubChem"}),
     # 0.1.2: the scene is counted, not the model; a double bond, both styles, labels on a molecule, the lightest atom
     ("co2-double-bonds", "#c=carbon+dioxide", [], 3, {"sticks": 8}),
-    ("caffeine-filled", "#c=caffeine", [("click", "#style-fill")], 24, {"sticks": 0}),
+    ("caffeine-filled", "#c=caffeine", [("click", "#style-fill")], 24, {"sticks": 0, "joins": "Carbon 1 is bonded to"}),
     ("caffeine-labels", None, [("click", "#style-ball"), ("click", "#labels")], 24, {"labels": 24}),
     ("hydrogen-atom", "#e=H&v=atom", [], 1, {"atom": "H"}),
     # 0.1.2: PubChem's first match has no drawing and its second a drawing of other atoms (caffeine): the third is shown,
@@ -154,12 +168,15 @@ STATES = [
     # 0.1.2: a first link that finds nothing shows water and keeps its message
     ("bad-first-link", "#f=Xe9", [], 3, {"title": "water", "msg": "no named, neutral compound"}),
     # 0.1.2: the skip link (#view) does not replace what is shown
-    ("skip-link", "#c=caffeine", [("press", ".skip", "Enter")], 24, {"title": "caffeine"}),
+    # 0.3.0: and the address stays, so a reload shows caffeine again; focus is on the picture
+    ("skip-link", "#c=caffeine", [("press", ".skip", "Enter", "#view")], 24, {"title": "caffeine", "hash": "c=caffeine"}),
     # 0.1.2: with only formula searches kept, "Your lookups" and its forget control still show
-    ("forget-formula-only", None, [("click", "#forget"), ("search", "C2H6O")], 9, {"title": "ethanol", "forget_visible": True, "mine_first": []}),
+    # 0.3.0: after forgetting, focus is in the search box (the button it was on is gone)
+    ("forget-formula-only", None, [("click", "#forget", "#q"), ("search", "C2H6O")], 9, {"title": "ethanol", "forget_visible": True, "mine_first": []}),
     # 0.1.2: the built-in data cannot be loaded: a plain message, never "Loading…" for good
+    # 0.3.0: and only the message and Reload are left: no dead search, table, chips or viewer buttons
     ("data-blocked", None, [("block", "data/library.json"), ("reload",), ("unblock", "data/library.json")], None,
-     {"down": True, "title": "Molecule Lab could not start", "msg": "could not be loaded"}),
+     {"down": True, "title": "Molecule Lab could not start", "msg": "could not be loaded", "visible": ["#reload"], "hidden": ["#q", "#ptable", "#more", "#nav", "#keys", "#stage", "#labels"]}),
     # 0.2.0 (change-set B): science and data. Ions drawn at Shannon's radii, the smaller ion smaller (BUG-030)
     ("salt-ball-radii", "#c=sodium+chloride", [("click", "#style-ball")], 27,
      {"radii": {"Na": 0.51, "Cl": 0.905}, "fact": ("Ion sizes", "Na⁺ 1.02 Å, Cl⁻ 1.81 Å"), "desc": "14 sodium ions and 13 chloride ions"}),
@@ -178,6 +195,46 @@ STATES = [
     ("formula-lowercase", None, [("search", "h2o")], None, {"msg": "Did you mean H2O?"}),
     ("formula-deuterium", None, [("search", "D2O")], None, {"msg": "deuterium (hydrogen-2)"}),
     ("atomic-number", None, [("search", "26")], 26 + 30, {"atom": "Fe", "title_has": "ron"}),
+    # 0.3.0 (change-set C): accessibility. Focus stays on the control pressed, and the change is announced (B5)
+    ("table-enter", "#c=water", [("press", '.el[data-symbol="Fe"]', "Enter")], 26 + 30,
+     {"atom": "Fe", "live": "Showing iron, its atom", "ring": '.el[data-symbol="Fe"]', "label_has": ('.el[data-symbol="Fe"]', "period 4, group 8")}),
+    ("table-click", "#c=water", [("click", '.el[data-symbol="Ne"]')], None, {"atom": "Ne", "live": "Showing neon"}),
+    # the table's keys: the f-block in reading order, Home and End, Ctrl+Home and Ctrl+End (B17)
+    ("table-keys", "#e=Ba&v=atom", [("press", '.el[data-symbol="Ba"]', "ArrowRight", '.el[data-symbol="La"]'), ("key", "End", '.el[data-symbol="Lu"]'),
+                                     ("key", "ArrowRight", '.el[data-symbol="Hf"]'), ("key", "Home", '.el[data-symbol="Cs"]'),
+                                     ("key", "Control+End", '.el[data-symbol="Og"]'), ("key", "Control+Home", '.el[data-symbol="H"]')], None, {"atom": "Ba"}),
+    ("chip-click", "#c=water", [("click", '#picks .chip[data-key="caffeine"]')], 24, {"title": "caffeine", "live": "Showing caffeine"}),
+    ("view-radio", "#e=Fe&v=atom", [("click", "#view-form")], None, {"title": "Iron", "hash": "e=Fe&v=form", "live": "Showing iron, the pure element"}),
+    # Back returns to the previous molecule: a person's own picks push history entries (B20)
+    ("back-button", "#c=water", [("click", '.el[data-symbol="Fe"]'), ("click", '#picks .chip[data-key="caffeine"]'), ("back",)], 26 + 30, {"atom": "Fe", "hash": "e=Fe&v=atom"}),
+    ("back-again", None, [("back",)], 3, {"title": "water"}),
+    # turn and zoom without dragging: the buttons call the same code as the keys, and turning stops the spin (B3, B11)
+    ("turn-buttons", "#c=water", [("turn",)], 3, {}),
+    # the wheel scrolls the page unless the picture has focus or Ctrl is held (B16)
+    ("wheel", "#c=water", [("wheel",)], 3, {}),
+    # sharp at any zoom: a new device pixel ratio resizes the canvas (B21)
+    ("pixel-ratio", "#c=water", [("dpr", 2), ("dpr", 0)], 3, {}),
+    # a lost WebGL context says so, and the picture comes back (B14)
+    ("context-lost", "#c=caffeine", [("lose",), ("restore",)], 24, {}),
+    # above the label limit the Labels control says why nothing is drawn (B19); every atom's bonds are in the disclosure
+    ("labels-limit", None, [("search", "polyium"), ("click", "#labels")], 450, {"title": "polyium", "labels": 0, "visible": ["#labels-why", "#joins"],
+     "attr": ("#labels", "aria-disabled", "true"), "live": "Labels are drawn for up to 400 atoms"}),
+    # 3:1 for the picture against the stage: dark atoms, shell rings, the cell outline (B8)
+    ("rim-rubidium", "#e=Rb&v=form", [], None, {"picture": "all"}),
+    ("rim-iridium", "#e=Ir&v=form", [], None, {"picture": "all"}),
+    ("rim-iodine", "#e=I&v=form", [], 2, {"picture": "all"}),
+    ("rim-bromine", "#e=Br&v=form", [], 2, {"picture": "all"}),
+    ("rim-nitrogen", "#e=N&v=form", [], 2, {"picture": "all"}),
+    ("rim-caesium-chloride", "#c=caesium+chloride", [], None, {"picture": "all"}),
+    ("rings", "#e=Fe&v=atom", [], 26 + 30, {"picture": "rings"}),
+    ("cell-outline", "#c=sodium+chloride", [], 27, {"picture": "cell"}),
+    # Windows High Contrast (forced colours): pressed states, category cells and the stage keep their meaning (B10)
+    ("forced-colours", "#c=caffeine", [("media", {"forced_colors": "active"})], 24, {"forced": True}),
+    # the print sheet: the picture drawn for paper, dark text on white, no controls (B22)
+    ("print", "#c=caffeine", [("media", {"media": "print"})], 24, {"print": True}),
+    # without WebGL: no dead canvas or controls, and the skip link goes to the title (B13)
+    ("no-webgl", "#c=water", [("nogl", True), ("press", ".skip", "Enter", "#title")], None, {"nogl": True, "title": "water", "hash": "c=water",
+     "hidden": ["#view", "#nav", "#keys", "#styles", "#labels", "#reset"], "visible": ["#nogl", "#motion"], "after": [("nogl", False)]}),
 ]
 
 # what the stand-in PubChem answers for a formula search: real rows (2026-12-04) plus the junk the app has to filter out.
@@ -214,11 +271,28 @@ def dimethyl_sulfide():
     return "\n".join(lines).replace("<PUBCHEM_COMPOUND_CID>\n8254", "<PUBCHEM_COMPOUND_CID>\n1068")
 
 
+def polyium():
+    """Constructed, not a PubChem record: a chain of 150 carbons with 2 hydrogens each, 450 atoms (above the 400-atom
+    label limit) and 449 single bonds, folded back and forth in rows of 15 so it fills the stage, as a V2000 file."""
+    atoms, bonds = [], []
+    for k in range(150):
+        row, col = divmod(k, 15)
+        x, y = 1.5 * (col if row % 2 == 0 else 14 - col), 1.5 * row
+        atoms += [("C", x, y, 0.0), ("H", x, y, 1.0), ("H", x, y, -1.0)]
+        c = 3 * k
+        bonds += [(c + 1, c + 2), (c + 1, c + 3)] + ([(c + 1, c + 4)] if k < 149 else [])
+    lines = ["polyium", "  constructed for the layout check", "", f"{len(atoms):3d}{len(bonds):3d}  0     0  0  0  0  0  0999 V2000"]
+    lines += [f"{x:10.4f}{y:10.4f}{z:10.4f} {el:<3} 0  0  0  0  0  0  0  0  0  0  0  0" for el, x, y, z in atoms]
+    lines += [f"{a:3d}{b:3d}  1  0  0  0  0" for a, b in bonds]
+    return "\n".join(lines + ["M  END", "$$$$", ""])
+
+
 CIDS = {"8254": lambda: (CACHE / "3d-cid-8254.sdf").read_text(), "900000021": CAFFEINE, "1068": dimethyl_sulfide}
-NAMES = {"heavy%20water": lambda: (CACHE / "3d-cid-24602.sdf").read_text(), "nitrobenzene": lambda: (CACHE / "3d-cid-7416.sdf").read_text(),
+NAMES = {"polyium": polyium, "heavy%20water": lambda: (CACHE / "3d-cid-24602.sdf").read_text(), "nitrobenzene": lambda: (CACHE / "3d-cid-7416.sdf").read_text(),
          "amino": CAFFEINE, "alphaium": CAFFEINE, "betaium": CAFFEINE, "slowium": CAFFEINE, "busium": CAFFEINE, "sharium": CAFFEINE}
 HOLD = {"slowium", "sharium"}          # answered only at a ("release", name) step
 HANG = {"hangium"}                     # never answered: the app has to time out
+ARMED = set()                          # held only while a ("clickheld", selector, key) step waits for them (BUG-049)
 BUSY = {"busium": 2}                   # answered "503 busy" this many times, then normally
 NET = {"off": False}
 SEEN, HELD, HUNG = Counter(), {}, []
@@ -230,7 +304,8 @@ FLAT_SDF = "\n".join(["5234", "  -OEChem-12032621212D", "", "  2  0  0     0  0 
 
 JS = r"""(x) => {
   const out = [], W = innerWidth, de = document.documentElement;
-  const shown = e => { if (!e.getClientRects().length) return false;
+  // the content of a closed <details> keeps its boxes in Chrome (content-visibility: hidden) but is not painted
+  const shown = e => { if (!e.getClientRects().length || e.closest('details:not([open]) > :not(summary)')) return false;
     for (let a = e; a; a = a.parentElement) { const cs = getComputedStyle(a); if (cs.visibility === 'hidden' || cs.display === 'none' || +cs.opacity === 0) return false; } return true; };
   const name = e => (e.id ? '#' + e.id : e.tagName.toLowerCase() + (typeof e.className === 'string' && e.className ? '.' + e.className.trim().split(/\s+/)[0] : '')) + ' ' + JSON.stringify((e.textContent || '').trim().replace(/\s+/g, ' ').slice(0, 30));
   const inScroller = e => !!e.closest('[data-scroll-x]');
@@ -292,18 +367,35 @@ JS = r"""(x) => {
   const cells = document.querySelectorAll('.el').length;
   if (x.down ? cells !== 0 : cells !== 118) out.push(`periodic table has ${cells} elements, not ${x.down ? '0 (the data did not load)' : 118}`);
 
+  // 5b. a second cue beside colour (0.3.0, B7): every category's cell carries a corner mark of its own shape, drawn and visible
+  if (!x.down && !x.print) {
+    const cues = new Map();
+    for (const cell of document.querySelectorAll('.el')) {
+      if (cues.has(cell.dataset.cat)) continue;
+      const a = getComputedStyle(cell, '::after');
+      if (a.content === 'none' || parseFloat(a.width) < 5 || parseFloat(a.height) < 5 || a.clipPath === 'none' || !a.clipPath) out.push(`table: ${cell.dataset.cat} cells have no corner mark`);
+      cues.set(cell.dataset.cat, a.clipPath);
+    }
+    if (new Set(cues.values()).size !== cues.size) out.push(`table: ${cues.size} categories share ${new Set(cues.values()).size} corner marks`);
+    for (const sw of document.querySelectorAll('#cats .sw')) if (getComputedStyle(sw, '::after').clipPath !== cues.get(sw.parentElement.dataset.cat)) out.push(`table legend: ${sw.parentElement.dataset.cat} shows another mark than its cells`);
+  }
+
   // 6. the 3D picture is there, fits its stage, and draws what the page says it shows. Counts come from the scene (drawn),
   //    and are compared with the model (what the app asked for), with what this check expects, and with the page's own
   //    buttons (style, labels).
   const st = window.molLab.stats();
-  const pressed = id => { const b = document.getElementById(id); return !!b && shown(b) && b.getAttribute('aria-pressed') === 'true'; };
-  if (x.down) {
+  // a toggle is pressed, or a radio button (drawn as a segmented pill: the input itself is transparent over its label) checked
+  const pressed = id => { const b = document.getElementById(id); return !!b && (b.type === 'radio' ? b.checked && shown(b.parentElement) : shown(b) && b.getAttribute('aria-pressed') === 'true'); };
+  if (x.nogl) {
+    if (st) out.push('the 3D viewer started although WebGL was refused');
+  } else if (x.down) {
     if (st && st.drawn.spheres) out.push(`3D stage draws ${st.drawn.spheres} spheres although the data did not load`);
   } else if (!st) out.push('3D viewer did not start');
   else {
     const d = st.drawn, m = st.model;
     if (st.coverage < 0.008) out.push(`3D stage is empty (${(st.coverage * 100).toFixed(2)}% drawn)`);
     if (st.touchesEdge) out.push('3D model touches the edge of its stage (cut off)');
+    if (!st.drawn.rimmed) out.push('3D spheres or sticks drawn without the light rim (B8: dark atoms need an outline at 3:1)');
     if (m.kind === 'atom') {
       if (x.atoms != null && d.nucleons !== x.atoms) out.push(`3D nucleus has ${d.nucleons} particles, expected ${x.atoms}`);
       if (d.nucleons !== m.z + m.neutrons) out.push(`3D nucleus has ${d.nucleons} particles, the model has ${m.z} + ${m.neutrons}`);
@@ -312,6 +404,8 @@ JS = r"""(x) => {
       if (x.atom && (d.protons !== x.atom.z || d.electrons !== x.atom.z || d.neutrons !== x.atom.n))
         out.push(`3D atom has ${d.protons} protons, ${d.neutrons} neutrons, ${d.electrons} electrons; expected ${x.atom.z}, ${x.atom.n}, ${x.atom.z}`);
       if (d.spheres !== d.nucleons + d.electrons || d.sticks || d.labels) out.push(`3D atom draws ${d.spheres} spheres, ${d.sticks} sticks, ${d.labels} labels`);
+      if (d.protonsMarked !== d.protons) out.push(`3D atom marks ${d.protonsMarked} of ${d.protons} protons with "+" (B7: protons differ from neutrons by shape too)`);
+      if (d.rings !== (m.shells || 0)) out.push(`3D atom draws ${d.rings} shell rings for ${m.shells} shells`);
     } else {
       if (d.spheres !== d.atoms) out.push(`3D scene has ${d.spheres} spheres but ${d.atoms} atoms`);
       if (d.atoms !== m.atoms) out.push(`3D scene draws ${d.atoms} atoms, the model has ${m.atoms}`);
@@ -322,6 +416,7 @@ JS = r"""(x) => {
       if (d.sticks !== sticks) out.push(`3D scene draws ${d.sticks} sticks, expected ${sticks} (${fill ? 'space filling' : `2 x ${m.orderSum} bond orders`})`);
       if (x.sticks != null && d.sticks !== x.sticks) out.push(`3D scene draws ${d.sticks} sticks, expected ${x.sticks}`);
       const labels = pressed('labels') && d.atoms <= 400 ? d.atoms : 0;
+      if (m.lines !== d.cellEdges) out.push(`3D scene draws ${d.cellEdges} cell edges, the model has ${m.lines}`);
       if (d.labels !== labels) out.push(`3D scene shows ${d.labels} labels, expected ${labels} (Labels ${pressed('labels') ? 'on' : 'off'})`);
       if (x.labels != null && d.labels !== x.labels) out.push(`3D scene shows ${d.labels} labels, expected ${x.labels}`);
     }
@@ -362,15 +457,48 @@ JS = r"""(x) => {
     paint.push({ x: ln.l + scrollX, y: ln.t + scrollY, w: ln.r - ln.l, h: ln.b - ln.t, ink: rgb(fill), need: big ? 3 : 4.5, who: name(ln.e) });
   }
   const stage = document.querySelector('.stage').getBoundingClientRect();
-  if (stage.width < 240 || stage.height < 240) out.push(`3D stage too small (${stage.width | 0} x ${stage.height | 0})`);
+  if (!x.down && (stage.width < 240 || stage.height < 240)) out.push(`3D stage too small (${stage.width | 0} x ${stage.height | 0})`);
+  if (!x.down && !x.print && stage.height > innerHeight * 0.7 + 1) out.push(`3D stage is ${stage.height | 0} px tall, more than 70% of the window (${innerHeight}): it can fill a zoomed screen (B16)`);
+
+  // forced colours (B10): states stay visible in the system's colours, the categories keep theirs, the stage stays dark
+  if (x.forced) {
+    if (!matchMedia('(forced-colors: active)').matches) out.push('forced colours: the emulation is not on');
+    const cur = document.querySelector('#picks .chip[aria-current="true"]'), other = document.querySelector('#picks .chip:not([aria-current])');
+    if (!cur || getComputedStyle(cur).backgroundColor === getComputedStyle(other).backgroundColor) out.push('forced colours: the current chip looks like the others');
+    const fills = new Set([...document.querySelectorAll('.el')].map(c => getComputedStyle(c).backgroundColor));
+    if (fills.size < 10) out.push(`forced colours: the table shows ${fills.size} fills for 10 categories`);
+    const sb = rgb(getComputedStyle(document.querySelector('.stage')).backgroundColor);
+    if (lum(sb) > 0.2) out.push(`forced colours: the stage is light (${sb}), white atoms vanish on it`);
+    for (const d of document.querySelectorAll('#legend .dot')) if (getComputedStyle(d).backgroundColor === 'rgba(0, 0, 0, 0)') out.push('forced colours: a legend dot lost its colour');
+  }
+  // print (B22): the picture drawn for paper is there, the page is white, no control is printed
+  if (x.print) {
+    const shot = document.getElementById('shot');
+    if (!shown(shot) || !shot.complete || !shot.naturalWidth) out.push('print: the picture is missing from the print sheet');
+    else {
+      const c = document.createElement('canvas'); c.width = 200; c.height = 144; const g = c.getContext('2d'); g.drawImage(shot, 0, 0, 200, 144);
+      const px = g.getImageData(0, 0, 200, 144).data; let ink = 0;
+      for (let i = 0; i < px.length; i += 4) if (px[i + 3] > 40 && px[i] + px[i + 1] + px[i + 2] < 600) ink++;
+      if (ink < 200 * 144 * 0.01) out.push(`print: the printed picture is nearly empty (${ink} inked pixels)`);
+    }
+    const bg = rgb(getComputedStyle(document.documentElement).backgroundColor);
+    if (lum(bg) < 0.95) out.push(`print: the page is not white (${bg})`);
+    for (const c of document.querySelectorAll('button, input, select, canvas')) if (shown(c)) out.push(`print: a control is printed: ${name(c)}`);
+  }
+  // no WebGL (B13): nothing dead is shown or focusable
+  if (x.nogl) for (const c of document.querySelectorAll('#view, .nav button, #styles input, #labels, #reset')) if (c.getClientRects().length || c.tabIndex >= 0 && shown(c)) out.push(`no WebGL: ${name(c)} is still on the page`);
   const cards = document.querySelectorAll('.card').length;
   if (cards !== 4) out.push(`page has ${cards} cards, not 4 (is the check looking at the right boxes?)`);
   const same = document.getElementById('same');
   const text = id => document.getElementById(id).textContent;
-  const facts = [...document.querySelectorAll('#facts dt')].map(dt => [dt.textContent, dt.nextElementSibling?.textContent ?? '']);
+  // the text a sighted reader sees: words only for screen readers (.sr, such as a charge said as "plus") are left out
+  const vis = e => { if (!e) return ''; const c = e.cloneNode(true); c.querySelectorAll('.sr').forEach(n => n.remove()); return c.textContent; };
+  const facts = [...document.querySelectorAll('#facts dt')].map(dt => [vis(dt), vis(dt.nextElementSibling)]);
   return { problems: [...new Set(out)], paint, stats: st, title: text('title'), msg: text('msg'),
-    same: same.hidden ? 0 : same.querySelectorAll('.chip').length, pressed: same.querySelectorAll('.chip[aria-pressed="true"]').length, hash: location.hash.slice(1),
-    facts, notes: text('notes'), desc: text('desc'), mine: [...document.querySelectorAll('#mine .chip')].filter(shown).map(b => b.textContent), forget: shown(document.getElementById('forget')) };
+    same: same.hidden ? 0 : same.querySelectorAll('.chip').length, pressed: same.querySelectorAll('.chip[aria-current="true"]').length, hash: location.hash.slice(1),
+    facts, notes: text('notes'), desc: text('desc'), mine: [...document.querySelectorAll('#mine .chip')].filter(shown).map(b => b.textContent), forget: shown(document.getElementById('forget')),
+    live: text('live'), joins: shown(document.getElementById('joins')) ? text('joins-list') : null,
+    visible: Object.fromEntries((x.ask || []).map(sel => [sel, !!document.querySelector(sel) && shown(document.querySelector(sel))])) };
 }"""
 
 
@@ -391,6 +519,7 @@ CORS = {"access-control-allow-origin": "*", "content-type": "chemical/x-mdl-sdfi
 def pubchem(route):
     """Stand in for PubChem so the check is repeatable and nothing leaves this machine."""
     url = route.request.url
+    SEEN["*"] += 1                                                  # every request, for "decided before any request"
     for k in [*HOLD, *HANG, *BUSY]:
         if k in url:
             SEEN[k] += 1
@@ -399,7 +528,7 @@ def pubchem(route):
     if any(k in url for k in HANG):
         HUNG.append(route)                                          # never answered (aborted when the page closes)
         return
-    for k in HOLD:
+    for k in [*HOLD, *ARMED]:
         if k in url:
             HELD.setdefault(k, []).append(route)
             return
@@ -442,11 +571,13 @@ def painted_contrast(page, paint):
     Every pixel of the line's box is compared with the ink colour; the background is taken as the contrast that at least
     a quarter of the box reaches. A median fails for heavy display type (Black Han Sans covers over half of its box, so
     the median pixel is the ink itself); a quarter still holds there, and invisible text scores 1:1 either way.
+    The box is widened by 2 px on each side: a one-letter text node ("H" in H<sub>2</sub>O) is a box the width of the
+    letter, and a dense letter can cover a quarter of it, so its measure depended on how it fell on the pixel grid (0.3.0).
     """
     img = Image.open(io.BytesIO(page.screenshot(full_page=True))).convert("RGB")
     out = []
     for t in paint:
-        box = (max(0, int(t["x"])), max(0, int(t["y"])), min(img.width, int(t["x"] + t["w"]) + 1), min(img.height, int(t["y"] + t["h"]) + 1))
+        box = (max(0, int(t["x"]) - 2), max(0, int(t["y"])), min(img.width, int(t["x"] + t["w"]) + 3), min(img.height, int(t["y"] + t["h"]) + 1))
         if box[2] - box[0] < 2 or box[3] - box[1] < 2:
             continue
         raw, ink = img.crop(box).tobytes(), lum(t["ink"])
@@ -473,18 +604,93 @@ def wait_held(page, key):
     raise TimeoutError(f"no request for {key} reached the stand-in PubChem")
 
 
+# where focus is after an action (0.3.0, B5): on the element wanted, and that element on screen
+FOCUS = """(sel) => { const a = document.activeElement, want = sel && document.querySelector(sel), r = a && a !== document.body && a.getBoundingClientRect();
+  const who = !a || a === document.body ? 'nothing (the page)' : (a.id ? '#' + a.id : a.tagName.toLowerCase() + (a.dataset.symbol ? `[${a.dataset.symbol}]` : '')
+    + (a.dataset.key ? `[${a.dataset.key}]` : '') + ' ' + JSON.stringify((a.textContent || '').trim().slice(0, 24)));
+  return { ok: !!want && a === want, who, inView: !!r && r.bottom > 0 && r.top < innerHeight && r.right > 0 && r.left < innerWidth }; }"""
+# after a typed search that changed what is shown: the title has focus, and its heading is fully on screen
+TITLE_VIEW = """() => { const h = document.querySelector('.lab-head').getBoundingClientRect(), t = document.getElementById('title').getBoundingClientRect();
+  return h.top >= -1 && t.bottom <= innerHeight + 1; }"""
+# no WebGL, for the no-webgl state: getContext refuses every WebGL kind while the session flag is set (a flag in
+# sessionStorage, so it holds across the reload that starts the app again)
+NOGL = """try { if (sessionStorage.getItem('ml-check-nogl') === '1') { const g = HTMLCanvasElement.prototype.getContext;
+  HTMLCanvasElement.prototype.getContext = function (k, ...a) { return /webgl/i.test(k) ? null : g.call(this, k, ...a); }; } } catch (e) {}"""
+CAMERA = "() => { const v = window.molLab.viewer, p = v.camera.position.clone().sub(v.controls.target); return [Math.atan2(p.x, p.z), p.length(), window.molLab.viewer.motion]; }"
+AXE = ROOT / "tools" / "vendor" / "axe.min.js"
+AXE_RUN = """() => axe.run(document, { runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa', 'best-practice'] },
+    resultTypes: ['violations', 'incomplete'] }).then(r => ({
+  violations: r.violations.map(v => ({ id: v.id, impact: v.impact, nodes: v.nodes.map(n => n.target.join(' ')).slice(0, 4), n: v.nodes.length })),
+  incomplete: r.incomplete.map(v => ({ id: v.id, n: v.nodes.length })) }))"""
+
+
+CDP = {}
+
+
+def focus_on(page, sel, what):
+    """[] when focus is on sel and on screen, else one problem line."""
+    f = page.evaluate(FOCUS, sel)
+    if not f["ok"]:
+        return [f"after {what}, focus is on {f['who']}, expected {sel}"]
+    if not f["inView"]:
+        return [f"after {what}, the focused {sel} is off screen"]
+    return []
+
+
 def run_step(page, base, step):
+    """Do one step; returns the problems it found itself (focus after an action, the viewer's own reactions)."""
     kind, arg = step[0], (step[1] if len(step) > 1 else None)
+    out = []
     if kind == "click":
         if page.locator(arg).is_visible():
-            page.click(arg)
+            # a control at its limit (aria-disabled) can still be pressed, and must say why: Playwright waits for it to be
+            # enabled unless forced
+            page.click(arg, force=page.get_attribute(arg, "aria-disabled") == "true")
+            # a click can start a fetch (the second isomer's shape): wait for the page's own signal, not for two frames.
+            # On a slow machine two frames were over before the answer came, and the old picture was judged (BUG-049)
+            page.wait_for_function(IDLE)
+            settle(page)
+            out += focus_on(page, step[2] if len(step) > 2 else arg, f"a click on {arg}")
     elif kind in ("search", "type"):
+        before = page.evaluate("() => [document.getElementById('title').textContent, location.hash]")
         page.fill("#q", arg)
         page.press("#q", "Enter")
         if kind == "search":
             # the search form is aria-busy until the answer is on screen. Waiting for the message alone raced:
             # a name lookup reads the browser's store before it says anything, so the old message passed (BUG-017)
             page.wait_for_function(IDLE)
+            settle(page)
+            # only a typed search that changed what is shown moves focus, to the title, in view; otherwise it stays in the box (B5, B6)
+            after = page.evaluate("() => [document.getElementById('title').textContent, location.hash]")
+            if after != before:
+                out += focus_on(page, "#title", f"the search {arg[:20]!r}")
+                if not page.evaluate(TITLE_VIEW):
+                    out.append(f"after the search {arg[:20]!r}, the title's heading is not fully on screen")
+            else:
+                out += focus_on(page, "#q", f"the search {arg[:20]!r}")
+    elif kind == "clickheld":
+        # a real click whose request is held back: the page must say it is working until the answer is shown
+        key = step[2]
+        ARMED.add(key)
+        page.click(arg)
+        wait_held(page, key)
+        page.wait_for_timeout(120)                    # well past two frames: a wait that guessed would have judged by now
+        if not page.evaluate("() => document.getElementById('msg').hasAttribute('aria-busy')"):
+            out.append(f"while the answer to a click on {arg} was on its way, the status line was not marked busy")
+        if page.evaluate(IDLE):
+            out.append(f"while the answer to a click on {arg} was on its way, the check's idle test already passed")
+        ARMED.discard(key)
+        for r in HELD.pop(key, []):
+            answer(r)
+        page.wait_for_function(IDLE)
+        settle(page)
+        out += focus_on(page, arg, f"a click on {arg}")
+    elif kind == "busyclick":
+        # the signal the click step waits for must be there in the same task as the click, or that wait is a race (BUG-049)
+        if not page.evaluate("sel => { document.querySelector(sel).click(); return document.getElementById('msg').hasAttribute('aria-busy'); }", arg):
+            out.append(f"a click on {arg} did not mark the status line busy")
+        page.wait_for_function(IDLE)
+        settle(page)
     elif kind == "idle":
         page.wait_for_function(IDLE)
     elif kind == "wait":
@@ -505,6 +711,100 @@ def run_step(page, base, step):
     elif kind == "press":
         page.focus(arg)
         page.keyboard.press(step[2])
+        page.wait_for_function(IDLE)
+        settle(page)
+        out += focus_on(page, step[3] if len(step) > 3 else arg, f"{step[2]} on {arg}")
+    elif kind == "key":
+        page.keyboard.press(arg)
+        page.wait_for_function(IDLE)
+        settle(page)
+        out += focus_on(page, step[2], f"{arg}")
+    elif kind == "back":
+        page.go_back()
+        page.wait_for_function(IDLE)
+    elif kind == "media":
+        page.emulate_media(**arg)
+        page.wait_for_timeout(100)                    # the app's media listeners run, then the page settles below
+    elif kind == "nogl":
+        page.evaluate("on => on ? sessionStorage.setItem('ml-check-nogl', '1') : sessionStorage.removeItem('ml-check-nogl')", arg)
+        page.reload()
+    elif kind == "dpr":
+        # a new device pixel ratio (browser zoom, another screen): the canvas follows at up to 2 (B21)
+        # the override lasts as long as its session: kept open until the step that clears it
+        if arg:
+            cdp = CDP[page] = page.context.new_cdp_session(page)
+            vp = page.viewport_size
+            cdp.send("Emulation.setDeviceMetricsOverride", {"width": vp["width"], "height": vp["height"], "deviceScaleFactor": arg, "mobile": False})
+        else:
+            cdp = CDP.pop(page)
+            cdp.send("Emulation.clearDeviceMetricsOverride")
+            cdp.detach()
+        want = min(arg or 1, 2)
+        try:
+            page.wait_for_function("r => window.molLab.viewer.renderer.getPixelRatio() === r", arg=want, timeout=3000)
+        except Exception:
+            got = page.evaluate("() => window.molLab.viewer.renderer.getPixelRatio()")
+            out.append(f"at device pixel ratio {arg or 1} the picture is drawn at {got}, expected {want}")
+        ok = page.evaluate("r => { const c = document.getElementById('view'); return Math.abs(c.width - Math.round(c.clientWidth * r)) <= 1; }", want)
+        if not ok:
+            out.append(f"at device pixel ratio {arg or 1} the canvas is not {want} pixels per CSS pixel")
+    elif kind == "lose":
+        page.evaluate("() => { window.molLabLose = window.molLab.viewer.renderer.getContext().getExtension('WEBGL_lose_context'); window.molLabLose.loseContext(); }")
+        try:
+            page.wait_for_function("() => !document.getElementById('lost').hidden", timeout=3000)
+        except Exception:
+            out.append("after the graphics context was lost, the page did not say so")
+    elif kind == "restore":
+        page.evaluate("() => window.molLabLose.restoreContext()")
+        try:
+            page.wait_for_function("() => document.getElementById('lost').hidden", timeout=3000)
+        except Exception:
+            out.append("after the graphics context came back, the lost-picture message stayed")
+    elif kind == "turn":
+        # each button turns or zooms the camera and keeps focus; holding one repeats it (B3)
+        settle(page)
+        for b, moves in (("left", 0), ("right", 0), ("in", 1), ("out", 1)):
+            sel = f'.navb[data-step="{b}"]'
+            a = page.evaluate(CAMERA)
+            page.click(sel)
+            z = page.evaluate(CAMERA)
+            if abs(z[moves] - a[moves]) < 1e-3:
+                out.append(f"the {b} button did not {'turn' if moves == 0 else 'zoom'} the picture")
+            out += focus_on(page, sel, f"a click on the {b} button")
+        sel = '.navb[data-step="right"]'
+        a = page.evaluate(CAMERA)
+        box = page.locator(sel).bounding_box()
+        page.mouse.move(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
+        page.mouse.down(); page.wait_for_timeout(900); page.mouse.up()
+        z = page.evaluate(CAMERA)
+        turned = (z[0] - a[0]) % (2 * math.pi)
+        if turned < 3 * math.pi / 18 - 1e-3:
+            out.append(f"holding the turn button for 0.9 s turned the picture {math.degrees(turned):.0f} degrees: it does not repeat while held")
+        page.evaluate("() => window.molLab.viewer.step('reset')")
+    elif kind == "wheel":
+        # without focus the wheel scrolls the page and leaves the picture alone; with focus (or Ctrl) it zooms (B16)
+        page.evaluate("() => { document.activeElement?.blur(); document.getElementById('view').scrollIntoView({ block: 'center' }); }")
+        page.wait_for_timeout(50)
+        box = page.locator("#view").bounding_box()
+        page.mouse.move(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
+        a, y0 = page.evaluate(CAMERA), page.evaluate("() => scrollY")
+        page.mouse.wheel(0, 240); page.wait_for_timeout(250)
+        z, y1 = page.evaluate(CAMERA), page.evaluate("() => scrollY")
+        if abs(z[1] - a[1]) > 1e-3:
+            out.append("the wheel over the picture zoomed it although the picture had no focus (it should scroll the page)")
+        if y1 == y0 and page.evaluate("() => document.documentElement.scrollHeight > innerHeight + scrollY + 10"):
+            out.append("the wheel over the picture did not scroll the page")
+        page.focus("#view")
+        box = page.locator("#view").bounding_box()                 # focusing can scroll: aim at the picture again
+        page.mouse.move(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
+        a, y0 = page.evaluate(CAMERA), page.evaluate("() => scrollY")
+        page.mouse.wheel(0, 240); page.wait_for_timeout(250)
+        z, y1 = page.evaluate(CAMERA), page.evaluate("() => scrollY")
+        if abs(z[1] - a[1]) < 1e-3:
+            out.append("the wheel over the focused picture did not zoom it")
+        if y1 != y0:
+            out.append("the wheel over the focused picture scrolled the page as well")
+        page.evaluate("() => { window.molLab.viewer.step('reset'); scrollTo(0, 0); }")
     elif kind == "block":
         page.route(base + arg, lambda r: r.abort())
     elif kind == "unblock":
@@ -513,6 +813,7 @@ def run_step(page, base, step):
         raise ValueError(f"unknown step {kind}")
     if kind not in ("held", "net", "type", "wait", "eval", "seed"):
         settle(page)
+    return out
 
 
 def check_want(tag, res, page, want):
@@ -570,11 +871,108 @@ def check_want(tag, res, page, want):
     for k, n in want.get("requests", {}).items():
         if SEEN[k] != n:
             out.append(f"{SEEN[k]} requests for {k} reached PubChem, expected {n}")
+    if "requests_any" in want and SEEN["*"] != want["requests_any"]:
+        out.append(f"{SEEN['*']} requests reached PubChem, expected {want['requests_any']}")
+    # 0.3.0 (change-set C)
+    if "live" in want and want["live"] not in res["live"]:
+        out.append(f"the announcement should say {want['live']!r}, says {res['live']!r}")
+    if "joins" in want and want["joins"] not in (res["joins"] or ""):
+        out.append(f"the list of every atom's bonds should say {want['joins']!r}: {(res['joins'] or 'not shown')[:100]!r}")
+    if "attr" in want:
+        sel, a, v = want["attr"]
+        got = page.get_attribute(sel, a)
+        if got != v:
+            out.append(f"{sel} has {a}={got!r}, expected {v!r}")
+    if "label_has" in want:
+        sel, t = want["label_has"]
+        got = page.get_attribute(sel, "aria-label") or ""
+        if t not in got:
+            out.append(f"{sel} is named {got!r}, expected it to say {t!r}")
+    for sel in want.get("visible", []):
+        if not res["visible"].get(sel):
+            out.append(f"{sel} should be on the page and is not")
+    for sel in want.get("hidden", []):
+        if res["visible"].get(sel):
+            out.append(f"{sel} should be gone and is still on the page")
+    if "invalid" in want:                                              # the field is marked and the fault selected (B12)
+        f = page.evaluate("() => { const q = document.getElementById('q'); return [q.getAttribute('aria-invalid'), q.getAttribute('aria-describedby'), q.selectionStart, q.selectionEnd, document.activeElement === q]; }")
+        if f[0] != "true" or f[1] != "msg":
+            out.append(f"the search box is not marked invalid and described by the message (aria-invalid={f[0]!r}, aria-describedby={f[1]!r})")
+        if f[2:4] != want["invalid"] or not f[4]:
+            out.append(f"the search box selects {f[2]} to {f[3]}{'' if f[4] else ' without focus'}, expected the fault at {want['invalid'][0]} to {want['invalid'][1]}")
+    if "ring" in want:
+        out += page.evaluate(RING, want["ring"])
+    if "picture" in want:
+        out += picture_contrast(page, want["picture"])
     return [f"{tag}: {p}" for p in out]
 
 
+# a focused cell that is also the one shown: the focus outline and the "shown" ring both reach 3:1 (B4)
+RING = r"""(sel) => { const out = [], e = document.querySelector(sel);
+  const ctx = document.createElement('canvas').getContext('2d', { willReadFrequently: true });
+  const rgb = c => { ctx.clearRect(0, 0, 1, 1); ctx.fillStyle = '#000'; ctx.fillStyle = c; ctx.fillRect(0, 0, 1, 1); return [...ctx.getImageData(0, 0, 1, 1).data].slice(0, 3); };
+  const lum = c => { const [r, g, b] = c.map(v => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
+  const ratio = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); };
+  if (document.activeElement !== e) out.push(`${sel} does not have focus`);
+  if (e.getAttribute('aria-current') !== 'true') out.push(`${sel} is not marked as the element shown (aria-current)`);
+  const cs = getComputedStyle(e), card = getComputedStyle(e.closest('.card')), bg = rgb(card.backgroundColor), cell = rgb(cs.backgroundColor);
+  if (cs.outlineStyle === 'none' || parseFloat(cs.outlineWidth) < 2) out.push(`${sel} has focus but no outline of 2 px or more`);
+  else if (ratio(rgb(cs.outlineColor), bg) < 3) out.push(`the focus outline of ${sel} is ${ratio(rgb(cs.outlineColor), bg).toFixed(2)}:1 against the card (needs 3:1)`);
+  const inset = cs.boxShadow.split(/,(?![^(]*\))/).find(p => p.includes('inset'));
+  const col = inset && inset.match(/rgba?\([^)]*\)/);
+  if (!col) out.push(`${sel}, the element shown, has no inner ring`);
+  else if (ratio(rgb(col[0]), cell) < 3) out.push(`the inner ring of ${sel} is ${ratio(rgb(col[0]), cell).toFixed(2)}:1 against its fill (needs 3:1)`);
+  return out; }"""
+
+SHOW = """(m) => { const v = window.molLab.viewer; v.root.visible = m !== 'none';
+  v.root.traverse(o => { if (o !== v.root && o.userData.part) o.visible = m === 'none' || m === 'all' || o.userData.part === m; }); v.render(); }"""
+
+
+def picture_contrast(page, mode):
+    """The edge of the picture against the stage behind it, at 3:1 (WCAG 1.4.11), measured on screenshots (B8).
+
+    The canvas is shot with the picture (only the shell rings for "ring", only the cell outline for "cell") and without it;
+    pixels that change are the picture. For each pixel on its edge the best contrast within 2 px inside the picture is
+    taken against the stage at that pixel. At least 90% of the edge must reach 3:1: an outline is seen as a line, so a few
+    pixels where two atoms touch do not count against it, and an atom with no light rim fails by far."""
+    part = {"all": "all", "rings": "ring", "cell": "cell"}[mode]
+    shot = lambda: Image.open(io.BytesIO(page.locator("#view").screenshot(animations="disabled"))).convert("RGB")
+    page.evaluate(SHOW, part); on = shot()
+    page.evaluate(SHOW, "none"); off = shot()
+    page.evaluate(SHOW, "all")
+    w, h = on.size
+    a, b = on.load(), off.load()
+    mask = ImageChops.difference(on, off).convert("L").point(lambda v: 255 if v > 6 else 0)
+    inner = mask.filter(ImageFilter.MinFilter(3))
+    m, edge = mask.load(), ImageChops.subtract(mask, inner).load()
+    L = {}
+    def lu(p):
+        if p not in L:
+            L[p] = lum(p)
+        return L[p]
+    edges = good = 0
+    for y in range(3, h - 3):
+        for x in range(3, w - 3):
+            if not edge[x, y]:
+                continue
+            edges += 1
+            back, best = lu(b[x, y]), 0
+            for dy in range(-2, 3):
+                for dx in range(-2, 3):
+                    if m[x + dx, y + dy]:
+                        f = lu(a[x + dx, y + dy])
+                        best = max(best, (max(f, back) + 0.05) / (min(f, back) + 0.05))
+            good += best >= 3
+    if edges < 40:
+        return [f"the picture ({mode}) is not drawn: {edges} edge pixels"]
+    if good / edges < 0.9:
+        return [f"the picture's edge ({mode}) reaches 3:1 against the stage at {100 * good / edges:.0f}% of {edges} pixels (needs 90%)"]
+    return []
+
+
 def expectations(expect, want):
-    x = {"atoms": expect, "down": bool(want.get("down"))}
+    x = {"atoms": expect, "down": bool(want.get("down")), "forced": bool(want.get("forced")), "print": bool(want.get("print")),
+         "nogl": bool(want.get("nogl")), "ask": [*want.get("visible", []), *want.get("hidden", [])]}
     for k in ("sticks", "labels"):
         if k in want:
             x[k] = want[k]
@@ -583,95 +981,212 @@ def expectations(expect, want):
     return x
 
 
+def run_combo(browser, base, combo):
+    """Every state in one theme x font x size: (problems, page states run, stopped early by --fail-fast, axe's
+    needs-review counts by rule)."""
+    theme, font, (w, h) = combo
+    problems, runs, stop, review = [], 0, False, Counter()
+    ctx = browser.new_context(viewport={"width": w, "height": h}, reduced_motion="reduce")
+    ctx.set_default_timeout(15000)
+    ctx.route("https://pubchem.ncbi.nlm.nih.gov/**", pubchem)
+    if WRONG_DRAWING:
+        unguarded = (ROOT / "src" / "app.js").read_text().replace(GUARD, "if (false)")
+        ctx.route(base + "src/app.js", lambda r: r.fulfill(status=200, headers={"content-type": "text/javascript"}, body=unguarded))
+    ctx.add_init_script(f"try {{ localStorage.setItem('ml-theme', '{theme}'); localStorage.setItem('ml-font', '{font}'); }} catch (e) {{}}")
+    ctx.add_init_script(NOGL)
+    if font == FONTS[0]:
+        ctx.add_init_script(path=str(AXE))               # axe-core in every page; the page's own policy does not apply to it
+    page = ctx.new_page()
+    errors = []
+    page.on("pageerror", lambda e: errors.append(f"page error: {e}"))
+    # the browser logs every 404 and 503 the stand-in PubChem gives, and every request it refuses: expected
+    page.on("console", lambda m: errors.append(f"console error: {m.text}") if m.type == "error" and "ERR_FAILED" not in m.text and "404" not in m.text and "Error creating WebGL context" not in m.text and "status of 503" not in m.text else None)
+    NET["off"] = False
+    HELD.clear()
+    for state, hash_, steps, expect, want in STATES:
+        tag = f"{theme}/{font}/{w}x{h}/{state}"
+        SEEN.clear()
+        before = len(problems)
+        at = None
+        try:
+            if page.evaluate("() => matchMedia('print').matches || matchMedia('(forced-colors: active)').matches"):
+                page.emulate_media(media="null", forced_colors="null")
+            if hash_ is not None:
+                page.goto(base + hash_)
+                page.reload()
+            settle(page)
+            if INJECT:
+                # through the CSSOM: the page's own security policy refuses injected <style> tags
+                for rule in [DEFECT_CSS] + DEFECT_HAZE.replace("} ", "}|").split("|"):
+                    page.evaluate("css => { const s = [...document.styleSheets].find(s => s.href && s.href.endsWith('/styles.css')); s.insertRule(css, s.cssRules.length); }", rule)
+            found = []
+            for at, step in enumerate(steps):
+                found += run_step(page, base, step)
+            page.evaluate("() => document.fonts.ready")
+            res = page.evaluate(JS, expectations(expect, want))
+            if font == FONTS[0]:
+                found += check_want(tag, res, page, want)
+                axe = page.evaluate(AXE_RUN)
+                for v in axe["violations"]:
+                    found.append(f"axe {v['id']} ({v['impact']}): {v['n']} element{'s' if v['n'] > 1 else ''}, " + "; ".join(v["nodes"]))
+                for v in axe["incomplete"]:
+                    review[v["id"]] += v["n"]
+            else:                                        # the picture and axe do not change with the font: measured once
+                found += check_want(tag, res, page, {k: v for k, v in want.items() if k != "picture"})
+        except Exception as e:                       # a wait that never ends is a failure of this state, not of the check
+            where = f" at step {at + 1} {steps[at][:2]}" if at is not None else ""
+            problems.append(f"{tag}: the state did not finish{where}: {str(e).splitlines()[0]}")
+            NET["off"] = False
+            try:
+                page.evaluate("() => { delete window.molLabTune; }")
+            except Exception:
+                pass
+        else:
+            runs += 1
+            for prob in res["problems"] + (painted_contrast(page, res["paint"]) if font == FONTS[0] else []):
+                problems.append(f"{tag}: {prob}")
+            problems.extend(p if p.startswith(tag) else f"{tag}: {p}" for p in found)
+            if SHOTS and font == FONTS[0] and (w, h) != (768, 1024):
+                SHOTS.mkdir(parents=True, exist_ok=True)
+                page.screenshot(path=str(SHOTS / f"{theme}-{w}-{state}.png"), full_page=True)
+        # undo what the state set up for the next one (no-webgl), once everything above has looked at this page
+        try:
+            for step in want.get("after", []):
+                run_step(page, base, step)
+        except Exception as e:
+            problems.append(f"{tag}: could not undo the state's set-up: {str(e).splitlines()[0]}")
+        problems.extend(f"{tag}: {e}" for e in errors)
+        errors.clear()
+        if FAIL_FAST and len(problems) > before:
+            stop = True
+            break
+    for r in HUNG + [r for rs in HELD.values() for r in rs]:
+        try:
+            r.abort()
+        except Exception:
+            pass                                    # the page gave up on it already
+    HUNG.clear(); HELD.clear()
+    ctx.close()
+    return problems, runs, stop, review
+
+
+def run_motion(browser, base):
+    """With reduced motion off, the electrons move and a structure turns. One Motion control stops the model and the
+    glyph background together, is remembered, follows a live change of the system setting, and turning by key stops
+    the spin (B11, B26)."""
+    problems = []
+    ctx = browser.new_context(viewport={"width": 1440, "height": 900}, reduced_motion="no-preference")
+    page = ctx.new_page()
+    page.goto(base + "#e=C&v=atom"); settle(page); page.wait_for_timeout(600)
+    if not page.evaluate("() => window.molLab.viewer.phase > 0.1"):
+        problems.append("motion: electrons did not move with motion on")
+    page.goto(base + "#c=water"); page.reload(); settle(page); page.wait_for_timeout(600)
+    if not page.evaluate("() => Math.abs(window.molLab.viewer.root.rotation.y) > 0.05"):
+        problems.append("motion: the molecule did not turn with motion on")
+    still = lambda: page.evaluate("""() => new Promise(r => { const f = window.molLab.field(), y = window.molLab.viewer.root.rotation.y;
+        setTimeout(() => r([window.molLab.field() - f, window.molLab.viewer.root.rotation.y - y]), 500); })""")
+    moved = still()
+    if moved[0] <= 0:
+        problems.append("motion: the glyph background did not move with motion on")
+    # turning by key stops the spin, and the Motion control says so
+    page.focus("#view"); page.keyboard.press("ArrowLeft"); page.wait_for_timeout(100)
+    if still()[1] != 0 or page.get_attribute("#motion", "aria-pressed") != "false":
+        problems.append("motion: turning the picture by key did not stop the spin (or Motion still says on)")
+    # one control for both, remembered across a reload
+    page.reload(); settle(page)
+    if page.get_attribute("#motion", "aria-pressed") != "true":
+        problems.append("motion: a turn by key was remembered as a choice to stop motion")
+    page.click("#motion"); page.wait_for_timeout(100)
+    got = still()
+    if got != [0, 0]:
+        problems.append(f"motion: with Motion off, the background drew {got[0]} frames and the model turned {got[1]:.3f}")
+    page.reload(); settle(page); page.wait_for_timeout(300)
+    if page.get_attribute("#motion", "aria-pressed") != "false" or still() != [0, 0]:
+        problems.append("motion: Motion off was not remembered after a reload")
+    page.click("#motion"); page.wait_for_timeout(300)
+    if still()[1] == 0:
+        problems.append("motion: Motion on again did not start the model")
+    # a live change of the system setting is followed, and wins over the old choice
+    page.emulate_media(reduced_motion="reduce"); page.wait_for_timeout(200)
+    if page.get_attribute("#motion", "aria-pressed") != "false" or still() != [0, 0]:
+        problems.append("motion: turning on Reduce motion in the system did not stop the page")
+    ctx.close()
+    return problems, 0, False, Counter()
+
+
+# One worker process: its own local server (own port) and its own browser, kept for every task it is given.
+WORKER = {}
+
+
+def worker_start():
+    from multiprocessing.util import Finalize
+    pw = sync_playwright().start()
+    WORKER.update(pw=pw, base=serve(), browser=pw.chromium.launch(args=[*ANGLE, "--enable-gpu", "--ignore-gpu-blocklist"]))
+    Finalize(None, worker_stop, exitpriority=10)    # runs when the pool closes the worker normally: no browser left behind
+
+
+def worker_stop():
+    for k in ("browser", "pw"):
+        try:
+            WORKER[k].close() if k == "browser" else WORKER[k].stop()
+        except Exception:
+            pass
+
+
+def worker_task(task):
+    try:
+        if task == "motion":
+            return run_motion(WORKER["browser"], WORKER["base"])
+        return run_combo(WORKER["browser"], WORKER["base"], task)
+    except Exception as e:                           # a crashed browser is a failure of the run, never a silent gap
+        return [f"{task}: the worker failed: {str(e).splitlines()[0] if str(e) else type(e).__name__}"], 0, False, Counter()
+
+
+def jobs_wanted(combos):
+    """--jobs N; by default half the CPU count (each worker is a whole browser with a GPU process), at most the combinations."""
+    arg = next((a.split("=", 1)[1] for a in ARGS if a.startswith("--jobs=")), None)
+    if arg is None and "--jobs" in ARGS:
+        arg = ARGS[ARGS.index("--jobs") + 1]
+    n = int(arg) if arg else max(1, (os.cpu_count() or 2) // 2)
+    return max(1, min(n, combos + 1))
+
+
 def main():
-    base, problems, runs = serve(), [], 0
     app_js = (ROOT / "src" / "app.js").read_text()
     if WRONG_DRAWING and app_js.count(GUARD) != 1:
         print(f"INJECT 2 BROKEN: the guard {GUARD!r} is in src/app.js {app_js.count(GUARD)} times, not once; update GUARD")
         sys.exit(1)
-    unguarded = app_js.replace(GUARD, "if (false)")
-    stop = False
-    with sync_playwright() as p:
-        browser = p.chromium.launch(args=[*ANGLE, "--enable-gpu", "--ignore-gpu-blocklist"])
-        for theme in THEMES:
-            for font in FONTS:
-                for w, h in SIZES:
-                    if stop:
-                        break
-                    ctx = browser.new_context(viewport={"width": w, "height": h}, reduced_motion="reduce")
-                    ctx.set_default_timeout(15000)
-                    ctx.route("https://pubchem.ncbi.nlm.nih.gov/**", pubchem)
-                    if WRONG_DRAWING:
-                        ctx.route(base + "src/app.js", lambda r: r.fulfill(status=200, headers={"content-type": "text/javascript"}, body=unguarded))
-                    ctx.add_init_script(f"try {{ localStorage.setItem('ml-theme', '{theme}'); localStorage.setItem('ml-font', '{font}'); }} catch (e) {{}}")
-                    page = ctx.new_page()
-                    errors = []
-                    page.on("pageerror", lambda e: errors.append(f"page error: {e}"))
-                    # the browser logs every 404 and 503 the stand-in PubChem gives, and every request it refuses: expected
-                    page.on("console", lambda m: errors.append(f"console error: {m.text}") if m.type == "error" and "ERR_FAILED" not in m.text and "404" not in m.text and "status of 503" not in m.text else None)
-                    NET["off"] = False
-                    HELD.clear()
-                    for state, hash_, steps, expect, want in STATES:
-                        tag = f"{theme}/{font}/{w}x{h}/{state}"
-                        SEEN.clear()
-                        before = len(problems)
-                        at = None
-                        try:
-                            if hash_ is not None:
-                                page.goto(base + hash_)
-                                page.reload()
-                            settle(page)
-                            if INJECT:
-                                # through the CSSOM: the page's own security policy refuses injected <style> tags
-                                for rule in [DEFECT_CSS] + DEFECT_HAZE.replace("} ", "}|").split("|"):
-                                    page.evaluate("css => { const s = [...document.styleSheets].find(s => s.href && s.href.endsWith('/styles.css')); s.insertRule(css, s.cssRules.length); }", rule)
-                            for at, step in enumerate(steps):
-                                run_step(page, base, step)
-                            page.evaluate("() => document.fonts.ready")
-                            res = page.evaluate(JS, expectations(expect, want))
-                        except Exception as e:                       # a wait that never ends is a failure of this state, not of the check
-                            where = f" at step {at + 1} {steps[at][:2]}" if at is not None else ""
-                            problems.append(f"{tag}: the state did not finish{where}: {str(e).splitlines()[0]}")
-                            NET["off"] = False
-                            try:
-                                page.evaluate("() => { delete window.molLabTune; }")
-                            except Exception:
-                                pass
-                        else:
-                            runs += 1
-                            for prob in res["problems"] + (painted_contrast(page, res["paint"]) if font == FONTS[0] else []):
-                                problems.append(f"{tag}: {prob}")
-                            problems.extend(check_want(tag, res, page, want))
-                            if SHOTS and font == FONTS[0] and (w, h) != (768, 1024):
-                                SHOTS.mkdir(parents=True, exist_ok=True)
-                                page.screenshot(path=str(SHOTS / f"{theme}-{w}-{state}.png"), full_page=True)
-                        problems.extend(f"{tag}: {e}" for e in errors)
-                        errors.clear()
-                        if FAIL_FAST and len(problems) > before:
-                            stop = True
-                            break
-                    for r in HUNG + [r for rs in HELD.values() for r in rs]:
-                        try:
-                            r.abort()
-                        except Exception:
-                            pass                                    # the page gave up on it already
-                    HUNG.clear(); HELD.clear()
-                    ctx.close()
-        # motion: with reduced motion off, the electrons move and a structure turns
-        if not stop:
-            ctx = browser.new_context(viewport={"width": 1440, "height": 900})
-            page = ctx.new_page()
-            page.goto(base + "#e=C&v=atom"); settle(page); page.wait_for_timeout(600)
-            if not page.evaluate("() => window.molLab.viewer.phase > 0.1"):
-                problems.append("motion: electrons did not move with motion on")
-            page.goto(base + "#c=water"); page.reload(); settle(page); page.wait_for_timeout(600)
-            if not page.evaluate("() => Math.abs(window.molLab.viewer.root.rotation.y) > 0.05"):
-                problems.append("motion: the molecule did not turn with motion on")
-            ctx.close()
-        browser.close()
+    combos = [(t, f, s) for t in THEMES for f in FONTS for s in SIZES]
+    tasks = [*combos, "motion"]
+    jobs = jobs_wanted(len(combos))
+    problems, runs, stop, review = [], 0, False, Counter()
+    if jobs == 1:                                    # the serial path: one browser, every combination in order
+        with sync_playwright() as p:
+            base = serve()
+            browser = p.chromium.launch(args=[*ANGLE, "--enable-gpu", "--ignore-gpu-blocklist"])
+            for task in tasks:
+                if stop:
+                    break
+                got = run_motion(browser, base) if task == "motion" else run_combo(browser, base, task)
+                problems += got[0]; runs += got[1]; stop = got[2]; review += got[3]
+            browser.close()
+    else:
+        # worker processes, each with its own server and browser. Results are merged in the order of the task list, and
+        # the printed lines are sorted, so the output is the serial run's whatever order the workers finish in.
+        import multiprocessing as mp
+        pool = mp.get_context("spawn").Pool(jobs, initializer=worker_start)
+        try:
+            for got in pool.imap(worker_task, tasks):
+                if stop:
+                    continue
+                problems += got[0]; runs += got[1]; stop = got[2]; review += got[3]
+        finally:
+            pool.close(); pool.join()
     seen = sorted(set(problems))
     for line in seen:
         print("FAIL", line)
+    if review:                                       # axe's "needs review": listed for a person to look at, not failures
+        print("AXE NEEDS REVIEW: " + ", ".join(f"{k} x{n}" for k, n in sorted(review.items())))
     combos = len(THEMES) * len(FONTS) * len(SIZES)
     print(f"{'LAYOUT FAIL' if seen else 'LAYOUT OK'}: {len(seen)} problems in {runs} page states ({combos} theme x font x size combinations, {len(STATES)} states each)"
           + (" (stopped at the first failing state)" if stop else ""))

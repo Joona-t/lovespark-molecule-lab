@@ -1,0 +1,4 @@
+axe-core 4.11.1 (npm package axe-core, MPL-2.0), a test tool for tools/check_layout.py. It is never served to the page.
+Copied from a local node_modules/axe-core on 2026-12-04; nothing was downloaded. axe.min.js matches axe-core's own
+published integrity for 4.11.1 (sri-history.json: sha256-fb+r38YGKTbXnIc927X4EaEhn8o5KL2Myd2B8eZfRyA=).
+Checked by SHA256SUMS in this folder (tools/gates.sh, CI).

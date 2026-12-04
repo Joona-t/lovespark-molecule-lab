@@ -78,6 +78,7 @@ a { color: var(--hot-ink); text-underline-offset: 3px; }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .skip { position: absolute; left: 12px; top: -80px; z-index: 80; background: var(--sheet); color: var(--ink); padding: 10px 14px; border: 2px solid var(--frame); border-radius: 12px; box-shadow: var(--hard); }
 .skip:focus { top: 14px; }
+.print-only { display: none; }
 
 /* Glyph field: the Glyph Grid Studio background (src/glyph-field.js), drawn behind the page in every theme */
 #glyphField { position: fixed; inset: 0; z-index: -1; pointer-events: none; opacity: 0; transition: opacity 1.2s ease; }
@@ -123,16 +124,21 @@ select { font: 700 15px/1.2 var(--font-body); color: var(--ink); background: var
 .msg { min-height: 1.55em; margin-top: 8px; font-size: .95em; overflow-wrap: anywhere; }
 .msg[data-tone="bad"] { color: var(--bad); font-weight: 700; }
 .shelf { margin-top: 6px; }
+.shelf[hidden], .down[hidden], .search[hidden] { display: none; }
+/* the heading and its button side by side; the button is not inside the heading (its name would join the heading's) */
+.shelf-row { display: flex; gap: 4px 12px; align-items: center; flex-wrap: wrap; margin-bottom: 2px; }
 .shelf-h { font-family: var(--font-body); font-size: .78em; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; color: var(--muted); margin-bottom: 2px; display: flex; gap: 4px 12px; align-items: center; flex-wrap: wrap; }
+.shelf-row .shelf-h { margin-bottom: 0; }
+.down { margin-top: 10px; }
 .link { font: 700 13px/1.2 var(--font-body); letter-spacing: 0; text-transform: none; color: var(--hot-ink); background: none; border: 0; padding: 4px 6px; min-height: 34px; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
 .chips { display: flex; flex-wrap: wrap; gap: 8px; padding: 3px 4px 6px 1px; }
 .chips.short li:nth-child(n+9) { display: none; }
 .chip { font: 700 .88em/1.2 var(--font-body); color: var(--ink); background: var(--sheet-soft); border: 1.5px solid var(--frame); border-radius: 999px; padding: 8px 13px; min-height: 36px; cursor: pointer; box-shadow: 2px 2px 0 var(--shade); max-width: 100%; overflow-wrap: anywhere; text-align: left; }
-.chip[aria-pressed="true"], .seg button[aria-pressed="true"], .tog[aria-pressed="true"] { background: var(--ink); color: var(--on-ink); }
+.chip[aria-current="true"], .seg label:has(input:checked), .tog[aria-pressed="true"] { background: var(--ink); color: var(--on-ink); }
 
 /* ---------------------------------------------------------------- lab (viewer) */
 .lab { display: flex; flex-direction: column; gap: 12px; }
-.lab-head { display: flex; justify-content: space-between; align-items: flex-end; gap: 8px 16px; flex-wrap: wrap; }
+.lab-head { display: flex; justify-content: space-between; align-items: flex-end; gap: 8px 16px; flex-wrap: wrap; scroll-margin-top: 12px; }
 .lab-name { min-width: 0; }
 /* the title takes focus after a search: its 3px ring (2px out) must clear the kicker above, not strike through it */
 .lab-name .kicker { margin-bottom: 6px; }
@@ -145,26 +151,51 @@ select { font: 700 15px/1.2 var(--font-body); color: var(--ink); background: var
 .dl sup { font-size: .7em; vertical-align: baseline; position: relative; top: -.45em; }
 .same[hidden] { display: none; }
 .same .shelf-h { color: var(--ink-soft); }
-.stage { position: relative; height: clamp(300px, 52vh, 520px); border: 2px solid var(--frame); border-radius: var(--radius); background: var(--stage-bg); overflow: hidden; }
-.stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; cursor: grab; }
+/* never taller than 70% of the window, so a zoomed or short screen always has page left to scroll by */
+.stage { position: relative; height: clamp(300px, 52vh, 520px); max-height: 70vh; border: 2px solid var(--frame); border-radius: var(--radius); background: var(--stage-bg); overflow: hidden; }
+.stage[hidden] { display: none; }
+/* pan-y: one finger scrolls the page; two fingers turn and pinch (src/viewer.js) */
+.stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: pan-y; cursor: grab; }
+.stage canvas[hidden] { display: none; }
+.shot { display: none; }
 .stage canvas:active { cursor: grabbing; }
 .stage canvas:focus-visible { outline: 3px solid #ffd6a0; outline-offset: -5px; }
 .nogl { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; text-align: center; padding: 24px; color: #fff6ea; font-weight: 700; }
 .nogl[hidden] { display: none; }
 .tools { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
-.seg { display: inline-flex; flex-wrap: wrap; border-radius: 999px; background: var(--sheet-soft); border: 1.5px solid var(--frame); box-shadow: 2px 2px 0 var(--shade); padding: 3px; max-width: 100%; }
-.seg[hidden], .stepper[hidden], .tog[hidden] { display: none; }
-.seg button, .tog, .stepper button { font: 700 .88em/1.2 var(--font-body); color: var(--ink); background: transparent; border: 0; border-radius: 999px; padding: 8px 14px; min-height: 36px; cursor: pointer; }
-.seg button:disabled { color: var(--muted); cursor: not-allowed; text-decoration: line-through; }
+/* an exclusive choice is a pair of native radio buttons drawn as a segmented pill: arrow keys, one tab stop */
+.seg { display: inline-flex; flex-wrap: wrap; border-radius: 999px; background: var(--sheet-soft); border: 1.5px solid var(--frame); box-shadow: 2px 2px 0 var(--shade); padding: 3px; max-width: 100%; margin: 0; min-inline-size: 0; }
+.seg[hidden], .stepper[hidden], .tog[hidden], .nav[hidden], .hint[hidden], .joins[hidden], .legend[hidden] { display: none; }
+.seg label, .tog, .stepper button { font: 700 .88em/1.2 var(--font-body); color: var(--ink); background: transparent; border: 0; border-radius: 999px; padding: 8px 14px; min-height: 36px; cursor: pointer; }
+.seg label { position: relative; display: inline-flex; align-items: center; }
+.seg input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.seg label:has(input:disabled) { color: var(--muted); cursor: not-allowed; text-decoration: line-through; }
+/* the ring sits on a 2px white gap, so it stands out from the pill's dark border in every theme */
+.seg label:has(input:focus-visible) { outline: 3px solid var(--hot-ink); outline-offset: 2px; box-shadow: 0 0 0 2px var(--sheet-soft); }
 .tog { background: var(--sheet-soft); border: 1.5px solid var(--frame); box-shadow: 2px 2px 0 var(--shade); min-height: 42px; }
+.tog[aria-disabled="true"] { color: var(--muted); border-style: dashed; cursor: not-allowed; }
 .stepper { display: inline-flex; align-items: center; gap: 2px; border-radius: 999px; background: var(--sheet-soft); border: 1.5px solid var(--frame); box-shadow: 2px 2px 0 var(--shade); padding: 3px; }
 .stepper button { min-width: 36px; font-size: 1.1em; padding: 4px 10px; }
-.stepper button:disabled { color: var(--muted); opacity: .6; cursor: not-allowed; }
+/* at a limit: still focusable (aria-disabled), drawn as unavailable */
+.stepper button[aria-disabled="true"] { color: var(--muted); cursor: not-allowed; }
+/* turn and zoom: one step per press, repeating while held; at least 44 px square */
+.nav { display: flex; flex-wrap: wrap; gap: 8px; }
+.navb { min-width: 44px; min-height: 44px; display: inline-flex; align-items: center; justify-content: center; font: 700 1.2em/1 var(--font-body); color: var(--ink); background: var(--sheet-soft);
+  border: 1.5px solid var(--frame); border-radius: 12px; box-shadow: 2px 2px 0 var(--shade); cursor: pointer; touch-action: manipulation; user-select: none; -webkit-user-select: none; }
+.navb:active { background: var(--sakura-soft); }
+/* without WebGL: nothing that only acts on the picture */
+.no-3d .nav, .no-3d #keys, .no-3d #styles, .no-3d #labels, .no-3d #labels-why, .no-3d #reset, .no-3d #cells { display: none; }
+/* the data could not load: the message and Reload, nothing that cannot work */
+.is-down .facts, .is-down .table, .is-down .tools, .is-down #views, .is-down #legend, .is-down #desc, .is-down #same { display: none; }
 .stepper output { font-weight: 700; font-size: .88em; padding: 0 8px; min-width: 86px; text-align: center; }
 .legend { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: .95em; }
 .legend li { display: inline-flex; align-items: center; gap: 7px; }
-.dot { width: 16px; height: 16px; border-radius: 50%; flex: none; background: var(--c, #888); border: 1.5px solid var(--ink); box-shadow: inset -2px -3px 4px rgba(0, 0, 0, .22); }
+.dot { position: relative; width: 16px; height: 16px; border-radius: 50%; flex: none; background: var(--c, #888); border: 1.5px solid var(--ink); box-shadow: inset -2px -3px 4px rgba(0, 0, 0, .22); }
+/* the proton's "+" in the legend, as on the protons in the picture */
+.dot--plus::after { content: ""; position: absolute; inset: 2px; background: #3a0024; clip-path: polygon(38% 0, 62% 0, 62% 38%, 100% 38%, 100% 62%, 62% 62%, 62% 100%, 38% 100%, 38% 62%, 0 62%, 0 38%, 38% 38%); }
 .desc { line-height: 1.55; overflow-wrap: anywhere; }
+.joins summary { cursor: pointer; font-weight: 700; color: var(--hot-ink); min-height: 32px; display: flex; align-items: center; }
+.joins p { margin-top: 6px; line-height: 1.55; overflow-wrap: anywhere; }
 
 /* ---------------------------------------------------------------- facts */
 .dl { display: grid; grid-template-columns: minmax(120px, auto) minmax(0, 1fr); gap: 5px 16px; margin-top: 10px; }
@@ -190,14 +221,30 @@ select { font: 700 15px/1.2 var(--font-body); color: var(--ink); background: var
 .el .sym { font-size: 16px; line-height: 1.15; font-weight: 700; }
 :root[data-font="dyslexic"] .el .sym { font-size: 14.5px; }
 .el:hover { filter: brightness(1.07) saturate(1.1); }
-.el[aria-pressed="true"] { outline: 3px solid var(--hot-ink); outline-offset: 1px; box-shadow: 3px 3px 0 var(--shade); }
+/* selected: an inner ring in the ink colour. The outline stays free for focus, so a focused selected cell differs from an
+   unfocused one (it did not: the selection used the focus outline, BUG-036) */
+.el[aria-current="true"] { box-shadow: inset 0 0 0 3px var(--ink), 3px 3px 0 var(--shade); }
+.el:focus-visible { outline: 3px solid var(--hot-ink); outline-offset: 2px; }
+/* a second cue beside colour: each category has its own corner mark (--cue, a clip-path shape), in the cell and in the legend */
+.el { position: relative; }
+.el::after { content: ""; position: absolute; top: 2px; right: 2px; width: 7px; height: 7px; background: var(--ink); clip-path: var(--cue); }
+.sw { position: relative; }
+.sw::after { content: ""; position: absolute; inset: 2px; background: var(--ink); clip-path: var(--cue); }
 .fgap { display: flex; align-items: center; justify-content: center; font: 700 10.5px/1.1 ui-sans-serif, system-ui, sans-serif; color: var(--ink-soft); border: 1px dashed var(--muted); border-radius: 8px; text-align: center; }
 .cats { display: flex; flex-wrap: wrap; gap: 6px 14px; margin-top: 10px; font-size: .88em; }
 .cats li { display: inline-flex; align-items: center; gap: 6px; }
 .sw { width: 15px; height: 15px; border-radius: 4px; flex: none; background: color-mix(in srgb, var(--cat) var(--cat-mix), var(--sheet)); border: 1.5px solid color-mix(in srgb, var(--cat) 50%, var(--ink)); }
-[data-cat="Alkali metal"] { --cat: var(--cat-alkali); } [data-cat="Alkaline earth metal"] { --cat: var(--cat-alkaline); } [data-cat="Transition metal"] { --cat: var(--cat-transition); }
-[data-cat="Post-transition metal"] { --cat: var(--cat-post); } [data-cat="Metalloid"] { --cat: var(--cat-metalloid); } [data-cat="Nonmetal"] { --cat: var(--cat-nonmetal); }
-[data-cat="Halogen"] { --cat: var(--cat-halogen); } [data-cat="Noble gas"] { --cat: var(--cat-noble); } [data-cat="Lanthanide"] { --cat: var(--cat-lanthanide); } [data-cat="Actinide"] { --cat: var(--cat-actinide); }
+/* one rule per category: its hue and its corner mark. tests/a11y.test.mjs checks that the ten marks are all different */
+[data-cat="Alkali metal"] { --cat: var(--cat-alkali); --cue: circle(50%); }
+[data-cat="Alkaline earth metal"] { --cat: var(--cat-alkaline); --cue: inset(0); }
+[data-cat="Transition metal"] { --cat: var(--cat-transition); --cue: polygon(50% 0, 100% 50%, 50% 100%, 0 50%); }
+[data-cat="Post-transition metal"] { --cat: var(--cat-post); --cue: polygon(50% 0, 100% 100%, 0 100%); }
+[data-cat="Metalloid"] { --cat: var(--cat-metalloid); --cue: polygon(0 0, 100% 0, 50% 100%); }
+[data-cat="Nonmetal"] { --cat: var(--cat-nonmetal); --cue: polygon(35% 0, 65% 0, 65% 35%, 100% 35%, 100% 65%, 65% 65%, 65% 100%, 35% 100%, 35% 65%, 0 65%, 0 35%, 35% 35%); }
+[data-cat="Halogen"] { --cat: var(--cat-halogen); --cue: polygon(20% 0, 50% 30%, 80% 0, 100% 20%, 70% 50%, 100% 80%, 80% 100%, 50% 70%, 20% 100%, 0 80%, 30% 50%, 0 20%); }
+[data-cat="Noble gas"] { --cat: var(--cat-noble); --cue: polygon(25% 0, 75% 0, 100% 50%, 75% 100%, 25% 100%, 0 50%); }
+[data-cat="Lanthanide"] { --cat: var(--cat-lanthanide); --cue: inset(30% 0); }
+[data-cat="Actinide"] { --cat: var(--cat-actinide); --cue: polygon(50% 0, 61% 35%, 98% 35%, 68% 57%, 79% 91%, 50% 70%, 21% 91%, 32% 57%, 2% 35%, 39% 35%); }
 
 /* ---------------------------------------------------------------- footer */
 .foot { padding-top: 2px; padding-bottom: 30px; font-size: .88em; line-height: 1.6; }
@@ -212,6 +259,41 @@ select { font: 700 15px/1.2 var(--font-body); color: var(--ink); background: var
   .stage { height: clamp(280px, 48vh, 420px); }
   .dl { grid-template-columns: minmax(0, 1fr); gap: 0; }
   .dl dd { margin-bottom: 8px; }
+}
+/* Windows High Contrast and other forced colours: pressed and current states in the system's highlight colours; the
+   category cells, swatches and legend dots keep their colours (their meaning) inside a system border; the stage keeps
+   its dark background, so white atoms (hydrogen) and the light rims stay visible */
+@media (forced-colors: active) {
+  /* Chrome forces color but leaves -webkit-text-fill-color at the theme's ink, which is what it then reports (and paints where
+     forced-color-adjust is none): set it to the system colour each kind of text is painted in */
+  body, body * { -webkit-text-fill-color: CanvasText; }
+  a, a * { -webkit-text-fill-color: LinkText; }
+  button, button *, select, input { -webkit-text-fill-color: ButtonText; }
+  input::placeholder { -webkit-text-fill-color: GrayText; }
+  .chip[aria-current="true"], .chip[aria-current="true"] *, .seg label:has(input:checked), .seg label:has(input:checked) *, .tog[aria-pressed="true"] { -webkit-text-fill-color: HighlightText; }
+  .el, .el *, .sw, .dot { -webkit-text-fill-color: currentcolor; }
+  .chip[aria-current="true"], .seg label:has(input:checked), .tog[aria-pressed="true"] { forced-color-adjust: none; background: Highlight; color: HighlightText; }
+  .el, .sw, .dot, .el::after, .sw::after, .dot--plus::after { forced-color-adjust: none; }
+  .el, .sw, .dot { border: 1.5px solid CanvasText; }
+  .el[aria-current="true"] { box-shadow: inset 0 0 0 3px Highlight; }
+  .stage { forced-color-adjust: none; background: #170c20; border: 2px solid CanvasText; }
+}
+
+/* a print sheet: title, formula, the picture drawn again for paper (src/app.js printSheet), description, facts, notes,
+   the source and the page's address. No controls, no moving background, dark text on white whatever the theme */
+@media print {
+  :root:root:root { --paper: #fff; --sheet: #fff; --sheet-soft: #fff; --ink: #000; --ink-soft: #111; --muted: #333; --heading: #000; --hot-ink: #000;
+    --persimmon: #555; --persimmon-ink: #000; --sakura: #999; --frame: #000; --shade: transparent; --on-ink: #fff; --bad: #000; --page-bg: #fff; color-scheme: light; }
+  html { background: #fff; }
+  body { color: #000; }
+  #glyphField, .skip, .prefs, .find, .table, .tools, .nav, #keys, #views, #same, #labels-why, .joins, .foot, .stage canvas, #nogl, #lost { display: none !important; }
+  .wrap { display: block; max-width: none; padding: 0; }
+  .card { box-shadow: none; border: 0; padding: 0; margin-bottom: 14px; background: #fff; }
+  .stage { height: auto; max-height: none; background: #fff; border: 1px solid #000; break-inside: avoid; }
+  .shot:not([hidden]) { display: block; width: 100%; height: auto; }
+  .print-only { display: block; margin-top: 10px; font-size: .88em; overflow-wrap: anywhere; }
+  .note { border-color: #999; break-inside: avoid; }
+  a { color: #000; }
 }
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }

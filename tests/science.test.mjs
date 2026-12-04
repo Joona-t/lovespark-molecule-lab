@@ -252,7 +252,9 @@ test('A26 formula notation: other hydrate dots, fractions, D and T, hyphens and 
 
 test('A27 an aromatic bond is aromatic, never triple; an alternating ring is found', () => {
   const benzeneAromatic = { atoms: Array.from({ length: 6 }, (_, i) => ({ el: 'C', x: Math.cos(i), y: Math.sin(i), z: 0 })), bonds: Array.from({ length: 6 }, (_, i) => ({ a: i, b: (i + 1) % 6, order: 4 })) };
-  assert.equal(chem.describe(benzeneAromatic, by), '6 atoms: 6 carbon. 6 bonds drawn (6 aromatic).');
+  // 0.3.0: the counts, then each atom's neighbours (B2)
+  assert.ok(chem.describe(benzeneAromatic, by).startsWith('6 atoms: 6 carbon. 6 bonds drawn (6 aromatic). Carbon 1 is joined by aromatic bonds to carbon 2 and carbon 6.'));
+  assert.doesNotMatch(chem.describe(benzeneAromatic, by), /triple/);
   const c = library.compounds.benzene, m = { atoms: c.atoms.map(([el, x, y, z]) => ({ el, x, y, z })), bonds: c.bonds.map(([a, b, order]) => ({ a, b, order })) };
   assert.equal(chem.alternatingRing(m), true);
   const w = library.compounds.water;

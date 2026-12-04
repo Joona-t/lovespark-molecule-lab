@@ -176,7 +176,72 @@ export function alternatingRing(model) {
   return model.atoms.some((_, i) => walk(i, i, 0, 0, new Set([i])));
 }
 
-/** Plain-language summary, used as the text alternative to the 3D picture. */
+/** At most this many atoms other than hydrogen are described one by one in the text alternative; past it, a summary by kinds of bond. */
+export const JOINS_LIMIT = 10;
+const ORDINAL_WORD = { 1: 'single', 2: 'double', 3: 'triple', 4: 'aromatic' };
+const chargeWords = q => (q ? ` (charge ${q > 0 ? 'plus' : 'minus'} ${Math.abs(q)})` : '');
+
+/**
+ * How the atoms are joined, atom by atom: [{ who: 'carbon 1', text: 'carbon 1 is bonded to carbon 2 and 3 hydrogens' }].
+ * Every atom other than hydrogen gets one line; hydrogens are counted on the atom they hang from. An element with more
+ * than one such atom is numbered in the order of the record ("carbon 1", "carbon 2"); a single one is not ("oxygen").
+ * A drawing made only of hydrogen (H2) describes its hydrogens. Bond orders other than single are said ("double-bonded to").
+ */
+export function joins(model, bySymbol) {
+  const atoms = model.atoms, word = a => (own(bySymbol, a.el)?.name || a.el).toLowerCase() + (a.iso ? `-${a.iso}` : '');
+  const heavy = atoms.some(a => a.el !== 'H') ? i => atoms[i].el !== 'H' : () => true;
+  const near = atoms.map(() => []);
+  for (const b of model.bonds) { near[b.a].push([b.b, b.order]); near[b.b].push([b.a, b.order]); }
+  const kinds = new Map(), label = [];
+  atoms.forEach((a, i) => { if (heavy(i)) { const k = word(a); kinds.set(k, (kinds.get(k) || 0) + 1); } });
+  const seen = new Map();
+  atoms.forEach((a, i) => {
+    if (!heavy(i)) return;
+    const k = word(a), n = (seen.get(k) || 0) + 1; seen.set(k, n);
+    label[i] = kinds.get(k) > 1 ? `${k} ${n}` : k;
+  });
+  const list = (xs) => (xs.length < 2 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}`);
+  const out = [];
+  atoms.forEach((a, i) => {
+    if (!heavy(i)) return;
+    const byOrder = new Map();
+    for (const [j, order] of near[i]) {
+      const o = ORDINAL_WORD[order] || 'single';
+      if (!byOrder.has(o)) byOrder.set(o, { named: [], hydrogens: new Map() });
+      const g = byOrder.get(o);
+      if (heavy(j)) g.named.push(label[j]); else { const h = word(atoms[j]); g.hydrogens.set(h, (g.hydrogens.get(h) || 0) + 1); }
+    }
+    const said = ['single', 'double', 'triple', 'aromatic'].filter(o => byOrder.has(o)).map(o => {
+      const g = byOrder.get(o), hs = [...g.hydrogens].map(([h, n]) => `${n} ${h}${n === 1 ? '' : 's'}`);
+      const what = list([...g.named, ...hs]);
+      return o === 'single' ? `bonded to ${what}` : o === 'aromatic' ? `joined by aromatic bonds to ${what}` : `${o}-bonded to ${what}`;
+    });
+    out.push({ el: a.el, who: label[i], text: `${label[i]}${chargeWords(a.q)} is ${said.length ? said.join(', and ') : 'not bonded to anything'}` });
+  });
+  return out.sort((p, q) => hillRank(p.el) - hillRank(q.el) || (p.el < q.el ? -1 : p.el > q.el ? 1 : 0));   // stable: record order within an element
+}
+/** Carbon first, hydrogen last, the rest in between (Hill's order, as the formula is written). */
+const hillRank = el => (el === 'C' ? 0 : el === 'H' ? 2 : 1);
+
+/** The kinds of bond, counted: "carbon to hydrogen: 9 single; carbon to carbon: 4 single and 2 double". */
+export function bondKinds(model, bySymbol) {
+  const name = el => (own(bySymbol, el)?.name || el).toLowerCase(), counts = new Map();
+  for (const b of model.bonds) {
+    const [p, q] = [model.atoms[b.a].el, model.atoms[b.b].el].sort((x, y) => (x === 'C' ? -1 : y === 'C' ? 1 : x === 'H' ? 1 : y === 'H' ? -1 : x < y ? -1 : 1));
+    const k = `${name(p)} to ${name(q)}`, o = ORDINAL_WORD[b.order] || 'single';
+    if (!counts.has(k)) counts.set(k, new Map());
+    counts.get(k).set(o, (counts.get(k).get(o) || 0) + 1);
+  }
+  const rank = ['single', 'double', 'triple', 'aromatic'];
+  return [...counts].sort(([a], [b]) => (a < b ? -1 : 1))
+    .map(([k, os]) => `${k}: ${[...os].sort(([a], [b]) => rank.indexOf(a) - rank.indexOf(b)).map(([o, n]) => `${n} ${o}`).join(' and ')}`).join('; ');
+}
+
+/**
+ * Plain-language summary, used as the text alternative to the 3D picture: the atoms counted, the bonds counted, and how
+ * the atoms are joined. Up to JOINS_LIMIT atoms other than hydrogen, every one is said with its neighbours, so ethanol
+ * and dimethyl ether read differently; past it, the bonds by kind (the full list is joins(), shown in a disclosure).
+ */
 export function describe(model, bySymbol) {
   const parts = hillFormula(model.atoms, true);
   const name = p => `${p.n} ${p.iso ? `${(own(bySymbol, p.el)?.name || p.el).toLowerCase()}-${p.iso}` : (own(bySymbol, p.el)?.name || p.el).toLowerCase()}`;
@@ -185,7 +250,11 @@ export function describe(model, bySymbol) {
   for (const b of model.bonds) orders[[1, 2, 3, 4].includes(b.order) ? b.order : 'other']++;   // SDF bond type 4 is aromatic
   const kinds = [[1, 'single'], [2, 'double'], [3, 'triple'], [4, 'aromatic'], ['other', 'of another kind']].filter(([o]) => orders[o]).map(([o, w]) => `${orders[o]} ${w}`);
   const bonds = model.bonds.length ? `${model.bonds.length} bond${model.bonds.length === 1 ? '' : 's'} drawn (${kinds.join(', ')})` : 'no bonds drawn';
-  return `${total} atom${total === 1 ? '' : 's'}: ${parts.map(name).join(', ')}. ${bonds[0].toUpperCase()}${bonds.slice(1)}.`;
+  const head = `${total} atom${total === 1 ? '' : 's'}: ${parts.map(name).join(', ')}. ${bonds[0].toUpperCase()}${bonds.slice(1)}.`;
+  if (!model.bonds.length && total === 1) return head;
+  const each = joins(model, bySymbol);
+  if (each.length <= JOINS_LIMIT) return `${head} ${each.map(j => j.text[0].toUpperCase() + j.text.slice(1)).join('. ')}.`;
+  return `${head} Bonds by kind: ${bondKinds(model, bySymbol)}.`;
 }
 
 // ---------------------------------------------------------------- crystals

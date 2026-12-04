@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { parseSDF, hillFormula, formulaText, molarMass, pieces, describe, buildLattice, dist, isotopeOf, ballPoints, gasPoints, rescaleFlat, normalise, parseFormula, hillParts, plainCase, pickCandidates, checkModel, checkCandidates, BadRecord, sup, celsiusText, configParts, FORMULA_LIMITS } from '../src/chem.js';
+import { parseSDF, hillFormula, formulaText, molarMass, pieces, describe, buildLattice, dist, isotopeOf, ballPoints, gasPoints, rescaleFlat, normalise, parseFormula, hillParts, plainCase, pickCandidates, checkModel, checkCandidates, BadRecord, sup, celsiusText, configParts, FORMULA_LIMITS, joins, JOINS_LIMIT } from '../src/chem.js';
 
 const root = new URL('..', import.meta.url);
 const load = f => JSON.parse(readFileSync(new URL(f, root)));
@@ -54,9 +54,32 @@ test('formula: Hill order and molar mass', () => {
   assert.equal(molarMass([{ el: 'Xx', n: 1 }], by), null);
 });
 
-test('describe: counts atoms and bond kinds', () => {
-  assert.equal(describe(asModel(library.compounds['carbon dioxide']), by), '3 atoms: 1 carbon, 2 oxygen. 2 bonds drawn (2 double).');
-  assert.equal(describe(asModel(library.compounds.nitrogen), by), '2 atoms: 2 nitrogen. 1 bond drawn (1 triple).');
+test('describe: counts atoms and bond kinds, then what each atom is bonded to (0.3.0, B2)', () => {
+  assert.equal(describe(asModel(library.compounds['carbon dioxide']), by),
+    '3 atoms: 1 carbon, 2 oxygen. 2 bonds drawn (2 double). Carbon is double-bonded to oxygen 1 and oxygen 2. Oxygen 1 is double-bonded to carbon. Oxygen 2 is double-bonded to carbon.');
+  assert.equal(describe(asModel(library.compounds.nitrogen), by),
+    '2 atoms: 2 nitrogen. 1 bond drawn (1 triple). Nitrogen 1 is triple-bonded to nitrogen 2. Nitrogen 2 is triple-bonded to nitrogen 1.');
+  assert.equal(describe(asModel(library.compounds.water), by), '3 atoms: 2 hydrogen, 1 oxygen. 2 bonds drawn (2 single). Oxygen is bonded to 2 hydrogens.');
+});
+
+test('describe: isomers read differently, so a screen reader hears which molecule is shown (B2)', () => {
+  const ethanol = describe(asModel(library.compounds.ethanol), by);
+  const ether = describe(parseSDF(readFileSync(new URL('tools/cache/3d-cid-8254.sdf', root), 'utf8'), KNOWN), by);
+  assert.equal(ethanol.split('.').slice(0, 2).join('.'), ether.split('.').slice(0, 2).join('.'));   // the same counts...
+  assert.notEqual(ethanol, ether);                                                                  // ...told apart by the bonds
+  assert.match(ethanol, /Oxygen is bonded to carbon 1 and 1 hydrogen\./);
+  assert.match(ether, /Oxygen is bonded to carbon 1 and carbon 2\./);
+});
+
+test('describe: above JOINS_LIMIT heavy atoms, bonds are summed by kind; joins() still lists every atom', () => {
+  const caffeine = asModel(library.compounds.caffeine);
+  const d = describe(caffeine, by);
+  assert.match(d, /Bonds by kind: carbon to carbon: 1 single and 1 double; carbon to hydrogen: 10 single;/);
+  assert.doesNotMatch(d, /Carbon 1 is bonded/);
+  const all = joins(caffeine, by);
+  assert.equal(all.length, 14);                                     // every heavy atom, hydrogens counted on them
+  assert.ok(all.every(j => /^[a-z]+( \d+)? is (bonded|double-bonded|triple-bonded|joined)/i.test(j.text)), all.map(j => j.text).join(' | '));
+  assert.ok(JOINS_LIMIT >= 9);                                      // ethanol and its isomers stay in the description
 });
 
 test('library: every bundled compound has atoms with known elements and valid bonds', () => {

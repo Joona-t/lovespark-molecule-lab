@@ -13,8 +13,11 @@
  *     in the theme's ink), so a frame is drawImage calls, never fillText.
  *   - Only cells whose glyph changed are repainted.
  *   - The field thins out behind the centre text column so copy stays clean.
- *   - Paused when the tab is hidden; one still frame under
- *     prefers-reduced-motion (no drift, no parallax).
+ *   - Paused when the tab is hidden; one still frame when motion is off
+ *     (no drift, no parallax). Motion is data-motion on <html>: set by
+ *     src/boot.js from the saved choice or the system's reduced-motion
+ *     setting, and changed by the page's Motion button, which governs this
+ *     field and the 3D model together.
  *   - Ink and strength come from CSS (--field-ink, --field-alpha), so the
  *     four themes tint it; a data-theme change re-tints the atlas.
  */
@@ -31,6 +34,8 @@
   var BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
 
   var reduce = window.matchMedia('(prefers-reduced-motion: reduce)');
+  function still() { return document.documentElement.dataset.motion === 'off'; }
+  var stats = window.molLabField = { frames: 0 };   // frames drawn, for the layout check
   var dpr = 1, W = 0, H = 0, cols = 0, rows = 0;
   var atlas = null, prev = null;
   var t0 = performance.now(), lastFrame = 0, raf = 0, scrollY = window.scrollY;
@@ -85,7 +90,8 @@
   }
 
   function draw(now) {
-    var still = reduce.matches;
+    var still = document.documentElement.dataset.motion === 'off';
+    stats.frames++;
     var t = still ? 0 : (now - t0) / 1000;
     var drift = still ? 0 : scrollY * 0.12 / CELL_H;     // gentle parallax, in rows
     var cw = Math.ceil(CELL_W * dpr), ch = Math.ceil(CELL_H * dpr);
@@ -128,14 +134,14 @@
 
   function loop(now) {
     raf = 0;
-    if (!on || document.hidden || reduce.matches) return;
+    if (!on || document.hidden || still()) return;
     if (now - lastFrame >= 1000 / FPS) { lastFrame = now; draw(now); }
     raf = requestAnimationFrame(loop);
   }
   function start() {
     if (!on) return;
     draw(performance.now());
-    if (!reduce.matches && !document.hidden && !raf) raf = requestAnimationFrame(loop);
+    if (!still() && !document.hidden && !raf) raf = requestAnimationFrame(loop);
   }
 
   refreshOn(); resize(); start();
@@ -146,7 +152,8 @@
   window.addEventListener('scroll', function () { scrollY = window.scrollY; }, { passive: true });
   document.addEventListener('visibilitychange', start);
   if (reduce.addEventListener) reduce.addEventListener('change', start);
-  new MutationObserver(function () {
+  new MutationObserver(function (changes) {
+    if (changes.some(function (c) { return c.attributeName === 'data-motion'; })) start();   // the Motion button
     var k = readTheme();
     if (k === themeKey) return;            // a helper class, not a theme change: nothing to do
     themeKey = k;
@@ -154,5 +161,5 @@
     buildAtlas();                          // re-tint: rebuild the small sprite atlas, repaint into the same canvas
     start();
   })
-    .observe(document.documentElement, { attributes: true, attributeFilter: ["class", "data-theme"] });
+    .observe(document.documentElement, { attributes: true, attributeFilter: ["class", "data-theme", "data-motion"] });
 })();

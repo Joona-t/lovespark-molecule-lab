@@ -1,8 +1,8 @@
 // Molecule Lab: wires the periodic table, the search box and the 3D stage together.
 // Data flow: data/*.json (built by tools/build_data.py) -> lookup(what was typed) -> a selection -> the viewer and the facts panel.
 // A typed composition (C2H6O) is compiled to atom counts first, then every molecule with those counts is offered.
-import { Viewer, PARTICLE } from './viewer.js';
-import { parseSDF, rescaleFlat, hillFormula, formulaText, molarMassText, pieceFacts, alternatingRing, describe, buildLattice, latticeLabel, isotopeOf, normalise, parseFormula, hillParts, displayParts, typedParts, withoutCount, capitalReading, pickCandidates, areIsomers, checkModel, checkCandidates, sup, supDigits, celsiusText, configParts } from './chem.js';
+import { Viewer, PARTICLE, LABEL_LIMIT } from './viewer.js';
+import { parseSDF, rescaleFlat, hillFormula, formulaText, molarMassText, pieceFacts, alternatingRing, describe, joins, JOINS_LIMIT, buildLattice, latticeLabel, isotopeOf, normalise, parseFormula, hillParts, displayParts, typedParts, withoutCount, capitalReading, pickCandidates, areIsomers, checkModel, checkCandidates, sup, supDigits, celsiusText, configParts } from './chem.js';
 import * as store from './store.js';
 
 const $ = id => document.getElementById(id);
@@ -14,11 +14,29 @@ const el = (tag, props = {}, ...kids) => {
 };
 const PUG = 'https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/';
 const MAX_SAME = 8;                                                 // molecules offered for one composition
-const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const SEARCH_MAX = 400;                                             // the search box's maxlength (index.html)
+const reducedMQ = matchMedia('(prefers-reduced-motion: reduce)');
+const root = document.documentElement;
 
-// by, byName and compounds have no prototype: a typed "constructor" or "__proto__" finds nothing, not Object's members
-const S = { elements: [], by: Object.create(null), byName: Object.create(null), compounds: Object.create(null), known: new Set(), library: null, lattices: [], sel: null, comp: null, turn: 0, style: 'ball', labels: false, motion: !reduced, cells: 1, mine: [], kept: 0 };
+// by, byName and compounds have no prototype: a typed "constructor" or "__proto__" finds nothing, not Object's members.
+// motion: boot.js set data-motion from the saved choice (ml-motion), or from the system's reduced-motion setting.
+const S = { elements: [], by: Object.create(null), byName: Object.create(null), compounds: Object.create(null), known: new Set(), library: null, lattices: [], sel: null, comp: null, turn: 0, style: 'ball', labels: false, motion: root.dataset.motion !== 'off', cells: 1, mine: [], kept: 0 };
 let viewer = null;
+// a person's own selection pushes a history entry (Back returns to it); internal redraws and routing replace
+let pushNext = false;
+// aria-busy on the status line (and the search form) while anything a person started is still running: a search, a pick
+// from the "same composition" strip, a chip. Screen readers read the final answer, not each step on the way, and the
+// layout check waits for this signal instead of guessing how long a fetch takes (BUG-049).
+let working = 0;
+const work = d => { working += d; for (const id of ['search', 'msg']) { if (working) $(id).setAttribute('aria-busy', 'true'); else $(id).removeAttribute('aria-busy'); } };
+const byHand = async fn => { pushNext = true; work(1); try { return await fn(); } finally { pushNext = false; work(-1); keepInView(); } };
+/** After a person's action redraws the page above it, the control they used stays on screen (the page can grow above it). */
+function keepInView() {
+  const a = document.activeElement;
+  if (!a || a === document.body || a.id === 'q') return;
+  const r = a.getBoundingClientRect();
+  if (r.bottom <= 0 || r.top >= innerHeight) a.scrollIntoView({ block: 'nearest' });
+}
 
 // ------------------------------------------------------------------ start
 const ready = (async function start() {
@@ -33,20 +51,32 @@ const ready = (async function start() {
     S.cellOf = Object.fromEntries(S.lattices.map(l => [l.key, l]));
   } catch (err) {
     console.warn('Molecule Lab could not load its data:', err);
+    // only the message and a Reload button: the search, the table and the viewer cannot work without the data
+    document.body.classList.add('is-down');
+    for (const id of ['search', 'picks-shelf', 'mine-shelf', 'stage', 'nav', 'keys']) $(id).hidden = true;
+    $('down').hidden = false;
+    $('reload').addEventListener('click', () => location.reload());
     $('title').textContent = 'Molecule Lab could not start';
     say('The lab’s data could not be loaded, so nothing can be shown. Check the connection and reload the page.', 'bad');
+    wireMotion();
     return;
   }
   try {
     viewer = new Viewer($('stage'), { colorOf: s => S.by[s]?.color || '#b0a0b8', radiusOf: s => S.by[s]?.radius ?? null },
-      { motion: S.motion, onMotion: on => { S.motion = on; syncTools(); } });
-  } catch (err) { $('nogl').hidden = false; $('view').hidden = true; console.warn('3D unavailable:', err); }
+      { motion: S.motion, onMotion: on => setMotion(on, false), onLost: lost => { $('lost').hidden = !lost; } });
+  } catch (err) {
+    // no WebGL: the picture and every control that only acts on it go away; the skip link leads to the title
+    console.warn('3D unavailable:', err);
+    $('nogl').hidden = false; $('view').hidden = true;
+    document.body.classList.add('no-3d');
+    $('skip').textContent = 'Skip to the molecule';
+  }
   buildTable(); buildPicks(); wire();
   await refreshMine();
-  window.addEventListener('hashchange', () => route());           // before the first route: a link that fails can still be followed by a good one
+  window.addEventListener('popstate', () => route());              // before the first route: a link that fails can still be followed by a good one
   await route();
 })();
-window.molLab = { ready, state: S, stats: () => viewer?.stats(), get viewer() { return viewer; }, net: { calls: 0 } };
+window.molLab = { ready, state: S, stats: () => viewer?.stats(), get viewer() { return viewer; }, net: { calls: 0 }, field: () => window.molLabField?.frames ?? null };
 
 // ------------------------------------------------------------------ routing (the address bar remembers what is shown)
 /**
@@ -55,6 +85,7 @@ window.molLab = { ready, state: S, stats: () => viewer?.stats(), get viewer() { 
  * on screen (the first visit, or a link that failed), water is shown and the message about the failure stays.
  */
 async function route() {
+  pushNext = false;
   try {
     const h = new URLSearchParams(location.hash.slice(1)), e = h.get('e'), f = h.get('f'), c = h.get('c');
     if (e != null) {
@@ -78,7 +109,8 @@ async function route() {
 }
 function remember(params) {
   const h = '#' + new URLSearchParams(params).toString();
-  if (location.hash !== h) history.replaceState(null, '', h);
+  if (location.hash === h) return;
+  if (pushNext) { history.pushState(null, '', h); pushNext = false; } else history.replaceState(null, '', h);
 }
 
 // ------------------------------------------------------------------ talking to PubChem
@@ -122,9 +154,37 @@ const checkStored = model => checkModel(model, S.known);
 // ------------------------------------------------------------------ finding things
 /** offer: { label, run } adds one button after the message ("Did you mean H2O?"). */
 function say(text, tone = '', offer = null) {
-  const m = $('msg'); m.textContent = text; m.dataset.tone = tone;
-  if (offer) { const b = el('button', { type: 'button', class: 'chip', text: offer.label }); b.addEventListener('click', offer.run); m.append(' ', b); }
+  const m = $('msg');
+  if (!offer && m.textContent === text && (m.dataset.tone || '') === tone && !m.querySelector('button')) return;   // the same words are not said again
+  m.textContent = text; m.dataset.tone = tone;
+  if (offer) { const b = el('button', { type: 'button', class: 'chip', text: offer.label }); b.addEventListener('click', () => byHand(async () => { await offer.run(); focusTitle(); })); m.append(' ', b); }
 }
+/** A short announcement for screen readers after a click that changes what is shown ("Showing iron, atom view"). */
+function announce(text) {
+  const live = $('live');
+  live.textContent = live.textContent === text ? text + '\u00a0' : text;   // the same text twice is still a change
+}
+/** After a typed search: the title takes focus, and the heading above it is in view on every screen size. */
+function focusTitle() {
+  const t = $('title');
+  t.focus({ preventScroll: true });
+  const head = document.querySelector('.lab-head').getBoundingClientRect();
+  if (head.top < 0 || t.getBoundingClientRect().bottom > innerHeight) document.querySelector('.lab-head').scrollIntoView({ block: 'start', behavior: S.motion ? 'smooth' : 'auto' });
+}
+const ORDINALS = ['th', 'st', 'nd', 'rd'];
+const ordinal = n => n + (ORDINALS[(n % 100 > 10 && n % 100 < 14) ? 0 : n % 10] || 'th');
+/** The field shows what did not compile: aria-invalid, described by the message, the fault selected. at: position in the formula without spaces. */
+function markInvalid(at) {
+  const q = $('q'), v = q.value, lead = v.length - v.trimStart().length;
+  let i = lead, seen = 0;
+  while (i < v.length && seen < at) { if (!/\s/.test(v[i])) seen++; i++; }
+  while (i < v.length && /\s/.test(v[i])) i++;
+  q.setAttribute('aria-invalid', 'true'); q.setAttribute('aria-describedby', 'msg');
+  const end = Math.min(v.length, i + (/^[A-Z][a-z]/.test(v.slice(i, i + 2)) ? 2 : 1));
+  if (document.activeElement === q || document.activeElement === document.body) { q.focus(); q.setSelectionRange(i, end); }
+  return i - lead + 1;
+}
+function clearInvalid() { $('q').removeAttribute('aria-invalid'); $('q').removeAttribute('aria-describedby'); }
 const NUMBER_WORDS = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten'];
 const inWords = n => NUMBER_WORDS[n] || n.toLocaleString('en');
 const CANT_REACH = 'Could not reach PubChem. Built-in compounds and your earlier lookups still work offline.';
@@ -145,8 +205,15 @@ async function lookup(raw, focus = true, elements = true) {
   const formula = parseFormula(typed, S.known);                     // names are lower case or fail to compile, so formulas go first
   const reading = formula.ok ? null : capitalReading(typed, S.known);
   const offerReading = () => say(`“${typed}” is not a formula as typed: element symbols start with a capital letter. Did you mean ${reading}?`, 'bad',
-    { label: `Show ${reading}`, run: () => { $('q').value = reading; lookup(reading, true); } });
+    { label: `Show ${reading}`, run: () => { $('q').value = reading; return lookup(reading, true); } });
   if (reading && /\d/.test(typed)) { offerReading(); return; }     // "h2o": a formula in lower case, not a name
+  // a formula attempt (digits or brackets, no word in it) that does not compile is answered here, before any request
+  const attempt = !formula.ok && !formula.hint && !reading && /[\d()[\]·•⋅∙^-]/.test(typed) && !/[a-z]{2}|[\s,]/.test(typed);
+  if (attempt) {
+    const where = focus ? markInvalid(formula.at) : null;
+    say(`“${typed}” does not compile as a formula: ${formula.error.replace(/\.$/, '')}${where ? ` (the ${ordinal(where)} character)` : ''}. Example: C2H6O.`, 'bad');
+    return;
+  }
   if (formula.ok) {
     if (await compose(typed, formula, focus)) return;
     if (!/^[A-Za-z]+$/.test(typed)) return;                         // a real formula with no match: compose() has said so
@@ -167,10 +234,8 @@ async function lookup(raw, focus = true, elements = true) {
     if (!model) {
       // looks like a formula attempt (digits or brackets, no word in it): explain what would not compile
       if (reading) { offerReading(); return; }                      // "nacl" is no name PubChem knows, but NaCl compiles
-      if (formula.hint) { say(`“${typed}” does not compile as a formula: ${formula.error}`, 'bad', { label: `Show ${formula.hint}`, run: () => { $('q').value = formula.hint; lookup(formula.hint, true); } }); return; }
-      const attempt = !formula.ok && /[\d()[\]·•⋅∙^-]/.test(typed) && !/[a-z]{2}|[\s,]/.test(typed);
-      say(attempt ? `“${typed}” does not compile as a formula: ${formula.error} Example: C2H6O.`
-        : formula.ok ? `Nothing found for “${typed}”, as a composition or as a name.`
+      if (formula.hint) { say(`“${typed}” does not compile as a formula: ${formula.error}`, 'bad', { label: `Show ${formula.hint}`, run: () => { $('q').value = formula.hint; return lookup(formula.hint, true); } }); return; }
+      say(formula.ok ? `Nothing found for “${typed}”, as a composition or as a name.`
         : `PubChem has no compound called “${typed}”. Check the spelling, or type its formula with capital letters, like C2H6O.`, 'bad');
       return;
     }
@@ -252,6 +317,7 @@ async function pick(i, focus, C = S.comp, onward = false) {
     const count = C.cands.length === 1 ? 'One match' : `${C.more ? 'First ' : ''}${C.cands.length} matches`;
     const off = C.offline === 'unreachable' ? ' (built-in only: PubChem could not be reached)' : C.offline ? ' (built-in only: PubChem’s answer could not be read)' : '';
     say(`${C.head} ${count}${off}.${passed.length ? ' ' + passed.join(' ') : ''}`);
+    if (!onward) announce(`Showing ${c.label}, ${j + 1} of ${C.cands.length}`);   // a pick from the strip: the list stays, focus stays
     return;
   }
   say(`${onward ? C.head + ' ' : ''}${passed.join(' ')}`, 'bad');   // nothing could be shown: the screen stays as it was
@@ -344,13 +410,13 @@ function crystalSource(src, what) {
   const who = src.authors.split(';')[0].split(',')[0].trim() + (src.authors.includes(';') ? ' and others' : '');
   const temp = src.temperature ? `measured at ${src.temperature} K` : 'temperature not stated';
   return [document.createTextNode(`${what}: Crystallography Open Database, record ${src.cod} (${who}, ${src.journal}, ${src.year}; ${temp}). `),
-    el('a', { href: COD_PAGE(src.cod), target: '_blank', rel: 'noopener noreferrer', text: 'Open the record' })];
+    el('a', { href: COD_PAGE(src.cod), target: '_blank', rel: 'noopener noreferrer', text: 'Open the record' }, el('span', { class: 'sr', text: ' (opens in a new tab)' }))];
 }
 const cap = t => t[0].toUpperCase() + t.slice(1);
 
 function draw(focus = false) {
   const sel = S.sel, spec = crystalOf(sel);
-  let model, title, kind, formula = [], formulaLabel = null, facts = [], notes = [], legend = [], source = [], desc = '';
+  let model, title, kind, formula = [], formulaLabel = null, facts = [], notes = [], legend = [], source = [], desc = '', joinsAll = null;
   const fmt = (v, unit, digits) => (v == null ? '—' : `${digits != null ? v.toFixed(digits) : v} ${unit}`.trim());
 
   if (sel.type === 'element') {
@@ -377,8 +443,8 @@ function draw(focus = false) {
     if (e.densityUnit === 'g/L' && e.densityNote !== 'stp') notes.push(['note', 'About the density', 'The source gives no temperature or pressure for this gas density.']);
     if (sel.view === 'atom') {
       model = { kind: 'atom', z: e.z, neutrons: n, shells: e.shells };
-      legend = [[PARTICLE.proton, `${e.z} proton${e.z === 1 ? '' : 's'}`], [PARTICLE.neutron, `${n} neutron${n === 1 ? '' : 's'}`], [PARTICLE.electron, `${e.z} electron${e.z === 1 ? '' : 's'}`]];
-      desc = `One ${name} atom (${iso.label}): a nucleus of ${e.z} proton${e.z === 1 ? '' : 's'} and ${n} neutron${n === 1 ? '' : 's'}, with ${e.z} electron${e.z === 1 ? '' : 's'} in ${e.shells.length} shell${e.shells.length === 1 ? '' : 's'} (${e.shells.join(', ')}, counted from the inside).`;
+      legend = [[PARTICLE.proton, `${e.z} proton${e.z === 1 ? '' : 's'}, marked +`, 'plus'], [PARTICLE.neutron, `${n} neutron${n === 1 ? '' : 's'}, plain`], [PARTICLE.electron, `${e.z} electron${e.z === 1 ? '' : 's'}`]];
+      desc = `One ${name} atom (${iso.label}): a nucleus of ${e.z} proton${e.z === 1 ? '' : 's'} (marked +) and ${n} neutron${n === 1 ? '' : 's'}, with ${e.z} electron${e.z === 1 ? '' : 's'} in ${e.shells.length} shell${e.shells.length === 1 ? '' : 's'} (${e.shells.join(', ')}, counted from the inside).`;
       notes.push(['note', 'This is a model', 'The Bohr picture puts electrons on rings so you can count them shell by shell. Real electrons form clouds around the nucleus, and the nucleus is drawn far too big: to scale it would be tens of thousands of times smaller than the atom.']);
       notes.push(['note', 'About the neutrons', iso.kind === 'most-common'
         ? `Atoms of ${name} come in versions called isotopes, with different numbers of neutrons. This is ${iso.label}, the most common one in nature, with ${n} neutron${n === 1 ? '' : 's'}.`
@@ -389,6 +455,7 @@ function draw(focus = false) {
       const count = c.atoms.length;
       desc = count === 2 ? `Pure ${name} at room temperature is made of molecules: pairs of ${name} atoms joined by a bond. ${describe(model, S.by)}`
         : `${cap(c.name)}: ${count} ${name} atoms joined into one molecule. ${describe(model, S.by)}`;
+      joinsAll = joins(model, S.by);
       if (count > 2) notes.push(['note', 'One of several forms', `${e.name} has more than one solid form. This is the molecule its common form is built from.`]);
       source = sourceOf(c);
     } else if (e.form.kind === 'atoms') {
@@ -425,12 +492,12 @@ function draw(focus = false) {
         const [cat, an] = l.ions, word = i => `${l.ionNames[i]} ion${drawn[i].n === 1 ? '' : 's'}`;
         const around = { rocksalt: 6, cscl: 8, zincblende: 4 }[l.type];
         desc = `A block of ${l.key} crystal: ${drawn[0].n} ${word(0)} and ${drawn[1].n} ${word(1)}, in a ${label} pattern. Inside the crystal every ion has ${around} nearest neighbours of the other kind.`;
-        facts.splice(1, 0, ['Ions', `${cat}${sup(l.charges[0])} and ${an}${sup(l.charges[1])}`]);
-        facts.push(['Ion sizes', `${cat}${sup(l.charges[0])} ${spec.radii[cat].r} Å, ${an}${sup(l.charges[1])} ${spec.radii[an].r} Å`]);
+        facts.splice(1, 0, ['Ions', [...ionNodes(cat, l.charges[0]), text(' and '), ...ionNodes(an, l.charges[1])]]);
+        facts.push(['Ion sizes', [...ionNodes(cat, l.charges[0]), text(` ${spec.radii[cat].r} Å, `), ...ionNodes(an, l.charges[1]), text(` ${spec.radii[an].r} Å`)]]);
         notes.push(['note', 'No molecules here', `${l.formula} is a ratio, not a molecule: the crystal is one repeating pattern of ions. The sticks join nearest neighbours; they are not shared-electron bonds.`]);
-        const other = l.ions.map((x, i) => [x, l.charges[i], spec.radii[x]]).filter(([, , r]) => r.cn !== r.asked);
+        const other = l.ions.map((x, i) => [l.ionNames[i], l.charges[i], spec.radii[x]]).filter(([, , r]) => r.cn !== r.asked);
         const bigger = spec.radii[an].r > spec.radii[cat].r ? ` ${cap(l.ionNames[1])} ions are bigger than ${l.ionNames[0]} ions: an atom that gains electrons swells, one that loses them shrinks.` : '';
-        notes.push(['note', 'About the ion sizes', `Each ball is drawn to its ion's radius (Shannon 1976), at half size in ball and stick so the sticks show; “Space filling” shows them full size.${bigger}${other.map(([x, q, r]) => ` Shannon lists ${x}${sup(q)} with ${ROMAN_WORDS[r.cn]} neighbours, not ${ROMAN_WORDS[r.asked]}, so that radius is used here.`).join('')}`]);
+        notes.push(['note', 'About the ion sizes', `Each ball is drawn to its ion's radius (Shannon 1976), at half size in ball and stick so the sticks show; “Space filling” shows them full size.${bigger}${other.map(([x, q, r]) => ` Shannon lists the ${x} ion with ${ROMAN_WORDS[r.cn]} neighbours, not ${ROMAN_WORDS[r.asked]}, so that radius is used here.`).join('')}`]);
       } else if (l.key === 'diamond') {
         desc = `A block of diamond: ${drawn[0].n} carbon atoms, each bonded to 4 neighbours at the corners of a tetrahedron (atoms on the faces of the block show fewer).`;
         notes.push(['note', 'One giant molecule', 'In diamond every stick is a real carbon to carbon bond, and the pattern repeats through the whole crystal. Graphite is carbon arranged another way, and is the form of carbon at room temperature and normal pressure.']);
@@ -471,9 +538,10 @@ function draw(focus = false) {
     else { const d = displayParts(counts, S.by); formula = d.parts; if (d.hill) formulaLabel = 'Formula (Hill order)'; }
     facts = [[formulaLabel || 'Formula', formula ? formulaNodes(formula) : typedNodes(C0.typed)], ['Molar mass', mass == null ? '—' : mass.text], ['Atoms', String(m.atoms.length)], ['Bonds drawn', String(m.bonds.length)]];
     const charged = m.atoms.filter(a => a.q);
-    if (charged.length) facts.push(['Charges', charged.map(a => `${a.el}${sup(a.q)}`).join(', ')]);
+    if (charged.length) facts.push(['Charges', charged.flatMap((a, i) => [...(i ? [text(', ')] : []), ...ionNodes(a.el, a.q)])]);
     if (pf.unpaired) facts.push(['Unpaired electrons', String(pf.unpaired)]);
     desc = describe(model, S.by);
+    joinsAll = joins(model, S.by);
     legend = byEl.map(p => [S.by[p.el]?.color, `${S.by[p.el]?.name || p.el} (${p.n})`]);
     if (flat) notes.push(['caveat', 'Flat, not 3D', 'PubChem has no 3D shape for this compound, so this is its flat drawing laid in space. That is usual for salts, metal compounds and very large or floppy molecules.']);
     if (labelled) notes.push(['note', 'An isotope label', `The small number before a symbol is a mass number: ${parts.filter(p => p.iso).map(p => `${supDigits(p.iso)}${p.el} is ${S.by[p.el].name.toLowerCase()}-${p.iso}, with ${p.iso - S.by[p.el].z} neutron${p.iso - S.by[p.el].z === 1 ? '' : 's'}`).join('; ')}. The molar mass uses the mass number, so it is approximate.`]);
@@ -498,45 +566,67 @@ function draw(focus = false) {
   // header
   $('title').replaceChildren(...breakable(title)); $('kind').textContent = kind;
   const head = formula === 'typed' ? typedNodes(C.typed) : formulaNodes(formula);
-  $('formula').replaceChildren(...head);
-  $('formula').setAttribute('aria-label', `${formulaLabel || 'Formula'} ${head.map(n => n.textContent).join('')}`);
+  $('formula').replaceChildren(el('span', { class: 'sr', text: `${formulaLabel || 'Formula'}: ` }), ...head);
   document.title = `${title[0].toUpperCase() + title.slice(1)} · Molecule Lab`;
   // panels
-  $('legend').replaceChildren(...legend.map(([c, t]) => { const d = el('span', { class: 'dot' }); d.style.setProperty('--c', c || '#b0a0b8'); return el('li', {}, d, el('span', { text: t })); }));
+  $('legend').replaceChildren(...legend.map(([c, t, mark]) => { const d = el('span', { class: mark ? `dot dot--${mark}` : 'dot' }); d.style.setProperty('--c', c || '#b0a0b8'); return el('li', {}, d, el('span', { text: t })); }));
+  $('legend').hidden = !legend.length;                              // no empty named list
   $('desc').textContent = desc;
+  // past JOINS_LIMIT the description summarises; every atom and its neighbours is one click away
+  const many = !!joinsAll && joinsAll.length > JOINS_LIMIT;
+  $('joins').hidden = !many;
+  $('joins-list').textContent = many ? joinsAll.map(j => j.text[0].toUpperCase() + j.text.slice(1)).join('. ') + '.' : '';
   $('facts').replaceChildren(...facts.flatMap(([k, v]) => [el('dt', { text: k }), typeof v === 'string' ? el('dd', { text: v }) : el('dd', {}, ...v)]));
   $('notes').replaceChildren(...notes.map(([tone, head, body]) => el('div', { class: tone === 'caveat' ? 'note note--caveat' : 'note' }, el('p', { class: 'note-h', text: head }), el('p', { text: body }))));
   // the molecules that share the compiled composition
   $('same').hidden = !C;
-  if (C) {
+  if (C && sameBuilt === C) {
+    // the same list: only which one is current changes, so the button that was pressed keeps focus
+    $('same-list').querySelectorAll('.chip').forEach((b, i) => setCurrent(b, i === C.i));
+  } else if (C) {
     $('same-h').replaceChildren(document.createTextNode(C.cands.length === 1 ? 'One match for ' : `${C.more ? 'First ' : ''}${C.cands.length} matches for `), el('span', { class: 'same-f' }, ...typedNodes(C.typed)));
     $('same-list').replaceChildren(...C.cands.map((c, i) => {
       const b = el('button', { type: 'button', class: 'chip', text: c.label });
-      b.setAttribute('aria-pressed', i === C.i);
-      b.addEventListener('click', () => pick(i, false));
+      setCurrent(b, i === C.i);
+      b.addEventListener('click', () => byHand(() => pick(i, false)));
       return el('li', {}, b);
     }));
   }
+  sameBuilt = C;
   $('source').replaceChildren(...source);
   // controls that depend on what is shown
   const isEl = sel.type === 'element';
   $('views').hidden = !isEl;
-  if (isEl) { $('view-atom').setAttribute('aria-pressed', sel.view === 'atom'); $('view-form').setAttribute('aria-pressed', sel.view === 'form'); $('view-form').disabled = sel.e.form.kind === 'none'; }
+  if (isEl) { $('view-atom').checked = sel.view === 'atom'; $('view-form').checked = sel.view === 'form'; $('view-form').disabled = sel.e.form.kind === 'none'; }
   $('cells').hidden = !spec;
   $('cells-n').textContent = `${S.cells} cell${S.cells > 1 ? 's' : ''} wide`;
-  $('cells-less').disabled = S.cells <= 1; $('cells-more').disabled = S.cells >= 3;
+  // at a limit the button says so (aria-disabled) and keeps focus; disabled would drop focus to the page
+  $('cells-less').setAttribute('aria-disabled', S.cells <= 1); $('cells-more').setAttribute('aria-disabled', S.cells >= CELLS_MAX);
   const styled = model.kind === 'structure' && (!model.hetero || !!model.radii);   // molecules, one-element crystals and salts drawn to their ion sizes
   $('styles').hidden = !styled;
   $('labels').hidden = model.kind === 'atom';
+  const atoms = model.kind === 'structure' ? model.atoms.length : model.kind === 'gas' ? model.count : 0, tooMany = atoms > LABEL_LIMIT;
+  $('labels').setAttribute('aria-disabled', tooMany);
+  $('labels-why').hidden = !tooMany || model.kind === 'atom';
+  $('labels-why').textContent = tooMany ? `Labels are drawn for up to ${LABEL_LIMIT} atoms; this drawing has ${atoms.toLocaleString('en')}, so none are shown.` : '';
   syncTools();
   // table and chips
-  for (const b of document.querySelectorAll('.el')) { const on = isEl && b.dataset.symbol === sel.e.symbol; b.setAttribute('aria-pressed', on); b.tabIndex = on ? 0 : -1; }
-  if (!isEl && !document.querySelector('.el[tabindex="0"]')) document.querySelector('.el').tabIndex = 0;
+  for (const b of document.querySelectorAll('.el')) { const on = isEl && b.dataset.symbol === sel.e.symbol; setCurrent(b, on); if (on || !b.contains(document.activeElement)) b.tabIndex = on ? 0 : -1; }
+  if (!document.querySelector('.el[tabindex="0"]')) (document.activeElement?.closest?.('.el') || document.querySelector('.el')).tabIndex = 0;
   const shown = sel.type === 'compound' ? normalise(sel.name) : sel.type === 'lattice' ? sel.l.key : sel.type === 'element' && sel.view === 'form' && sel.e.form.kind === 'molecule' ? sel.e.form.key : null;
-  for (const c of document.querySelectorAll('.chip[data-key]')) c.setAttribute('aria-pressed', c.dataset.key === shown);
+  for (const c of document.querySelectorAll('.chip[data-key]')) setCurrent(c, c.dataset.key === shown);
   // stage
   if (viewer) { viewer.style = styled ? S.style : 'ball'; viewer.labels = S.labels && model.kind !== 'atom'; viewer.motion = S.motion; viewer.show(model); }
-  if (focus) { $('title').focus({ preventScroll: true }); if (matchMedia('(max-width: 1179px)').matches) $('title').scrollIntoView({ block: 'start', behavior: reduced ? 'auto' : 'smooth' }); }
+}
+/** Exclusive choices (the table, the chips, the matches) mark the one shown with aria-current, not a pressed toggle. */
+const setCurrent = (b, on) => { if (on) b.setAttribute('aria-current', 'true'); else b.removeAttribute('aria-current'); };
+let sameBuilt = null;                                               // the composition whose list of matches is on the page
+const CELLS_MAX = 3;
+const text = t => document.createTextNode(t);
+/** An ion as text: the symbol and its superscript charge for the eye, the charge in words for a screen reader ("Na plus"). */
+function ionNodes(symbol, q) {
+  const words = `${Math.abs(q) > 1 ? Math.abs(q) + ' ' : ''}${q > 0 ? 'plus' : 'minus'}`;
+  return [text(symbol), el('span', { 'aria-hidden': 'true', text: sup(q) }), el('span', { class: 'sr', text: ` ${words}` })];
 }
 
 /** A chemical name with a line-break chance after each ) ] and comma, so "(4-hydroxyphenyl)propanoic" wraps at the bracket, not mid-word. */
@@ -552,14 +642,48 @@ function sourceOf(m) {
   if (m.origin === 'bond-length') return [document.createTextNode('Bond length: Ashcroft and Mermin, via ASE (PubChem keeps no 3D record for this molecule).')];
   const what = m.origin === 'pubchem-2d' ? 'Flat drawing' : '3D shape';
   if (!m.cid) return [document.createTextNode(`${what}: PubChem.`)];
-  return [document.createTextNode(`${what}: PubChem, compound ${m.cid}. `), el('a', { href: `https://pubchem.ncbi.nlm.nih.gov/compound/${m.cid}`, target: '_blank', rel: 'noopener noreferrer', text: 'Open its PubChem page' })];
+  return [document.createTextNode(`${what}: PubChem, compound ${m.cid}. `), el('a', { href: `https://pubchem.ncbi.nlm.nih.gov/compound/${m.cid}`, target: '_blank', rel: 'noopener noreferrer', text: 'Open its PubChem page' }, el('span', { class: 'sr', text: ' (opens in a new tab)' }))];
 }
 
 function syncTools() {
-  $('style-ball').setAttribute('aria-pressed', S.style === 'ball');
-  $('style-fill').setAttribute('aria-pressed', S.style === 'fill');
+  $('style-ball').checked = S.style === 'ball';
+  $('style-fill').checked = S.style === 'fill';
   $('labels').setAttribute('aria-pressed', S.labels);
   $('motion').setAttribute('aria-pressed', S.motion);
+}
+
+// ------------------------------------------------------------------ motion: one control for the model and the background
+/** on: turn both the model and the glyph field; persist: save it as the person's choice (ml-motion), read by boot.js. */
+function setMotion(on, persist) {
+  S.motion = on;
+  root.dataset.motion = on ? 'on' : 'off';                          // the glyph field watches this attribute
+  viewer?.setMotion(on);
+  if (persist) save('ml-motion', on ? 'on' : 'off');
+  syncTools();
+}
+function wireMotion() {
+  $('motion').addEventListener('click', () => { setMotion(!S.motion, true); announce(S.motion ? 'Motion on' : 'Motion off'); });
+  // a live change of the system setting is followed at once, and from then on it is what counts
+  reducedMQ.addEventListener('change', () => { try { localStorage.removeItem('ml-motion'); } catch { /* blocked */ } setMotion(!reducedMQ.matches, false); });
+}
+
+// ------------------------------------------------------------------ the hint under the stage: only what this device can do
+function keysHint() {
+  const fine = matchMedia('(any-pointer: fine)').matches, coarse = matchMedia('(any-pointer: coarse)').matches;
+  const parts = [];
+  if (fine) parts.push('Drag to turn. To zoom, scroll while the picture has focus (click it first), or hold Ctrl and scroll.');
+  if (coarse) parts.push('Two fingers turn and pinch to zoom; one finger scrolls the page.');
+  parts.push('The buttons above turn and zoom too.', 'With a keyboard, on the picture: arrow keys turn, + and − zoom, 0 resets.');
+  $('keys').textContent = parts.join(' ');
+}
+
+// ------------------------------------------------------------------ printing: the picture again at print size, on white
+function printSheet(on) {
+  if (on) {
+    $('print-link').textContent = `This page: ${location.href}`;
+    const url = viewer?.snapshot(1000, 720);
+    if (url) { $('shot').src = url; $('shot').alt = `3D picture: ${$('title').textContent}`; $('shot').hidden = false; }
+  } else { $('shot').hidden = true; $('shot').removeAttribute('src'); }
 }
 
 // ------------------------------------------------------------------ building the page
@@ -570,33 +694,57 @@ function buildTable() {
   for (const e of S.elements) {
     const b = el('button', { type: 'button', class: 'el', tabIndex: -1 }, el('span', { class: 'z', text: String(e.z) }), el('span', { class: 'sym', text: e.symbol }));
     b.dataset.symbol = e.symbol; b.dataset.cat = e.category; b.title = e.name;
-    b.setAttribute('aria-label', `${e.name}, ${e.symbol}, atomic number ${e.z}, ${e.category.toLowerCase()}`);
-    b.setAttribute('aria-pressed', 'false');
+    // the name carries where the cell is: period and group (the f-block has no group number)
+    b.setAttribute('aria-label', `${e.name}, ${e.symbol}, atomic number ${e.z}, period ${e.period}, ${e.group == null ? 'f-block' : `group ${e.group}`}, ${e.category.toLowerCase()}`);
     b.style.gridRow = e.row; b.style.gridColumn = e.col;
-    b.addEventListener('click', () => selectElement(e, 'atom', true));
+    b.addEventListener('click', () => byHand(() => { selectElement(e, 'atom', false); announce(`Showing ${e.name.toLowerCase()}, its atom`); }));
     cells.push(b);
   }
-  const gap = (row, text, label) => { const s = el('span', { class: 'fgap', text, title: label }); s.setAttribute('aria-label', label); s.style.gridRow = row; s.style.gridColumn = 3; return s; };
+  const gap = (row, shown, label) => { const s = el('span', { class: 'fgap', title: label }, el('span', { 'aria-hidden': 'true', text: shown }), el('span', { class: 'sr', text: label })); s.style.gridRow = row; s.style.gridColumn = 3; return s; };
   grid.replaceChildren(...cells, gap(6, '57–71', 'Elements 57 to 71, the lanthanides, are in the row below the table'), gap(7, '89–103', 'Elements 89 to 103, the actinides, are in the last row'));
   grid.addEventListener('keydown', e => {
     const cur = S.by[document.activeElement?.dataset?.symbol];
-    const move = { ArrowLeft: [0, -1], ArrowRight: [0, 1], ArrowUp: [-1, 0], ArrowDown: [1, 0] }[e.key];
-    if (!cur || !move) return;
+    if (!cur) return;
+    const next = tableMove(cur, e.key, e.ctrlKey || e.metaKey);
+    if (next === undefined) return;
     e.preventDefault();
-    // nearest element in that direction (the table has holes, and the f block sits two rows down)
-    const next = S.elements.filter(x => move[0] ? Math.sign(x.row - cur.row) === move[0] && x.col === cur.col : x.row === cur.row && Math.sign(x.col - cur.col) === move[1])
-      .sort((p, q) => Math.abs(p.row - cur.row) + Math.abs(p.col - cur.col) - (Math.abs(q.row - cur.row) + Math.abs(q.col - cur.col)))[0];
     if (!next) return;
     for (const b of cells) b.tabIndex = -1;
     const target = cells[next.z - 1]; target.tabIndex = 0; target.focus();
   });
-  $('cats').replaceChildren(...CATEGORIES.map(c => { const li = el('li', {}, el('span', { class: 'sw' }), el('span', { text: c })); li.dataset.cat = c; return li; }));
+  // the table's scroller is a tab stop only while it scrolls (keyboard users need it then, and only then)
+  const sc = $('ptable-scroll'), stop = () => { if (sc.scrollWidth > sc.clientWidth + 1) sc.tabIndex = 0; else sc.removeAttribute('tabindex'); };
+  new ResizeObserver(stop).observe(sc); stop();
+  $('cats').replaceChildren(...CATEGORIES.map(c => { const li = el('li', {}, el('span', { class: 'sw', 'aria-hidden': 'true' }), el('span', { text: c })); li.dataset.cat = c; return li; }));
+}
+
+/**
+ * Where a key moves in the table: the element, null (a key of the table with nowhere to go) or undefined (not a table key).
+ * Arrows go to the nearest element in that direction, as the table is drawn. Left and right also follow the atomic number
+ * where the table breaks for the f-block: Ba → La, Lu → Hf, Ra → Ac, Lr → Rf, and back. Home and End: the ends of the
+ * row; with Ctrl, the first and last element.
+ */
+const F_JUMPS = { '56>': 57, '71>': 72, '88>': 89, '103>': 104, '57<': 56, '72<': 71, '89<': 88, '104<': 103 };
+function tableMove(cur, key, ctrl) {
+  const els = S.elements;
+  if (key === 'Home' || key === 'End') {
+    if (ctrl) return key === 'Home' ? els[0] : els[els.length - 1];
+    const row = els.filter(x => x.row === cur.row).sort((p, q) => p.col - q.col);
+    return key === 'Home' ? row[0] : row[row.length - 1];
+  }
+  const move = { ArrowLeft: [0, -1], ArrowRight: [0, 1], ArrowUp: [-1, 0], ArrowDown: [1, 0] }[key];
+  if (!move) return undefined;
+  const jump = move[0] === 0 && F_JUMPS[`${cur.z}${move[1] > 0 ? '>' : '<'}`];
+  if (jump) return els[jump - 1];
+  return els.filter(x => move[0] ? Math.sign(x.row - cur.row) === move[0] && x.col === cur.col : x.row === cur.row && Math.sign(x.col - cur.col) === move[1])
+    .sort((p, q) => Math.abs(p.row - cur.row) + Math.abs(p.col - cur.col) - (Math.abs(q.row - cur.row) + Math.abs(q.col - cur.col)))[0] || null;
 }
 
 function chip(label, key) {
   const b = el('button', { type: 'button', class: 'chip', text: label });
-  b.dataset.key = key; b.setAttribute('aria-pressed', 'false');
-  b.addEventListener('click', () => lookup(key, true, false));
+  b.dataset.key = key;
+  // focus stays on the chip; the change is announced
+  b.addEventListener('click', () => byHand(async () => { await lookup(key, false, false); if (S.sel && normalise(S.sel.name || S.sel.l?.key || '') === normalise(key)) announce(`Showing ${label}`); }));
   return el('li', {}, b);
 }
 function buildPicks() {
@@ -628,28 +776,69 @@ function drawMine() {
 }
 
 function wire() {
-  // aria-busy while a typed search runs: screen readers and the layout check both wait for the answer, not a guess at it
-  let searching = 0;
   $('search').addEventListener('submit', async e => {
     e.preventDefault();
-    if (!searching++) $('search').setAttribute('aria-busy', 'true');
-    try { await lookup($('q').value, true); }
+    work(1);                                                         // busy until focus has moved to the answer
+    const before = S.sel;
+    clearInvalid();
+    try {
+      await byHand(() => lookup($('q').value, true));
+      if (S.sel !== before) focusTitle();                            // only a typed search moves focus, after its final message
+    }
     catch (err) { console.warn(err); say('Something went wrong with that search. Try again, or reload the page.', 'bad'); }
-    finally { if (!--searching) $('search').removeAttribute('aria-busy'); }
+    finally { work(-1); }
   });
-  $('forget').addEventListener('click', async () => { await store.clear(); await refreshMine(); say('Your lookups were removed from this browser.'); });
-  $('view-atom').addEventListener('click', () => selectElement(S.sel.e, 'atom', false));
-  $('view-form').addEventListener('click', () => selectElement(S.sel.e, 'form', false));
-  $('style-ball').addEventListener('click', () => { S.style = 'ball'; syncTools(); viewer?.setStyle('ball'); });
-  $('style-fill').addEventListener('click', () => { S.style = 'fill'; syncTools(); viewer?.setStyle('fill'); });
-  $('labels').addEventListener('click', () => { S.labels = !S.labels; syncTools(); viewer?.setLabels(S.labels); });
-  $('motion').addEventListener('click', () => { S.motion = !S.motion; syncTools(); viewer?.setMotion(S.motion); });
+  $('q').addEventListener('input', () => {
+    clearInvalid();
+    if ($('q').value.length >= SEARCH_MAX) say(`Only the first ${SEARCH_MAX} characters are kept in the search box.`, 'bad');
+  });
+  $('forget').addEventListener('click', async () => { await store.clear(); await refreshMine(); say('Your lookups were removed from this browser.'); $('q').focus(); });
+  for (const r of document.querySelectorAll('#views input')) r.addEventListener('change', () => byHand(() => {
+    selectElement(S.sel.e, r.value, false); announce(`Showing ${S.sel.e.name.toLowerCase()}, ${r.value === 'atom' ? 'its atom' : 'the pure element'}`);
+  }));
+  for (const r of document.querySelectorAll('#styles input')) r.addEventListener('change', () => { S.style = r.value; syncTools(); viewer?.setStyle(S.style); });
+  $('labels').addEventListener('click', () => {
+    if ($('labels').getAttribute('aria-disabled') === 'true') { announce($('labels-why').textContent); return; }
+    S.labels = !S.labels; syncTools(); viewer?.setLabels(S.labels);
+  });
+  wireMotion();
   $('reset').addEventListener('click', () => viewer?.reset());
-  $('cells-less').addEventListener('click', () => { S.cells = Math.max(1, S.cells - 1); draw(); });
-  $('cells-more').addEventListener('click', () => { S.cells = Math.min(3, S.cells + 1); draw(); });
-  const root = document.documentElement;
-  $('theme').value = root.dataset.theme || 'kr-seoul'; $('font').value = root.dataset.font || '';
-  $('theme').addEventListener('change', e => { root.dataset.theme = e.target.value; save('ml-theme', e.target.value); });
-  $('font').addEventListener('change', e => { if (e.target.value) root.dataset.font = e.target.value; else delete root.dataset.font; save('ml-font', e.target.value); });
+  const cellsBy = d => () => {
+    const n = Math.min(CELLS_MAX, Math.max(1, S.cells + d));
+    if (n === S.cells) { announce(d > 0 ? `${CELLS_MAX} cells wide is the largest block` : '1 cell is the smallest block'); return; }
+    S.cells = n; draw();
+  };
+  $('cells-less').addEventListener('click', cellsBy(-1));
+  $('cells-more').addEventListener('click', cellsBy(1));
+  // turn and zoom buttons: one step per press, repeating while held (pointer or Enter), the same code as the keys
+  for (const b of document.querySelectorAll('.navb')) {
+    let timer = 0, fromPointer = false;
+    const stop = () => { clearTimeout(timer); timer = 0; };
+    const run = () => viewer?.step(b.dataset.step);
+    b.addEventListener('pointerdown', e => {
+      if (e.button !== 0) return;
+      fromPointer = true; run(); stop();
+      const again = delay => { timer = setTimeout(() => { run(); again(70); }, delay); };
+      again(400);
+    });
+    for (const k of ['pointerup', 'pointerleave', 'pointercancel', 'blur']) b.addEventListener(k, stop);
+    b.addEventListener('click', () => { if (fromPointer) { fromPointer = false; return; } run(); });
+    b.addEventListener('contextmenu', e => e.preventDefault());       // a long press on touch repeats; it does not open a menu
+  }
+  // the skip link moves focus to the picture (or the title when there is none) and never changes the address
+  $('skip').addEventListener('click', e => {
+    e.preventDefault();
+    const target = $('view').hidden ? $('title') : $('view');
+    target.focus();
+  });
+  keysHint();
+  for (const q of ['(any-pointer: fine)', '(any-pointer: coarse)']) matchMedia(q).addEventListener('change', keysHint);
+  addEventListener('beforeprint', () => printSheet(true));
+  addEventListener('afterprint', () => printSheet(false));
+  matchMedia('print').addEventListener('change', e => printSheet(e.matches));
+  const themeSel = $('theme'), fontSel = $('font');
+  themeSel.value = root.dataset.theme || 'kr-seoul'; fontSel.value = root.dataset.font || '';
+  themeSel.addEventListener('change', e => { root.dataset.theme = e.target.value; save('ml-theme', e.target.value); });
+  fontSel.addEventListener('change', e => { if (e.target.value) root.dataset.font = e.target.value; else delete root.dataset.font; save('ml-font', e.target.value); });
 }
 const save = (k, v) => { try { localStorage.setItem(k, v); } catch { /* storage blocked: the choice lasts for this visit */ } };

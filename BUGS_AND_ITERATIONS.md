@@ -60,6 +60,13 @@ Change-set B of the pre-public audit: the science auditor's 30 findings (A1 to A
 - **Gates:** a new `tests/science.test.mjs` with one test per finding (30, every one failing on 0.1.2 and passing now); 13 new layout states (54 per theme, font and size); check 6b now parses the typed composition itself instead of comparing two texts the app wrote; the stand-in PubChem answers with connectivity, and C6H12O6 with PubChem's real 60 rows. 16 new mutants (B1 to B16), two of them in the data build: a mutant under `tools/` rebuilds `data/` in the copy first, and a build stopped by its own assertion kills it (B15: a wrong hcp volume is stopped by the 3% density assertion). A4, A6, V1 and V5 were moved to the new code.
 - **Design decisions:** configurations are written in filling order (`[Rn] 7s2 5f14 7p1`), not NIST's n order, so all 118 share one form. Zinc sulfide uses Skinner 1961 (COD 9000107) by a written `prefer` override, because no record passed the temperature rule. Lawrencium's longest-lived isotope is 266 by CIAAW's stated half-lives. Arsenic and carbon show "Turns to gas at" in place of a melting point; carbon's PubChem melting and boiling points are dropped. Cerium stays fcc (the structure source lists it so).
 
+### ITER-007 (2026-12-04): 0.3.0, accessibility to WCAG 2.2 AA
+
+Change-set C of the pre-public audit: the accessibility auditor's findings marked C (B1 to B8, B10, B11, B13 to B22, B25 to B28) and two left over from change-sets A and B (the skip link's address, the page when the data cannot load). One agent (model: Opus) implemented it from the planner's brief. Tokens: unknown.
+
+- **Gates in parallel first.** `tools/check_layout.py --jobs N` (default half the CPU count) runs the theme, font and size combinations in worker processes, each with its own local server and browser, and merges the results in the order of the task list; the printed lines are sorted as before. `--jobs 1` is the old serial path. `tools/mutants.py --jobs N` runs N mutants at once, each in its own copy of the repo. Proof on a copy of 0.2.0 with only the runner changed (8 cores, 4 jobs): the clean full run gave the same 1,944 page states and 0 problems; `MOL_INJECT_DEFECT=1` the same 42,112 problems, every line identical but one contrast value measured 4.31:1 where the serial run measured 4.30:1 (the same line, failing either way); `MOL_INJECT_DEFECT=2` byte-identical output; 5 full runs in a row all clean. Full check 500 s serial, 160 to 175 s with 4 jobs; each injected run about 305 s serial, 98 s with 4 jobs. CI runs both with `--jobs 4`.
+- **Permanent checks:** axe-core 4.11.1 (copied from a local `node_modules`, `tools/vendor/` with its MPL-2.0 licence, provenance and `SHA256SUMS`, checked by `gates.sh` and CI) runs in every page state in every theme and size with the WCAG 2.0 to 2.2 A and AA tags and best practice; any violation fails, "needs review" items are counted and printed. After every click, key press and search the check asserts where focus is and that it is on screen. 23 new states (77 per combination): table keys, chips, view radios, Back, the turn buttons held down, the wheel, device pixel ratio 2, a lost and restored WebGL context, 450 atoms with Labels, six dark-atom crystals and molecules, shell rings and a cell outline measured on screenshots, forced colours, print and no WebGL. `run_motion` now also checks the Motion control, its memory across a reload, a live change of the system setting and that turning by key stops the spin. A unit test reads each category's corner mark from `styles.css` (`tests/a11y.test.mjs`). 20 new mutants (C1 to C20).
+
 ## Bugs
 
 ### BUG-001: the built-in shelf cut a row of chips in half
@@ -295,6 +302,97 @@ Change-set B of the pre-public audit: the science auditor's 30 findings (A1 to A
 - **Fix:** `supDigits()` maps every digit to its superscript; `celsiusText()` rounds half away from zero, writes U+2212 for minus and never a negative zero.
 - **Prevention:** unit test A30; mutant B12.
 
+### BUG-036: the 3D picture had no name and could only be worked by hand gestures (B1, B3)
+
+- **Problem:** the canvas was an image with no name, so a screen reader announced nothing. Turning needed a drag and zooming a pinch or the wheel; the hint promised gestures the device might not have.
+- **Root cause:** the viewer was built for a mouse; the keyboard path existed but nothing else called it.
+- **Fix:** the canvas is `role="img"`, named by a hidden "3D picture:" and the title (`aria-labelledby`), described by the description and the hint. Six native buttons under the stage (turn left and right, tilt up and down, zoom in and out, 44 px) call `Viewer.step()`, the keyboard's own code, and repeat while held (400 ms, then every 70 ms). The hint is written from `(any-pointer: fine)` and `(any-pointer: coarse)` and changes with them.
+- **Prevention:** axe in every state; layout state `turn-buttons` (each button moves the camera and keeps focus; held for 0.9 s it turns at least 30 degrees); mutant C1.
+
+### BUG-037: isomers read the same, and picking one destroyed focus (B2)
+
+- **Problem:** ethanol and dimethyl ether had the same description (atom and bond counts). Picking the other match rebuilt the list, so focus fell to the page, and nothing was announced.
+- **Root cause:** `describe()` counted; the list of matches was rebuilt on every draw.
+- **Fix:** `joins()` in `src/chem.js` says what each atom other than hydrogen is bonded to; `describe()` includes it up to 10 such atoms (`JOINS_LIMIT`) and above that sums the bonds by kind, with every atom in a disclosure. The list is kept when the composition is the same and only `aria-current` moves; a status region says "Showing dimethyl ether, 2 of 2".
+- **Prevention:** unit tests (ethanol and dimethyl ether differ; caffeine's summary and full list); layout state `formula-second-isomer` (focus stays on the button, the announcement, the description); mutants C2, C3.
+
+### BUG-038: focus was lost, hidden or sent off-screen (B4, B5, B6, B18)
+
+- **Problem:** the shown table cell looked focused when it was not; Enter on a table cell moved focus to the title off-screen; the block-size button at its limit was disabled, dropping focus; "forget all" removed the focused button; after a search on a phone the title sat above the viewport.
+- **Root cause:** every draw moved focus to the title; limits used `disabled`; selection and focus shared one outline.
+- **Fix:** focus moves only after a typed search that changed what is shown, after the final message, with `scroll-margin-top` and a scroll when the heading is not in view. Clicks keep focus and announce. Limits use `aria-disabled` and say why. Forget sends focus to the search box. After any of a person's own actions, the control they used is scrolled back into view if the redraw above it pushed it off screen (found by the full run: a click on neon in the table at 390 px with OpenDyslexic in Gingham Sticker). The shown cell has an inner ring (`aria-current`), focus a 3 px outline with a 2 px halo.
+- **Prevention:** focus is asserted after every click, key and search in the check; state `table-enter` measures the outline and the inner ring at 3:1; `iron-crystal-3`, `forget-formula-only`; mutants C4, C11, C20.
+
+### BUG-039: colour was the only cue (B7, B10)
+
+- **Problem:** element categories and protons against neutrons differed only by colour, and Windows High Contrast erased the colours and every pressed state.
+- **Root cause:** no second channel was designed; no forced-colours styles.
+- **Fix:** a 7 px corner mark per category (`clip-path` shapes: circle, square, diamond, two triangles, plus, cross, hexagon, bar, star), the same mark in the legend; a "+" texture on protons and in the legend dot. An `@media (forced-colors: active)` block: current and pressed states in Highlight, categories and dots keep their colours with a CanvasText border, the stage stays dark with a border. Text sets `-webkit-text-fill-color` to the system colour it is painted in: Chrome forces `color` but reports the theme's fill colour (and paints it where `forced-color-adjust` is none), so axe measured Neon Usagi's light ink on white in forced colours (66 elements, found by the full run).
+- **Prevention:** `tests/a11y.test.mjs` (10 distinct marks); check 5b (each category's drawn mark differs, the legend matches); the atom check counts marked protons; state `forced-colours`; mutants C5, C9, C15.
+
+### BUG-040: dark atoms, shell rings and the cell outline below 3:1 against the stage (B8)
+
+- **Problem:** iodine, bromine and nitrogen molecules reached 3:1 at 0% of their edge, iridium 16 to 19%, rubidium 25 to 33%; shell rings 14 to 70% and the cell outline 57% (measured on 0.2.0 by the new check).
+- **Root cause:** element colours were drawn as they are, and rings and cell lines were thin translucent lines.
+- **Fix:** a rim pass in the sphere and stick shaders (`onBeforeCompile`, a light colour mixed in at grazing angles), so element colours keep their meaning; rings and the cell outline are opaque tubes in light colours. Printing redraws with dark rims on white.
+- **Prevention:** `picture_contrast()` in the check shoots the canvas with and without the picture and needs 90% of the edge at 3:1; states `rim-*`, `rings`, `cell-outline`, now 100% passing in all four themes; mutant C10.
+
+### BUG-041: motion could not be stopped for good (B11, B26)
+
+- **Problem:** the glyph background had no pause, the model's Motion was forgotten on reload, and a change of the system's reduced-motion setting was ignored until reload.
+- **Fix:** one Motion control for both, saved as `ml-motion` and read in `src/boot.js` before the page draws; the system setting is the default and a live change is followed. Turning by key or button stops the spin, as a drag does.
+- **Prevention:** `run_motion` in the check; mutant C6.
+
+### BUG-042: errors and limits were not tied to the field (B15, B19, B27)
+
+- **Problem:** a bad formula's position was computed then dropped and the field was not marked; Labels did nothing above 400 atoms without saying why; the search box cut long pastes silently.
+- **Fix:** the formula is compiled before any request; the message names the character, the field gets `aria-invalid` and `aria-describedby="msg"`, and the fault is selected. Labels above 400 atoms is `aria-disabled` with a visible reason. The box takes 400 characters and says when that is reached.
+- **Prevention:** states `formula-bad` (no request reaches PubChem, the selection) and `labels-limit` (a constructed 450-atom chain); mutants C12, C20.
+
+### BUG-043: the viewer broke without WebGL, on a lost context, under the wheel and after zoom (B13, B14, B16, B21)
+
+- **Problem:** without WebGL the dead canvas stayed focusable and its buttons toggled; a lost context left a blank stage; the stage captured the wheel and one-finger scrolling; the canvas kept its load-time pixel ratio.
+- **Fix:** without WebGL the canvas and its controls are hidden and the skip link goes to the title. `webglcontextlost` shows a message and `webglcontextrestored` rebuilds the scene. The wheel zooms only with focus or Ctrl; touch uses `touch-action: pan-y` with two fingers to turn and pinch; the stage is capped at 70% of the viewport height. A `resolution` media query follows the pixel ratio (up to 2).
+- **Prevention:** states `no-webgl`, `context-lost`, `wheel`, `pixel-ratio`, and the stage-height check; mutants C7, C17, C18, C19.
+
+### BUG-044: the periodic table's keyboard model was thin (B17)
+
+- **Problem:** no Home or End; the lanthanides and actinides were unreachable in reading order; names had no period or group; the scroller was always a tab stop.
+- **Fix:** Home, End, Ctrl+Home, Ctrl+End; arrow keys jump from barium to lanthanum, lutetium to hafnium and back (and the same for the actinides); names carry period and group or "f-block"; the scroller is a tab stop only while it scrolls.
+- **Prevention:** state `table-keys` (focus after each key); mutant C13.
+
+### BUG-045: Back left the app (B20)
+
+- **Root cause:** every selection replaced the history entry.
+- **Fix:** a person's own picks push an entry, redraws replace; routing listens to `popstate`.
+- **Prevention:** states `back-button`, `back-again`; mutant C14.
+
+### BUG-046: printing gave a broken page (B22)
+
+- **Fix:** an `@media print` block: white page, black text, no controls or background; the picture is redrawn at 1000 by 720 for paper (dark rims) into an image shown only in print, with the page's address.
+- **Prevention:** state `print` (picture present and inked, white page, no control printed); mutant C8.
+
+### BUG-047: smaller semantics, the skip link and the failed start (B28, and two left by change-sets A and B)
+
+- **Problem:** an empty named list, `aria-label` on a paragraph, superscript charges read as digits, exclusive choices as toggles, "Show all" inside a heading, a new-tab link without warning. The skip link changed the address to `#view`, so a reload showed water. When the data could not load, a dead search form, table, chips and viewer buttons stayed.
+- **Fix:** the legend is hidden when empty; the formula's name is a hidden span; charges carry words ("plus 1") for screen readers; the two views and two styles are native radio groups, the table and chips use `aria-current`; "Show all" sits beside its heading; new-tab links say "(opens in a new tab)". The skip link moves focus without navigating. A failed start shows the message and one Reload button and hides the rest.
+- **Prevention:** axe in every state; states `skip-link` (address kept, focus on the picture) and `data-blocked` (only the message and Reload); mutant C16.
+
+### BUG-048: two blind spots in the layout check (found by change-set C)
+
+- **Problem:** the text checks counted the content of a closed `<details>` (Chrome keeps its boxes), and the painted-contrast measure failed a one-letter text node ("H" in H₂O) depending on where it fell on the pixel grid. A third, made while building this change-set and caught before it shipped: a state's clean-up steps ran before the contrast screenshot, so `no-webgl` was measured on the page after WebGL came back.
+- **Root cause:** `shown()` looked only at display, visibility and opacity; the measured box was exactly the letter, which a dense letter can cover by a quarter.
+- **Fix:** content of a closed `<details>` (other than its summary) is not shown; the measured box is widened by 2 px on each side; clean-up steps (`after`) run once every measurement and screenshot of the state is taken.
+- **Prevention:** the `joins` disclosure is closed in every caffeine state; `MOL_INJECT_DEFECT=1` still reports the haze's low contrast.
+
+### BUG-049: the check judged a picture before its answer had arrived (CI, 0.2.0)
+
+- **Problem:** the CI run of 0.2.0 failed on 1 of 1,944 page states: after a click on the second isomer, `formula-second-isomer` found "ethanol" where "dimethyl ether" was expected. The app was right; the check looked too early.
+- **Root cause:** a click on a "same composition" chip starts a fetch of that molecule's shape, and the page gave no signal that it was working: only a typed search set `aria-busy`. The check's click step waited for nothing at 0.2.0, and for two painted frames in the first draft of 0.3.0. Both are guesses at how long a fetch takes; on a slow runner the guess was wrong.
+- **Why it was missed:** on the MacBook the answer always arrived within the two frames, so five local runs in a row were clean. The flake only showed on the Linux runner, about seven times slower per state.
+- **Fix:** `byHand()` in `src/app.js` now owns one busy signal: the status line and the search form are `aria-busy` from the moment a person starts anything (a search, a pick from the strip, a chip) until its answer is shown. Screen readers gain the same thing the check does: the final answer, not each step. The check's click and key steps wait for that signal.
+- **Prevention:** `formula-second-isomer` now holds the shape request back and asserts the status line is busy, and the check's idle test false, for as long as it is on its way; `pick-is-busy` asserts the signal is set in the same task as the click; mutant C21 (the signal never set) is killed. CI is split into four jobs side by side, since one job had reached 59 of its 90 minutes.
+
 ## Verification (2026-12-04, ITER-004)
 
 All counts below were measured on 2026-12-04, after the last change of round 3.
@@ -307,6 +405,21 @@ All counts below were measured on 2026-12-04, after the last change of round 3.
 - **By eye:** every one of the 21 states at 1440 and 390 px in Seoul Y2K and Neon Usagi. Water, the formula states, the long-name lookup, iron at 3 cells and "not found" at 1440 and 390 px in Gingham Sticker and Holo Mochi. BUG-010's second fix, BUG-011 and BUG-012 came from this look. After round 2: the copper sulfate, C2H6O, C6H12O6 and oganesson states at 1440 and 390 px in Seoul Y2K and Neon Usagi.
 
 RSI: about 1 hours of wall time for the Opus rounds, 5 full check runs -> top loss: the mocked PubChem hid two real behaviours (a wrong drawing, mixture records) until a live test -> fix: fixtures are now saved real responses (tools/cache/formula-C3H8O.json, 2d-cid-24463.sdf) and MOL_INJECT_DEFECT=2 replays the wrong-drawing case.
+
+## Verification of 0.3.0 (2026-12-04, ITER-007)
+
+Measured on this Mac (8 cores), 4 jobs, after the last change.
+
+- **Unit tests:** 58 pass, 0 fail (53 at 0.2.0).
+- **Full check:** `LAYOUT OK: 0 problems in 2772 page states (36 theme x font x size combinations, 77 states each)`, 333 s. axe-core: 0 violations; "needs review" printed by the check: color-contrast (gradient and canvas backgrounds, measured instead by the painted-pixel check) and skip-link (the target is the canvas, which axe cannot see as on screen until focused).
+- **axe before and after**, the same 6 pages (water, iron atom, iron crystal, caffeine, salt, C2H6O) in 4 themes and 3 sizes: 0.2.0 had role-img-alt on 72 of 72 page loads (the unnamed canvas); 0.3.0 none.
+- **Picture edge at 3:1** (share of edge pixels, 1440 px, four themes) on 0.2.0: iodine, bromine and nitrogen 0%, iridium 16 to 19%, rubidium 25 to 33%, caesium chloride 27 to 29%, shell rings 14 to 70%, cell outline 57%. 0.3.0: all pass the 90% line.
+- **Injected defects:** `MOL_INJECT_DEFECT=1` reports 59,485 problems (101 cut off, 59,059 low contrast), `MOL_INJECT_DEFECT=2` 180 (84 wrong drawings): both OK.
+- **Mutation gate:** 66 of 66 killed in 429 s, 4 at a time.
+- **`tools/gates.sh`:** 8 of 8 in 1,189 s (0.2.0: about 27 minutes serial with 54 states per combination).
+- **Not tested:** real screen readers, Firefox, Safari, real phones, Windows High Contrast themes (Chromium's forced-colours emulation only), a real printer.
+
+RSI (0.3.0): about 1,190 s per gate pass with 43% more page states and 20 more mutants -> top loss: the injected-defect runs (207 and 220 s) now run axe on pages with tens of thousands of expected problems -> fix: none yet; candidate is running axe only in the clean full run, decided by Claude since it changes what the injected runs check.
 
 ## Audit run log (2026-12-04)
 
