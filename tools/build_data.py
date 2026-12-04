@@ -2,42 +2,60 @@
 """Build data/elements.json, data/library.json and data/lattices.json from their sources.
 
     python3 tools/build_data.py            # fetch what tools/cache/ lacks from PubChem (0.35 s apart) and write data/
-    python3 tools/build_data.py --offline  # rebuild from tools/cache/ only (no network)
+    python3 tools/build_data.py --offline  # rebuild from tools/cache/ and tools/reference/ only (no network)
 
 Every cached file is listed in tools/cache/MANIFEST.json with its source URL, its sha256 and the day it was retrieved.
-A cached file whose sha256 differs from the manifest stops the build. The "built" stamp in data/*.json is the latest
-retrieval day of the files this build read, so the same cache always gives byte-identical data, on any day, in any
-time zone.
+A cached file whose sha256 differs from the manifest stops the build. The values read from other sources are in
+tools/reference/*.json, written by tools/fetch_reference.py with the URL, citation, retrieval day and sha256 of the page
+each was read from. The "built" stamp in data/*.json is the latest retrieval day of the files this build read, so the
+same inputs always give byte-identical data, on any day, in any time zone.
 
 Sources (see CREDITS.md):
-  elements   PubChem periodic table, https://pubchem.ncbi.nlm.nih.gov/rest/pug/periodictable/JSON
-  crystals   ASE reference_states (from Ashcroft & Mermin), tools/ase_reference_states.json
-  molecules  PubChem computed 3D conformers, PUG REST .../compound/name/<name>/SDF?record_type=3d
-  salts      lattice constants from the table in Wikipedia "Lattice constant" (values copied below with the row cited)
+  elements    PubChem periodic table, https://pubchem.ncbi.nlm.nih.gov/rest/pug/periodictable/JSON, corrected from:
+              atomic weights and isotopes  CIAAW 2024 (tools/reference/atomic_weights.json, isotopes.json)
+              lawrencium's configuration   NIST ASD (configurations.json)
+              colours                      Jmol (colours.json)
+              discovery years, phase facts Wikipedia, LANL, ITS-90 (discovery.json, phase_notes.json)
+              crystal classes              Wikipedia "Periodic table (crystal structure)" (structure_classes.json)
+              element order for formulas   IUPAC Red Book 2005, Table VI (element_sequence.json)
+  crystals    COD records (tools/cache/cod-<id>.cif, CC0; chosen by the rule in tools/reference/crystals.json), and
+              ASE reference_states (Ashcroft & Mermin, tools/ase_reference_states.json) where the drawn cell's density
+              is within 3% of the listed density
+  ion sizes   Shannon 1976, via the Imperial College database (ionic_radii.json)
+  molecules   PubChem computed 3D conformers, PUG REST .../compound/name/<name>/SDF?record_type=3d
 
 Only the standard library is used. PubChem asks for at most 5 requests a second; this script stays under 3.
 """
-import hashlib, json, re, sys, time, urllib.parse, urllib.request
+import hashlib, json, math, re, sys, time, urllib.parse, urllib.request
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import crystal  # noqa: E402  (tools/crystal.py: CIF reading and cell maths, shared with fetch_reference.py)
 
 ROOT = Path(__file__).resolve().parent.parent
 CACHE = ROOT / "tools" / "cache"
+REF = ROOT / "tools" / "reference"
 MANIFEST = CACHE / "MANIFEST.json"
 DATA = ROOT / "data"
 OFFLINE = "--offline" in sys.argv
 PUG = "https://pubchem.ncbi.nlm.nih.gov/rest/pug"
 
-# name shown in the app -> name asked of PubChem (None = same). Order is the order of the quick-pick chips.
+# name shown in the app -> name asked of PubChem (None = same), and the formula as a chemist writes it (checked against
+# the atoms in the build). Organic compounds are written in Hill order, which is how their molecular formulas are written.
+# Order is the order of the quick-pick chips.
 LIBRARY = [
-    ("water", None), ("carbon dioxide", None), ("oxygen", None), ("hydrogen", None), ("nitrogen", None),
-    ("methane", None), ("ammonia", None), ("hydrogen peroxide", None), ("ozone", None), ("carbon monoxide", None),
-    ("hydrogen chloride", None), ("ethanol", None), ("methanol", None), ("acetic acid", None), ("glucose", "D-glucose"),
-    ("fructose", "D-fructose"), ("sucrose", None), ("caffeine", None), ("aspirin", None), ("vitamin C", "ascorbic acid"),
-    ("citric acid", None), ("ethane", None), ("propane", None), ("butane", None), ("octane", None),
-    ("ethene", "ethylene"), ("ethyne", "acetylene"), ("benzene", None), ("acetone", None), ("urea", None),
-    ("glycine", None), ("sulfuric acid", None), ("nitric acid", None), ("carbonic acid", None), ("sulfur dioxide", None),
-    ("hydrogen sulfide", None), ("fluorine", None), ("chlorine", None), ("bromine", None),
-    ("iodine", None), ("sulfur (S8 ring)", "octasulfur"), ("white phosphorus (P4)", "tetraphosphorus"),
+    ("water", None, "H2O"), ("carbon dioxide", None, "CO2"), ("oxygen", None, "O2"), ("hydrogen", None, "H2"),
+    ("nitrogen", None, "N2"), ("methane", None, "CH4"), ("ammonia", None, "NH3"), ("hydrogen peroxide", None, "H2O2"),
+    ("ozone", None, "O3"), ("carbon monoxide", None, "CO"), ("hydrogen chloride", None, "HCl"), ("ethanol", None, "C2H6O"),
+    ("methanol", None, "CH4O"), ("acetic acid", None, "C2H4O2"), ("glucose", "D-glucose", "C6H12O6"),
+    ("fructose", "D-fructose", "C6H12O6"), ("sucrose", None, "C12H22O11"), ("caffeine", None, "C8H10N4O2"),
+    ("aspirin", None, "C9H8O4"), ("vitamin C", "ascorbic acid", "C6H8O6"), ("citric acid", None, "C6H8O7"),
+    ("ethane", None, "C2H6"), ("propane", None, "C3H8"), ("butane", None, "C4H10"), ("octane", None, "C8H18"),
+    ("ethene", "ethylene", "C2H4"), ("ethyne", "acetylene", "C2H2"), ("benzene", None, "C6H6"), ("acetone", None, "C3H6O"),
+    ("urea", None, "CH4N2O"), ("glycine", None, "C2H5NO2"), ("sulfuric acid", None, "H2SO4"), ("nitric acid", None, "HNO3"),
+    ("carbonic acid", None, "H2CO3"), ("sulfur dioxide", None, "SO2"), ("hydrogen sulfide", None, "H2S"),
+    ("fluorine", None, "F2"), ("chlorine", None, "Cl2"), ("bromine", None, "Br2"), ("iodine", None, "I2"),
+    ("sulfur (S8 ring)", "octasulfur", "S8"), ("white phosphorus (P4)", "tetraphosphorus", "P4"),
 ]
 # elements whose everyday form is a small molecule -> library key
 ELEMENT_MOLECULES = {"H": "hydrogen", "N": "nitrogen", "O": "oxygen", "F": "fluorine", "Cl": "chlorine", "Br": "bromine",
@@ -46,30 +64,40 @@ EXPECT_ATOMS = {"hydrogen": 2, "nitrogen": 2, "oxygen": 2, "fluorine": 2, "chlor
                 "sulfur (S8 ring)": 8, "white phosphorus (P4)": 4, "water": 3, "carbon dioxide": 3, "methane": 5,
                 "glucose": 24, "caffeine": 24, "benzene": 12}
 
-# Ionic and network solids: no single molecule, so the app builds the crystal from the structure type and the cell edge a (in angstrom).
-# a values: Wikipedia "Lattice constant", table "Lattice constants for various materials at 300 K" (fetched 2026-12-04).
+# Ionic and network solids: no single molecule, so the app builds the crystal. The cell edge comes from the COD record
+# that tools/fetch_reference.py chose (tools/reference/crystals.json); the ion sizes from Shannon's table for the
+# coordination number of the structure (6 rock salt, 8 caesium chloride, 4 zinc blende).
 LATTICES = [
-    {"key": "sodium chloride", "formula": "NaCl", "type": "rocksalt", "a": 5.64, "ions": ["Na", "Cl"], "charges": [1, -1],
+    {"key": "sodium chloride", "formula": "NaCl", "type": "rocksalt", "ions": ["Na", "Cl"], "charges": [1, -1], "ionNames": ["sodium", "chloride"],
      "names": ["sodium chloride", "table salt", "salt", "nacl", "halite"]},
-    {"key": "potassium chloride", "formula": "KCl", "type": "rocksalt", "a": 6.29, "ions": ["K", "Cl"], "charges": [1, -1],
+    {"key": "potassium chloride", "formula": "KCl", "type": "rocksalt", "ions": ["K", "Cl"], "charges": [1, -1], "ionNames": ["potassium", "chloride"],
      "names": ["potassium chloride", "kcl", "sylvite"]},
-    {"key": "lithium fluoride", "formula": "LiF", "type": "rocksalt", "a": 4.03, "ions": ["Li", "F"], "charges": [1, -1],
+    {"key": "lithium fluoride", "formula": "LiF", "type": "rocksalt", "ions": ["Li", "F"], "charges": [1, -1], "ionNames": ["lithium", "fluoride"],
      "names": ["lithium fluoride", "lif"]},
-    {"key": "sodium fluoride", "formula": "NaF", "type": "rocksalt", "a": 4.63, "ions": ["Na", "F"], "charges": [1, -1],
+    {"key": "sodium fluoride", "formula": "NaF", "type": "rocksalt", "ions": ["Na", "F"], "charges": [1, -1], "ionNames": ["sodium", "fluoride"],
      "names": ["sodium fluoride", "naf"]},
-    {"key": "potassium bromide", "formula": "KBr", "type": "rocksalt", "a": 6.60, "ions": ["K", "Br"], "charges": [1, -1],
+    {"key": "potassium bromide", "formula": "KBr", "type": "rocksalt", "ions": ["K", "Br"], "charges": [1, -1], "ionNames": ["potassium", "bromide"],
      "names": ["potassium bromide", "kbr"]},
-    {"key": "magnesium oxide", "formula": "MgO", "type": "rocksalt", "a": 4.212, "ions": ["Mg", "O"], "charges": [2, -2],
+    {"key": "magnesium oxide", "formula": "MgO", "type": "rocksalt", "ions": ["Mg", "O"], "charges": [2, -2], "ionNames": ["magnesium", "oxide"],
      "names": ["magnesium oxide", "mgo", "magnesia", "periclase"]},
-    {"key": "caesium chloride", "formula": "CsCl", "type": "cscl", "a": 4.123, "ions": ["Cs", "Cl"], "charges": [1, -1],
+    {"key": "caesium chloride", "formula": "CsCl", "type": "cscl", "ions": ["Cs", "Cl"], "charges": [1, -1], "ionNames": ["caesium", "chloride"],
      "names": ["caesium chloride", "cesium chloride", "cscl"]},
-    {"key": "zinc sulfide", "formula": "ZnS", "type": "zincblende", "a": 5.420, "ions": ["Zn", "S"], "charges": [2, -2],
+    {"key": "zinc sulfide", "formula": "ZnS", "type": "zincblende", "ions": ["Zn", "S"], "charges": [2, -2], "ionNames": ["zinc", "sulfide"],
      "names": ["zinc sulfide", "zns", "zinc blende", "sphalerite"]},
-    {"key": "diamond", "formula": "C", "type": "diamond", "a": 3.567, "ions": ["C", "C"], "charges": [0, 0],
-     "names": ["diamond"]},
+    {"key": "diamond", "formula": "C", "type": "diamond", "ions": ["C"], "charges": [0], "names": ["diamond"]},
+    {"key": "graphite", "formula": "C", "type": "cell", "ions": ["C"], "charges": [0], "names": ["graphite"], "pairs": [["C", "C"]], "complete": ["C"]},
+    {"key": "quartz", "formula": "SiO2", "type": "cell", "ions": ["Si", "O"], "charges": [0, 0], "pairs": [["Si", "O"]], "complete": ["Si"],
+     "names": ["quartz", "alpha quartz", "α-quartz", "silica", "silicon dioxide"]},
 ]
-
+CN = {"rocksalt": "VI", "cscl": "VIII", "zincblende": "IV"}       # coordination number of each ion in the structure
+ROMAN = {"I": 1, "II": 2, "III": 3, "IV": 4, "V": 5, "VI": 6, "VII": 7, "VIII": 8, "IX": 9, "X": 10, "XI": 11, "XII": 12}
+# element crystals drawn from a COD cell (crystals.json keys) rather than from a structure type
+ELEMENT_CELLS = {"C": "graphite", "Se": "Se", "Te": "Te", "La": "La", "Pr": "Pr", "Nd": "Nd"}
+# bonds in a cell crystal: atoms closer than this many times the shortest distance between the paired species
+CUTOFF = 1.15
 NOBLE = {"He": 2, "Ne": 10, "Ar": 18, "Kr": 36, "Xe": 54, "Rn": 86}
+# ideal-gas molar volume at 0 degC and 101.325 kPa, from exact SI constants (R = N_A k, 2019 SI), in litres
+MOLAR_VOLUME = 6.02214076e23 * 1.380649e-23 * 273.15 / 101325 * 1000
 
 
 def load_manifest():
@@ -85,7 +113,7 @@ def retrieved(entry):
     return entry.get("retrieved") or entry["retrieved_on_or_before"]
 
 
-USED = []                                                         # retrieval days of the cached files this build read
+USED = []                                                         # retrieval days of the files this build read
 
 
 def get(url, cache_name):
@@ -103,7 +131,7 @@ def get(url, cache_name):
     if OFFLINE:
         sys.exit(f"offline and not cached: {cache_name}")
     time.sleep(0.35)
-    req = urllib.request.Request(url, headers={"User-Agent": "molecule-lab-data-build/0.1"})
+    req = urllib.request.Request(url, headers={"User-Agent": "molecule-lab-data-build/0.2"})
     try:
         with urllib.request.urlopen(req, timeout=40) as r:
             t = r.read().decode()
@@ -120,8 +148,18 @@ def get(url, cache_name):
     return t
 
 
+def reference(name):
+    """A derived file from tools/reference/, with every source it was read from counted toward the build stamp."""
+    d = json.loads((REF / f"{name}.json").read_text())
+    for s in d.get("sources", {}).values():
+        USED.append(s["retrieved"])
+    return d
+
+
 def parse_sdf(text):
-    """V2000 molfile block -> (atoms [[symbol, x, y, z]], bonds [[i, j, order]] zero-based, cid or None)."""
+    """V2000 molfile block -> (atoms [[symbol, x, y, z]], bonds [[i, j, order]] zero-based, cid or None, extras).
+    extras: {"charges": [[i, q]], "isotopes": [[i, A]], "radicals": [[i, r]]} from the M  CHG, M  ISO and M  RAD lines,
+    read the same way as parseSDF in src/chem.js, so a built-in and a fetched record of the same compound say the same."""
     lines = text.splitlines()
     counts = lines[3]
     na, nb = int(counts[0:3]), int(counts[3:6])
@@ -131,21 +169,55 @@ def parse_sdf(text):
     bonds = []
     for ln in lines[4 + na:4 + na + nb]:
         bonds.append([int(ln[0:3]) - 1, int(ln[3:6]) - 1, int(ln[6:9])])
+    extras = {}
+    for ln in lines[4 + na + nb:]:
+        if ln.startswith("M  END"):
+            break
+        key = {"M  CHG": "charges", "M  ISO": "isotopes", "M  RAD": "radicals"}.get(ln[:6])
+        if not key:
+            continue
+        t = [int(x) for x in ln[9:].split()]
+        for k in range(0, len(t) - 1, 2):
+            if 1 <= t[k] <= na and t[k + 1]:
+                extras.setdefault(key, []).append([t[k] - 1, t[k + 1]])
     m = re.search(r"> <PUBCHEM_COMPOUND_CID>\n(\d+)", text)
-    return atoms, bonds, int(m.group(1)) if m else None
+    return atoms, bonds, int(m.group(1)) if m else None, extras
+
+
+def counts_of(formula):
+    """'H2SO4' -> {'H': 2, 'S': 1, 'O': 4} (no brackets: the library formulas have none)."""
+    out = {}
+    for sym, n in re.findall(r"([A-Z][a-z]?)(\d*)", formula):
+        out[sym] = out.get(sym, 0) + int(n or 1)
+    return out
+
+
+# ------------------------------------------------------------------ configurations
+SUBSHELL = re.compile(r"(\d)([spdfg])(\d+)")
+
+
+def normal_config(config):
+    """One written form for every element: the noble-gas core, a space, then the subshells in filling (Madelung) order,
+    lowest n + l first and lower n first within it, one space apart: '[Ar]4s2 3d6' and '[Rn] 5f12 7s2' alike become
+    '[Ar] 4s2 3d6' and '[Rn] 7s2 5f12'. Returns (text, note) where note is 'calculated', 'predicted' or None."""
+    note = next((w for w in ("calculated", "predicted") if f"({w})" in config), None)
+    config = re.sub(r"\((calculated|predicted)\)", "", config).strip()
+    core = re.match(r"\[(\w+)\]", config)
+    parts = SUBSHELL.findall(config)
+    assert re.sub(r"\[\w+\]|\d[spdfg]\d+|\s", "", config) == "", f"configuration {config!r} has something else in it"
+    order = sorted(parts, key=lambda p: (int(p[0]) + "spdfg".index(p[1]), int(p[0])))
+    text = " ".join(([f"[{core.group(1)}]"] if core else []) + [f"{n}{l}{e}" for n, l, e in order])
+    return text, note
 
 
 def shells_of(config):
-    """'[Ar]4s2 3d6' -> [2, 8, 14, 2] (electrons per shell n = 1, 2, 3, ...)."""
-    config = config.replace("(predicted)", "").replace("(calculated)", "").strip()
+    """'[Ar] 4s2 3d6' -> [2, 8, 14, 2] (electrons per shell n = 1, 2, 3, ...)."""
     shells = [0] * 7
     m = re.match(r"\[(\w+)\]", config)
     if m:
-        core = shells_of(ELEMENT_CONFIG[m.group(1)])
-        for i, n in enumerate(core):
+        for i, n in enumerate(shells_of(ELEMENT_CONFIG[m.group(1)])):
             shells[i] = n
-        config = config[m.end():]
-    for n, _l, e in re.findall(r"(\d)([spdfg])(\d+)", config):
+    for n, _l, e in SUBSHELL.findall(config[m.end():] if m else config):
         shells[int(n) - 1] += int(e)
     while shells and shells[-1] == 0:
         shells.pop()
@@ -184,17 +256,190 @@ def num(s):
         return None
 
 
-def plain_state(state):
-    """PubChem writes "Expected to be a Gas": shown as plain words, "Expected to be a gas". "Solid" stays "Solid"."""
-    return state[:1] + state[1:].lower()
+def decimals(text):
+    return len(text.split(".")[1]) if "." in text else 0
 
 
-def build_elements(library):
+# ------------------------------------------------------------------ crystals
+def cod_cell(key, crystals):
+    """A COD record chosen by fetch_reference.py -> (cif dict, atoms of one cell, source facts for the page)."""
+    c = crystals["crystals"][key]
+    assert c.get("cod"), f"{key}: no COD record was chosen ({c.get('why')})"
+    name = f"cod-{c['cod']}.cif"
+    text = get(c["url"], name)
+    assert sha256(CACHE / name) == c["cifSha256"], f"{name} is not the record crystals.json was written from"
+    cif = crystal.read_cif(text)
+    src = {"cod": c["cod"], "authors": c["authors"], "year": c["year"], "journal": c["journal"], "volume": c.get("volume"),
+           "pages": "-".join(p for p in (c.get("firstpage"), c.get("lastpage")) if p), "doi": c.get("doi"),
+           "title": c.get("title"), "temperature": c.get("temperature"), "why": c["why"]}
+    return c, cif, crystal.expand(cif), src
+
+
+def edge(text):
+    """'5.6393(7)' -> ('5.6393', 5.6393): the edge as the record writes it (trailing zeros kept) and as a number."""
+    t = re.sub(r"\(\d+\)$", "", text)
+    return t, float(t)
+
+
+def cell_spec(key, crystals, weights, pairs, complete=()):
+    """A crystal drawn from its published cell: lengths, angles, every atom of one cell, the bond rule and the density."""
+    c, cif, atoms, src = cod_cell(key, crystals)
+    cell = cif["cell"]
+    m = crystal.matrix(cell)
+    cart = lambda p: [sum(p[k] * m[k][i] for k in range(3)) for i in range(3)]
+    # the shortest distance between each bonded pair of species, over this cell and its neighbours
+    short = {}
+    for el1, *f1 in atoms:
+        for el2, *f2 in atoms:
+            pair = tuple(sorted((el1, el2)))
+            if list(pair) not in [sorted(p) for p in pairs]:
+                continue
+            for d in [(i, j, k) for i in (-1, 0, 1) for j in (-1, 0, 1) for k in (-1, 0, 1)]:
+                q = cart([f2[n] + d[n] - f1[n] for n in range(3)])
+                r = math.sqrt(sum(v * v for v in q))
+                if r > 1e-6:
+                    short[pair] = min(short.get(pair, 9e9), r)
+    a_text, _ = edge(c["a"])
+    c_text, _ = edge(c["c"])
+    mass = sum(weights[el] for el, *_ in atoms)
+    rho = crystal.density(mass, crystal.cell_volume(cell))
+    return {"type": "cell", "a": a_text, "c": c_text,
+            "cell": {k: cell[k] for k in ("a", "b", "c", "alpha", "beta", "gamma")},
+            "sites": [[el, round(x, 6), round(y, 6), round(z, 6)] for el, x, y, z in atoms],
+            "pairs": [[p[0], p[1], round(short[tuple(sorted(p))] * CUTOFF, 4)] for p in pairs],
+            "complete": list(complete), "nn": round(min(short.values()), 4), "density": round(rho, 4), "source": src}
+
+
+def coordination(spec):
+    """For the build's checks: the number of bonded neighbours of each atom of one cell, by element (min, max)."""
+    m = crystal.matrix(spec["cell"])
+    cart = lambda p: [sum(p[k] * m[k][i] for k in range(3)) for i in range(3)]
+    out = {}
+    for el1, *f1 in spec["sites"]:
+        n = 0
+        for el2, *f2 in spec["sites"]:
+            lim = next((p[2] for p in spec["pairs"] if sorted(p[:2]) == sorted([el1, el2])), None)
+            if lim is None:
+                continue
+            for d in [(i, j, k) for i in (-1, 0, 1) for j in (-1, 0, 1) for k in (-1, 0, 1)]:
+                q = cart([f2[k] + d[k] - f1[k] for k in range(3)])
+                r = math.sqrt(sum(v * v for v in q))
+                if 1e-6 < r <= lim:
+                    n += 1
+        lo, hi = out.get(el1, (99, 0))
+        out[el1] = (min(lo, n), max(hi, n))
+    return out
+
+
+def ionic_radius(radii, el, charge, cn):
+    """Shannon's ionic radius for this ion at this coordination number, or at the nearest one Shannon lists."""
+    key = f"{el}{'+' if charge > 0 else '-'}{abs(charge) if abs(charge) > 1 else ''}"
+    rows = radii["ions"][key]["rows"]
+    want = ROMAN[cn]
+    row = min(rows, key=lambda r: (abs(ROMAN[r["cn"]] - want), ROMAN[r["cn"]]))
+    return {"r": row["ionic"], "cn": row["cn"], "asked": cn, "src": radii["ions"][key]["src"]}
+
+
+def build_lattices(crystals, weights, radii, listed):
+    out = []
+    for spec in LATTICES:
+        l = dict(spec)
+        if l["type"] == "cell":
+            l.update(cell_spec(l["key"], crystals, weights, l.pop("pairs"), l.pop("complete", ())))
+        else:
+            c, cif, atoms, src = cod_cell(l["key"], crystals)
+            a_text, a = edge(c["a"])
+            l.update(a=a_text, source=src)
+            # the record's own atoms must be the structure type drawn: same count and the same density
+            per = {"rocksalt": 8, "cscl": 2, "zincblende": 8, "diamond": 8}[l["type"]]
+            assert len(atoms) == per, f"{l['key']}: COD {c['cod']} has {len(atoms)} atoms in its cell, the {l['type']} type has {per}"
+            l["density"] = round(crystal.density(sum(weights[el] for el, *_ in atoms), a ** 3), 4)
+        if l["type"] in CN:
+            l["radii"] = {el: ionic_radius(radii, el, q, CN[l["type"]]) for el, q in zip(l["ions"], l["charges"])}
+            cat, an = l["radii"][l["ions"][0]]["r"], l["radii"][l["ions"][1]]["r"]
+            l["radiusNote"] = "" if cat < an else "the positive ion is the larger here"
+        out.append(l)
+    by = {l["key"]: l for l in out}
+    # the drawn diamond and graphite cells against the listed density of carbon's forms: graphite is the standard state
+    assert abs(by["graphite"]["density"] / listed["C"] - 1) <= 0.03, ("graphite", by["graphite"]["density"], listed["C"])
+    co = coordination(by["graphite"])
+    assert co == {"C": (3, 3)}, ("graphite: every carbon has 3 bonded neighbours", co)
+    co = coordination(by["quartz"])
+    assert co == {"Si": (4, 4), "O": (2, 2)}, ("quartz: every silicon 4 oxygens, every oxygen 2 silicons", co)
+    for l in out:
+        if "radii" in l:
+            assert l["radii"]["Cl" if "Cl" in l["radii"] else l["ions"][1]]["r"] > 0
+    na_cl = by["sodium chloride"]["radii"]
+    assert na_cl["Cl"]["r"] > na_cl["Na"]["r"], "chloride must be drawn larger than sodium"
+    return out
+
+
+def element_form(sym, state, ref, library, crystals, weights, classes, listed):
+    """How the pure element is drawn at room temperature and normal pressure."""
+    if sym in ELEMENT_MOLECULES and ELEMENT_MOLECULES[sym] in library:
+        return {"kind": "molecule", "key": ELEMENT_MOLECULES[sym]}
+    if sym in NOBLE:
+        return {"kind": "atoms"}                                    # a gas of single atoms
+    if state == "Liquid":
+        return {"kind": "none", "why": "liquid"}                    # mercury: no fixed arrangement to draw
+    if state != "Solid":
+        return {"kind": "none", "why": "unknown"}
+    cls = classes["elements"].get(sym)
+    structure = {"class": cls["class"].replace("centered", "centred"), "type": cls["type"]} if cls else None
+    if sym in ELEMENT_CELLS:
+        key = ELEMENT_CELLS[sym]
+        if key == "graphite":
+            return {"kind": "lattice", "crystal": "graphite"}       # drawn from the graphite entry of lattices.json
+        if crystals["crystals"].get(key, {}).get("cod"):
+            pairs = [[sym, sym]]
+            metal = structure and structure["type"] == "α-La"
+            spec = cell_spec(key, crystals, weights, pairs, () if metal else (sym,))   # chains: every atom shows its 2 bonds
+            if structure and structure["type"] == "α-La":
+                spec["label"] = "double hexagonal close-packed"
+            elif structure and structure["type"] == "γ-Se":
+                spec["label"] = "hexagonal chain"
+            return {"kind": "lattice", **spec}
+        return {"kind": "none", "why": "complex", "structure": structure or {"class": "double hexagonal close-packed", "type": ""}}
+    cod = crystals["crystals"].get(sym)
+    if cod is not None:                                             # the ASE cell failed the density check: a COD cell or nothing
+        if not cod.get("cod"):
+            return {"kind": "none", "why": "no-cell", "structure": structure}
+        c, cif, atoms, src = cod_cell(sym, crystals)
+        a_text, a = edge(c["a"])
+        typ = cod["type"]
+        assert len(atoms) == crystal.ATOMS_PER_CELL[typ], (sym, len(atoms))
+        return {"kind": "lattice", "type": typ, "a": a_text, "source": src,
+                "density": round(crystal.density_of_type(typ, a, None, weights[sym]), 4)}
+    if ref and ref.get("symmetry") in ("fcc", "bcc", "hcp", "diamond", "sc") and ref.get("a") and ref.get("basis", 0) is not None:
+        form = {"kind": "lattice", "type": ref["symmetry"], "a": str(ref["a"]), "source": "ase"}
+        if ref["symmetry"] == "hcp":
+            form["c_over_a"] = ref["c/a"]
+            form["c"] = f"{ref['a'] * ref['c/a']:.{decimals(str(ref['a']))}f}"
+        form["density"] = round(crystal.density_of_type(ref["symmetry"], ref["a"], ref.get("c/a"), weights[sym]), 4)
+        return form
+    if structure:
+        return {"kind": "none", "why": "complex", "structure": structure}
+    if ref and ref.get("symmetry"):
+        word = {"bct": "body-centred tetragonal"}.get(ref["symmetry"], ref["symmetry"])
+        return {"kind": "none", "why": "complex", "structure": {"class": word, "type": ""}}
+    return {"kind": "none", "why": "unknown"}
+
+
+def build_elements(library, crystals, weights_ref):
     pt = json.loads(get(f"{PUG}/periodictable/JSON", "periodictable.json"))["Table"]
     cols = pt["Columns"]["Column"]
     rows = [dict(zip(cols, r["Cell"])) for r in pt["Row"]]
+    aw, iso = weights_ref["elements"], reference("isotopes")["elements"]
+    configs = reference("configurations")["elements"]
+    colours = reference("colours")["elements"]
+    disc = reference("discovery")
+    phase = reference("phase_notes")["elements"]
+    classes = reference("structure_classes")
+    seq = reference("element_sequence")["sequence"]
     for r in rows:
-        ELEMENT_CONFIG[r["Symbol"]] = r["ElectronConfiguration"]
+        ELEMENT_CONFIG[r["Symbol"]] = normal_config(configs.get(r["Symbol"], {}).get("config") or r["ElectronConfiguration"])[0]
+    weights = {s: float(e["value"]) if "value" in e else float(iso[s]["A"]) for s, e in aw.items()}
+    listed = {r["Symbol"]: num(r["Density"]) for r in rows}
     ase = ASE
     out = []
     for r in rows:
@@ -203,37 +448,104 @@ def build_elements(library):
         state = r["StandardState"]
         ref = ase["states"][z] if z < len(ase["states"]) else None
         assert ase["symbols"][z] == sym, (z, sym, ase["symbols"][z])
-        # how the element exists at room temperature
-        if sym in ELEMENT_MOLECULES and ELEMENT_MOLECULES[sym] in library:
-            form = {"kind": "molecule", "key": ELEMENT_MOLECULES[sym]}
-        elif sym in NOBLE:
-            form = {"kind": "atoms"}                       # a gas of single atoms
-        elif state == "Liquid":
-            form = {"kind": "none", "why": "liquid"}       # mercury: no fixed arrangement to draw
-        elif state == "Solid" and ref and ref.get("symmetry") in ("fcc", "bcc", "hcp", "diamond", "sc") and ref.get("a"):
-            form = {"kind": "lattice", "type": ref["symmetry"], "a": ref["a"]}
-            if ref["symmetry"] == "hcp":
-                form["c_over_a"] = ref["c/a"]
-        elif state == "Solid" and ref and ref.get("symmetry"):
-            form = {"kind": "none", "why": "complex", "structure": ref["symmetry"]}
+        w, nuc = aw[sym], iso[sym]
+        assert w["z"] == z, (sym, w["z"], z)
+        # atomic weight: CIAAW's abridged value, or the mass number of the longest-lived isotope in brackets
+        if "value" in w:
+            mass = {"mass": float(w["value"]), "massText": w["value"], "massDecimals": decimals(w["value"]), "massKind": "standard",
+                    "massUncertainty": w["uncertainty"]}
+            if "interval" in w:
+                mass.update(massKind="interval", massInterval=w["interval"])
         else:
-            form = {"kind": "none", "why": "unknown"}
-        shells = shells_of(r["ElectronConfiguration"])
+            assert nuc["kind"] == "longest-lived" and nuc["A"] in w["massNumbers"], sym
+            mass = {"mass": float(nuc["A"]), "massText": f"[{nuc['A']}]", "massDecimals": 0, "massKind": "mass-number",
+                    "massNumbers": w["massNumbers"], "halfLives": w["halfLives"]}
+        A = nuc["A"]
+        assert 1 <= A and z <= A <= 3 * z, (sym, z, A)
+        if nuc["kind"] == "most-common":
+            assert A in nuc["natural"], (sym, A, nuc["natural"])
+        isotope = {"A": A, "kind": nuc["kind"]}
+        if nuc["kind"] == "most-common":
+            isotope["abundance"] = nuc["abundance"]
+        # configuration: PubChem's, or NIST's where they differ (lawrencium), in one written form
+        raw = configs.get(sym, {}).get("config") or r["ElectronConfiguration"]
+        config, config_note = normal_config(raw)
+        if sym in configs:
+            config_note = None
+        shells = shells_of(config)
         assert sum(shells) == z, (sym, shells)
+        # state: Rf to Mt have never been made in amounts that could be seen, so their state is expected, not observed
+        state_text = state[:1] + state[1:].lower()
+        if 104 <= z <= 109 and state == "Solid":
+            state_text = "Expected to be solid"
+        state_text = state_text.replace("Expected to be a solid", "Expected to be solid").replace("Expected to be a gas", "Expected to be a gas")
+        # melting and boiling points, with the facts that change how they may be shown
+        melt, boil, phase_note = num(r["MeltingPoint"]), num(r["BoilingPoint"]), None
+        p = phase.get(sym, {})
+        if "melt" in p:
+            melt = p["melt"]
+        if sym == "As":
+            melt, phase_note = None, {"kind": "sublimes", "src": p["src"]}
+        elif sym == "C":
+            melt, boil, phase_note = None, None, {"kind": "sublimes", "triplePointK": p["triplePointK"], "triplePointMPa": p["triplePointMPa"], "src": p["src"]}
+        elif sym == "He":
+            melt, phase_note = None, {"kind": "pressure", "pressureAtm": p["pressureAtm"], "src": p["src"]}
+        if melt is not None and boil is not None:
+            assert melt <= boil or phase_note, f"{sym}: melting point {melt} K above boiling point {boil} K with no note"
+        # density: gases in g/L, with 0 degC and normal pressure stated only when the value fits an ideal gas there
+        density, density_unit, density_note = num(r["Density"]), "g/cm³", None
+        if state == "Gas" and density is not None:
+            atoms_per = 2 if sym in ("H", "N", "O", "F", "Cl") else 1
+            ideal = atoms_per * weights[sym] / MOLAR_VOLUME
+            density, density_unit = round(density * 1000, 6), "g/L"
+            density_note = "stp" if abs(density / ideal - 1) <= 0.02 else "none-given"
+        # discovery: the year PubChem gives, corrected where Wikipedia's timeline shows it wrong
+        found = r["YearDiscovered"]
+        discovered = {"text": found}
+        if sym in disc["elements"]:
+            d = disc["elements"][sym]
+            discovered = {"text": str(d["recognised"]), "isolated": d["isolated"], "src": d["src"]}
+        elif found == "Ancient":
+            assert disc["ancient"].get(sym), f"{sym}: PubChem says Ancient, the timeline does not"
+            discovered = {"text": "Known since ancient times"}
         out.append({
-            "z": z, "symbol": sym, "name": r["Name"], "mass": num(r["AtomicWeight"]), "massText": r["AtomicWeight"],
-            "color": "#" + (r["CPKHexColor"] or "B0A0B8"), "config": r["ElectronConfiguration"], "shells": shells,
-            "category": r["GroupBlock"], "state": plain_state(state), "radius": num(r["AtomicRadius"]),
-            "electronegativity": num(r["Electronegativity"]), "melt": num(r["MeltingPoint"]), "boil": num(r["BoilingPoint"]),
-            "density": num(r["Density"]), "discovered": r["YearDiscovered"], "row": row, "col": col, "form": form,
+            "z": z, "symbol": sym, "name": r["Name"], **mass, "isotope": isotope,
+            "color": None, "config": config, "configNote": config_note, "shells": shells,
+            "category": r["GroupBlock"], "group": col if row <= 7 else None, "period": row if row <= 7 else row - 3,
+            "state": state_text, "radius": num(r["AtomicRadius"]),
+            "electronegativity": num(r["Electronegativity"]), "melt": melt, "boil": boil, "phaseNote": phase_note,
+            "density": density, "densityUnit": density_unit, "densityNote": density_note, "discovered": discovered,
+            "seq": seq.index(sym) if sym in seq else seq.index("La" if 57 <= z <= 71 else "Ac"),
+            "row": row, "col": col,
+            "form": element_form(sym, state, ref, library, crystals, weights, classes, listed),
         })
+        # colour: Jmol's table; PubChem's (zero-padded) for elements Jmol leaves out
+        e = out[-1]
+        pc = r["CPKHexColor"]
+        hexa = (colours.get(sym) or {}).get("hex") or (pc.zfill(6) if pc else None)
+        e["color"] = "#" + hexa.upper() if hexa else None
+        assert e["color"] is None or re.fullmatch(r"#[0-9A-F]{6}", e["color"]), (sym, e["color"])
     assert len(out) == 118 and len({(e["row"], e["col"]) for e in out}) == 118
+    # every drawn element crystal must match the listed density within 3%
+    for e in out:
+        f = e["form"]
+        if f["kind"] != "lattice" or "crystal" in f:
+            continue
+        lst = listed[e["symbol"]]
+        assert lst, f"{e['symbol']}: drawn but no listed density to check it against"
+        assert abs(f["density"] / lst - 1) <= 0.03, f"{e['symbol']}: drawn cell gives {f['density']} g/cm3, listed {lst}"
+    by = {e["symbol"]: e for e in out}
+    # the auditor's 12 elements whose old neutron count was a nuclide absent from nature now show a natural isotope
+    for sym, A in (("Ni", 58), ("Cu", 63), ("Zn", 64), ("Ga", 69), ("Se", 80), ("Br", 79), ("Ag", 107), ("Sb", 121),
+                   ("Eu", 153), ("Re", 187), ("Ir", 193), ("Tl", 205)):
+        assert by[sym]["isotope"]["A"] in iso[sym]["natural"], sym
+    assert by["Lr"]["shells"] == [2, 8, 18, 32, 32, 8, 3], by["Lr"]["shells"]
     return out
 
 
 def build_library():
     lib, missing = {}, []
-    for key, ask in LIBRARY:
+    for key, ask, formula in LIBRARY:
         q = urllib.parse.quote(ask or key)
         slug = re.sub(r"[^a-z0-9]+", "-", (ask or key).lower()).strip("-")
         sdf = get(f"{PUG}/compound/name/{q}/SDF?record_type=3d", f"3d-{slug}.sdf")
@@ -243,15 +555,20 @@ def build_library():
             ref = ASE["states"][ASE["symbols"].index(sym)] if sym else None
             if ref and ref.get("symmetry") == "diatom":
                 d = ref["d"]
-                lib[key] = {"name": key, "asked": ask or key, "cid": None, "dim": 3, "origin": "bond-length",
+                lib[key] = {"name": key, "asked": ask or key, "formula": formula, "cid": None, "dim": 3, "origin": "bond-length",
                             "atoms": [[sym, -d / 2, 0, 0], [sym, d / 2, 0, 0]], "bonds": [[0, 1, 1]]}
             else:
                 missing.append(key)
             continue
-        atoms, bonds, cid = parse_sdf(sdf)
+        atoms, bonds, cid, extras = parse_sdf(sdf)
         if key in EXPECT_ATOMS:
             assert len(atoms) == EXPECT_ATOMS[key], (key, len(atoms))
-        lib[key] = {"name": key, "asked": ask or key, "cid": cid, "dim": 3, "origin": "pubchem-3d", "atoms": atoms, "bonds": bonds}
+        have = {}
+        for a in atoms:
+            have[a[0]] = have.get(a[0], 0) + 1
+        assert counts_of(formula) == have, (key, formula, have)
+        lib[key] = {"name": key, "asked": ask or key, "formula": formula, "cid": cid, "dim": 3, "origin": "pubchem-3d",
+                    "atoms": atoms, "bonds": bonds, **extras}
     return lib, missing
 
 
@@ -261,14 +578,20 @@ ASE = json.loads((ROOT / "tools" / "ase_reference_states.json").read_text())
 
 if __name__ == "__main__":
     library, missing = build_library()
-    elements = build_elements(library)
+    crystals = reference("crystals")
+    weights_ref = reference("atomic_weights")
+    iso = json.loads((REF / "isotopes.json").read_text())["elements"]
+    weights = {s: float(e["value"]) if "value" in e else float(iso[s]["A"]) for s, e in weights_ref["elements"].items()}
+    elements = build_elements(library, crystals, weights_ref)
+    listed = {e["symbol"]: e["density"] for e in elements if e["densityUnit"] == "g/cm³"}
+    lattices = build_lattices(crystals, weights, reference("ionic_radii"), listed)
     DATA.mkdir(exist_ok=True)
-    stamp = max(USED)                                               # from the manifest, never today's date
-    (DATA / "elements.json").write_text(json.dumps({"source": "PubChem periodic table; crystal forms from ASE reference_states (Ashcroft & Mermin)", "built": stamp, "elements": elements}, separators=(",", ":")))
-    (DATA / "library.json").write_text(json.dumps({"source": "PubChem computed 3D conformers (PUG REST)", "built": stamp, "order": [k for k, _ in LIBRARY if k in library], "compounds": library}, separators=(",", ":")))
-    (DATA / "lattices.json").write_text(json.dumps({"source": "Wikipedia: Lattice constant (table of lattice constants at 300 K)", "built": stamp, "lattices": LATTICES}, separators=(",", ":")))
+    stamp = max(USED)                                               # from the manifest and the reference files, never today's date
+    (DATA / "elements.json").write_text(json.dumps({"source": "PubChem periodic table, corrected from CIAAW 2024, NIST ASD, Jmol, Wikipedia and LANL (tools/reference/); crystals from COD records or ASE reference_states (Ashcroft & Mermin)", "built": stamp, "elements": elements}, separators=(",", ":"), ensure_ascii=False))
+    (DATA / "library.json").write_text(json.dumps({"source": "PubChem computed 3D conformers (PUG REST)", "built": stamp, "order": [k for k, _, _ in LIBRARY if k in library], "compounds": library}, separators=(",", ":"), ensure_ascii=False))
+    (DATA / "lattices.json").write_text(json.dumps({"source": "Cells from COD records (CC0), each citing its paper; ion sizes from Shannon 1976", "built": stamp, "lattices": lattices}, separators=(",", ":"), ensure_ascii=False))
     from collections import Counter
-    kinds = Counter(e["form"]["kind"] + (":" + e["form"].get("type", e["form"].get("why", "")) if e["form"]["kind"] in ("lattice", "none") else "") for e in elements)
-    print(f"elements {len(elements)}  library {len(library)}  lattices {len(LATTICES)}")
+    kinds = Counter(e["form"]["kind"] + (":" + e["form"].get("type", e["form"].get("crystal", e["form"].get("why", ""))) if e["form"]["kind"] in ("lattice", "none") else "") for e in elements)
+    print(f"elements {len(elements)}  library {len(library)}  lattices {len(lattices)}")
     print("element forms:", dict(kinds))
     print("no 3D record on PubChem:", missing or "none")

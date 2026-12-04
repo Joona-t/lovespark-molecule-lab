@@ -1,0 +1,486 @@
+{
+  "PropertyTable": {
+    "Properties": [
+      {
+        "CID": 5793,
+        "ConnectivitySMILES": "C(C1C(C(C(C(O1)O)O)O)O)O",
+        "Charge": 0,
+        "IsotopeAtomCount": 0,
+        "CovalentUnitCount": 1,
+        "Title": "D-Glucose"
+      },
+      {
+        "CID": 2723872,
+        "ConnectivitySMILES": "C1C(C(C(C(O1)(CO)O)O)O)O",
+        "Charge": 0,
+        "IsotopeAtomCount": 0,
+        "CovalentUnitCount": 1,
+        "Title": "D-Fructose"
+      },
+      {
+        "CID": 892,
+        "ConnectivitySMILES": "C1(C(C(C(C(C1O)O)O)O)O)O",
+        "Charge": 0,
+        "IsotopeAtomCount": 0,
+        "CovalentUnitCount": 1,
+        "Title": "An inositol"
+      },
+      {
+        "CID": 439312,
+        "ConnectivitySMILES": "C1C(C(C(C(O1)(CO)O)O)O)O",
+        "Charge": 0,
+        "IsotopeAtomCount": 0,
+        "CovalentUnitCount": 1,
+        "Title": "D-Tagatose"
+      },
+      {
+        "CID": 6036,
+        "ConnectivitySMILES": "C(C1C(C(C(C(O1)O)O)O)O)O",
+        "Charge": 0,
+        "IsotopeAtomCount": 0,
+        "CovalentUnitCount": 1,
+        "Title": "D-Galactose"
+      },
+      {
+        "CID": 439709,
+        "ConnectivitySMILES": "C(C1C(C(C(O1)(CO)O)O)O)O",
+        "Charge": 0,
+        "IsotopeAtomCount": 0,
+        "CovalentUnitCount": 1,
+        "Title": "beta-D-fructose"
+      },
+      {
+        "CID": 24310,
+        "ConnectivitySMILES": "C1C(C(C(C(O1)(CO)O)O)O)O",
+        "Charge": 0,
+        "IsotopeAtomCount": 0,
+        "CovalentUnitCount": 1,
+        "Title": "Beta-D-Fructopyranose"
+      },
+      {
+        "CID": 439353,
+        "ConnectivitySMILES": "C(C1C(C(C(C(O1)O)O)O)O)O",
+        "Charge": 0,
+        "IsotopeAtomCount": 0,
+        "CovalentUnitCount": 1,
+        "Title": "beta-D-Galactopyranose"
+      },
+      {
+        "CID": 79025,
+        "ConnectivitySMILES": "C(C1C(C(C(C(O1)O)O)O)O)O",
+        "Charge": 0,
+        "IsotopeAtomCount": 0,
+        "CovalentUnitCount": 1,
+        "Title": "Alpha-D-Glucose"
+      },
+      {
+        "CID": 64689,
+        "ConnectivitySMILES": "C(C1C(C(C(C(O1)O)O)O)O)O",
+        "Charge": 0,
+        "IsotopeAtomCount": 0,
+        "CovalentUnitCount": 1,
+        "Title": "Beta-D-Glucose"
+      },
+      {
+        "CID": 439357,
+        "ConnectivitySMILES": "C(C1C(C(C(C(O1)O)O)O)O)O",
+        "Charge": 0,
+        "IsotopeAtomCount": 0,
+        "CovalentUnitCount": 1,
+        "Title": "alpha-D-Galactopyranose"
+      },
+      {
+        "CID": 107526,
+        "ConnectivitySMILES": "C(C(C(C(C(C=O)O)O)O)O)O",
+        "Charge": 0,
+        "IsotopeAtomCount": 0,
+        "CovalentUnitCount": 1,
+        "Title": "(2R,3S,4R,5R)-2,3,4,5,6-pentahydroxyhexanal"
+      },
+      {
+        "CID": 5984,
+        "ConnectivitySMILES": "C(C(C(C(C(=O)CO)O)O)O)O",
+        "Charge": 0,
+        "IsotopeAtomCount": 0,
+        "CovalentUnitCount": 1,
+        "Title": "D-(-)-Fructose"
+      },
+      {
+        "CID": 18950,
+        "ConnectivitySMILES": "C(C1C(C(C(C(O1)O)O)O)O)O",
+        "Charge": 0,
+        "IsotopeAtomCount": 0,
+        "CovalentUnitCount": 1,
+        "Title": "D-Mannose"
+      },
+      {
+        "CID": 161658,
+        "ConnectivitySMILES": "C(C(C(C(C(C=O)O)O)O)O)O",
+        "Charge": 0,
+        "IsotopeAtomCount": 0,
+        "CovalentUnitCount": 1,
+        "Title": "Demannose"
+      },
+      {
+        "CID": 24749,
+        "ConnectivitySMILES": "C(C(C(C(C(C=O)O)O)O)O)O",
+        "Charge": 0,
+        "IsotopeAtomCount": 0,
+        "CovalentUnitCount": 1,
+        "Title": "GlyTouCan:G09597LJ"
+      },
+      {
+        "CID": 90008,
+        "ConnectivitySMILES": "C(C(C(C(C(=O)CO)O)O)O)O",
+        "Charge": 0,
+        "IsotopeAtomCount": 0,
+        "CovalentUnitCount": 1,
+        "Title": "Psicose"
+      },
+      {
+        "CID": 185698,
+        "ConnectivitySMILES": "C(C1C(C(C(C(O1)O)O)O)O)O",
+        "Charge": 0,
+        "IsotopeAtomCount": 0,
+        "CovalentUnitCount": 1,
+        "Title": "alpha-D-Mannopyranose"
+      },
+      {
+        "CID": 6904,
+        "ConnectivitySMILES": "C(C(C(C(C(=O)CO)O)O)O)O",
+        "Charge": 0,
+        "IsotopeAtomCount": 0,
+        "CovalentUnitCount": 1,
+        "Title": "L-(-)-Sorbose"
+      },
+      {
+        "CID": 439507,
+        "ConnectivitySMILES": "C(C1C(C(C(C(O1)O)O)O)O)O",
+        "Charge": 0,
+        "IsotopeAtomCount": 0,
+        "CovalentUnitCount": 1,
+        "Title": "D-Allose"
+      },
+      {
+        "CID": 206,
+        "ConnectivitySMILES": "C(C1C(C(C(C(O1)O)O)O)O)O",
+        "Charge": 0,
+        "IsotopeAtomCount": 0,
+        "CovalentUnitCount": 1,
+        "Title": "Hexose"
+      },
+      {
+        "CID": 3037556,
+        "ConnectivitySMILES": "C(C(C(C(C(C=O)O)O)O)O)O",
+        "Charge": 0,
+        "IsotopeAtomCount": 0,
+        "CovalentUnitCount": 1,
+        "Title": "(2R,3S,4S,5R)-2,3,4,5,6-pentahydroxyhexanal"
+      },
+      {
+        "CID": 439192,
+        "ConnectivitySMILES": "C1C(C(C(C(O1)(CO)O)O)O)O",
+        "Charge": 0,
+        "IsotopeAtomCount": 0,
+        "CovalentUnitCount": 1,
+        "Title": "L-Sorbose"
+      },
+      {
+        "CID": 2724488,
+        "ConnectivitySMILES": "C(C1C(C(C(C(O1)O)O)O)O)O",
+        "Charge": 0,
+        "IsotopeAtomCount": 0,
+        "CovalentUnitCount": 1,
+        "Title": "L-glucose"
+      },
+      {
+        "CID": 441036,
+        "ConnectivitySMILES": "C1C(C(C(C(O1)(CO)O)O)O)O",
+        "Charge": 0,
+        "IsotopeAtomCount": 0,
+        "CovalentUnitCount": 1,
+        "Title": "D-Psicose"
+      },
+      {
+        "CID": 92092,
+        "ConnectivitySMILES": "C(C(C(C(C(=O)CO)O)O)O)O",
+        "Charge": 0,
+        "IsotopeAtomCount": 0,
+        "CovalentUnitCount": 1,
+        "Title": "(3S,4S,5R)-1,3,4,5,6-pentahydroxyhexan-2-one"
+      },
+      {
+        "CID": 448388,
+        "ConnectivitySMILES": "C(C1C(C(C(C(O1)O)O)O)O)O",
+        "Charge": 0,
+        "IsotopeAtomCount": 0,
+        "CovalentUnitCount": 1,
+        "Title": "beta-D-allopyranose"
+      },
+      {
+        "CID": 441484,
+        "ConnectivitySMILES": "C1C(C(C(C(O1)(CO)O)O)O)O",
+        "Charge": 0,
+        "IsotopeAtomCount": 0,
+        "CovalentUnitCount": 1,
+        "Title": "alpha-L-sorbopyranose"
+      },
+      {
+        "CID": 4180364,
+        "ConnectivitySMILES": "C1C(OCC(O1)(CO)O)(CO)O",
+        "Charge": 0,
+        "IsotopeAtomCount": 0,
+        "CovalentUnitCount": 1,
+        "Title": "Dihydroxyacetone dimer"
+      },
+      {
+        "CID": 2724552,
+        "ConnectivitySMILES": "C1C(C(C(C(O1)(CO)O)O)O)O",
+        "Charge": 0,
+        "IsotopeAtomCount": 0,
+        "CovalentUnitCount": 1,
+        "Title": "alpha-D-Tagatopyranose"
+      },
+      {
+        "CID": 2723627,
+        "ConnectivitySMILES": "C1C(OCC(O1)(CO)O)(CO)O",
+        "Charge": 0,
+        "IsotopeAtomCount": 0,
+        "CovalentUnitCount": 1,
+        "Title": "1,3-Dihydroxyacetone Dimer"
+      },
+      {
+        "CID": 11105942,
+        "ConnectivitySMILES": "C(C1C(C(C(O1)(CO)O)O)O)O",
+        "Charge": 0,
+        "IsotopeAtomCount": 0,
+        "CovalentUnitCount": 1,
+        "Title": "alpha-D-Fructofuranose"
+      },
+      {
+        "CID": 12003287,
+        "ConnectivitySMILES": "C(C1C(C(C(C(O1)O)O)O)O)O",
+        "Charge": 0,
+        "IsotopeAtomCount": 0,
+        "CovalentUnitCount": 1,
+        "Title": "L-Galactopyranose"
+      },
+      {
+        "CID": 107428,
+        "ConnectivitySMILES": "C(C(C(C(C(=O)CO)O)O)O)O",
+        "Charge": 0,
+        "IsotopeAtomCount": 0,
+        "CovalentUnitCount": 1,
+        "Title": "D-Sorbose"
+      },
+      {
+        "CID": 6321330,
+        "ConnectivitySMILES": "C(C1C(C(C(C(O1)O)O)O)O)O",
+        "Charge": 0,
+        "IsotopeAtomCount": 0,
+        "CovalentUnitCount": 1,
+        "Title": "L-mannopyranose"
+      },
+      {
+        "CID": 1101,
+        "ConnectivitySMILES": "C(C(C(C(C(=O)CO)O)O)O)O",
+        "Charge": 0,
+        "IsotopeAtomCount": 0,
+        "CovalentUnitCount": 1,
+        "Title": "1,3,4,5,6-Pentahydroxyhexan-2-One"
+      },
+      {
+        "CID": 6323336,
+        "ConnectivitySMILES": "C(C1C(C(C(C(O1)O)O)O)O)O",
+        "Charge": 0,
+        "IsotopeAtomCount": 0,
+        "CovalentUnitCount": 1,
+        "Title": "beta-L-idopyranose"
+      },
+      {
+        "CID": 84996,
+        "ConnectivitySMILES": "C(C(C(C(C(C=O)O)O)O)O)O",
+        "Charge": 0,
+        "IsotopeAtomCount": 0,
+        "CovalentUnitCount": 1,
+        "Title": "L-Galactose"
+      },
+      {
+        "CID": 5460024,
+        "ConnectivitySMILES": "C(C(C(C(C(=O)CO)O)O)O)O",
+        "Charge": 0,
+        "IsotopeAtomCount": 0,
+        "CovalentUnitCount": 1,
+        "Title": "L-Fructose"
+      },
+      {
+        "CID": 82308,
+        "ConnectivitySMILES": "C(C(C(C(C(C=O)O)O)O)O)O",
+        "Charge": 0,
+        "IsotopeAtomCount": 0,
+        "CovalentUnitCount": 1,
+        "Title": "L-Mannose"
+      },
+      {
+        "CID": 152990,
+        "ConnectivitySMILES": "C(C(C(CO)O)O)C(C(=O)O)O",
+        "Charge": 0,
+        "IsotopeAtomCount": 0,
+        "CovalentUnitCount": 1,
+        "Title": "3-Deoxy-arabino-hexonic acid"
+      },
+      {
+        "CID": 439583,
+        "ConnectivitySMILES": "C(C1C(C(C(C(O1)O)O)O)O)O",
+        "Charge": 0,
+        "IsotopeAtomCount": 0,
+        "CovalentUnitCount": 1,
+        "Title": "alpha-L-Galactopyranose"
+      },
+      {
+        "CID": 10130220,
+        "ConnectivitySMILES": "C(C1C(C(C(C(O1)O)O)O)O)O",
+        "Charge": 0,
+        "IsotopeAtomCount": 0,
+        "CovalentUnitCount": 1,
+        "Title": "L-gulopyranose"
+      },
+      {
+        "CID": 102288,
+        "ConnectivitySMILES": "C(C(C(C(C(C=O)O)O)O)O)O",
+        "Charge": 0,
+        "IsotopeAtomCount": 0,
+        "CovalentUnitCount": 1,
+        "Title": "(2R,3R,4R,5R)-2,3,4,5,6-pentahydroxyhexanal"
+      },
+      {
+        "CID": 439163,
+        "ConnectivitySMILES": "C(C1C(C(C(O1)(CO)O)O)O)O",
+        "Charge": 0,
+        "IsotopeAtomCount": 0,
+        "CovalentUnitCount": 1,
+        "Title": "D-Fructofuranose"
+      },
+      {
+        "CID": 439680,
+        "ConnectivitySMILES": "C(C1C(C(C(C(O1)O)O)O)O)O",
+        "Charge": 0,
+        "IsotopeAtomCount": 0,
+        "CovalentUnitCount": 1,
+        "Title": "beta-D-mannopyranose"
+      },
+      {
+        "CID": 439304,
+        "ConnectivitySMILES": "C1C(C(C(C(O1)(CO)O)O)O)O",
+        "Charge": 0,
+        "IsotopeAtomCount": 0,
+        "CovalentUnitCount": 1,
+        "Title": "D-sorbopyranose"
+      },
+      {
+        "CID": 3426,
+        "ConnectivitySMILES": "C1C(C(C(C(O1)(CO)O)O)O)O",
+        "Charge": 0,
+        "IsotopeAtomCount": 0,
+        "CovalentUnitCount": 1,
+        "Title": "2-(Hydroxymethyl)Oxane-2,3,4,5-Tetrol"
+      },
+      {
+        "CID": 10965117,
+        "ConnectivitySMILES": "C(C(C(C(C(=O)CO)O)O)O)O",
+        "Charge": 0,
+        "IsotopeAtomCount": 0,
+        "CovalentUnitCount": 1,
+        "Title": "L-Tagatose"
+      },
+      {
+        "CID": 11961810,
+        "ConnectivitySMILES": "C(C(C(C(C(=O)CO)O)O)O)O",
+        "Charge": 0,
+        "IsotopeAtomCount": 0,
+        "CovalentUnitCount": 1,
+        "Title": "L-Psicose"
+      },
+      {
+        "CID": 18392540,
+        "ConnectivitySMILES": "C(C(C(C(=O)C(CO)O)O)O)O",
+        "Charge": 0,
+        "IsotopeAtomCount": 0,
+        "CovalentUnitCount": 1,
+        "Title": "L-xylo-3-hexulose"
+      },
+      {
+        "CID": 21627866,
+        "ConnectivitySMILES": "C(C(C1C(C(C(O1)O)O)O)O)O",
+        "Charge": 0,
+        "IsotopeAtomCount": 0,
+        "CovalentUnitCount": 1,
+        "Title": "beta-D-allofuranose"
+      },
+      {
+        "CID": 12285879,
+        "ConnectivitySMILES": "C(C1C(C(C(C(O1)O)O)O)O)O",
+        "Charge": 0,
+        "IsotopeAtomCount": 0,
+        "CovalentUnitCount": 1,
+        "Title": "L-Allopyranose"
+      },
+      {
+        "CID": 439553,
+        "ConnectivitySMILES": "C(C1C(C(C(O1)(CO)O)O)O)O",
+        "Charge": 0,
+        "IsotopeAtomCount": 0,
+        "CovalentUnitCount": 1,
+        "Title": "beta-L-fructofuranose"
+      },
+      {
+        "CID": 3034742,
+        "ConnectivitySMILES": "C(C1C(C(C(C(O1)O)O)O)O)O",
+        "Charge": 0,
+        "IsotopeAtomCount": 0,
+        "CovalentUnitCount": 1,
+        "Title": "alpha-D-Allopyranose"
+      },
+      {
+        "CID": 5319264,
+        "ConnectivitySMILES": "C(C1C(C(C(C(O1)O)O)O)O)O",
+        "Charge": 0,
+        "IsotopeAtomCount": 0,
+        "CovalentUnitCount": 1,
+        "Title": "beta-D-talose"
+      },
+      {
+        "CID": 6560213,
+        "ConnectivitySMILES": "C(C1C(C(C(C(O1)O)O)O)O)O",
+        "Charge": 0,
+        "IsotopeAtomCount": 0,
+        "CovalentUnitCount": 1,
+        "Title": "alpha-L-allose"
+      },
+      {
+        "CID": 6915737,
+        "ConnectivitySMILES": "C1C(C(C(C(O1)(CO)O)O)O)O",
+        "Charge": 0,
+        "IsotopeAtomCount": 0,
+        "CovalentUnitCount": 1,
+        "Title": "alpha-L-Tagatopyranose"
+      },
+      {
+        "CID": 12306006,
+        "ConnectivitySMILES": "C(C1C(C(C(O1)(CO)O)O)O)O",
+        "Charge": 0,
+        "IsotopeAtomCount": 0,
+        "CovalentUnitCount": 1,
+        "Title": "beta-D-psicofuranose"
+      },
+      {
+        "CID": 21581131,
+        "ConnectivitySMILES": "C(C1C(C(C(O1)(CO)O)O)O)O",
+        "Charge": 0,
+        "IsotopeAtomCount": 0,
+        "CovalentUnitCount": 1,
+        "Title": "alpha-D-psicofuranose"
+      }
+    ]
+  }
+}

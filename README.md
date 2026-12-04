@@ -22,8 +22,8 @@ Then open the address it prints: `http://127.0.0.1:8765/`. The server only liste
 
 The lab tries these in order and stops at the first that fits:
 
-1. **An element.** An exact symbol (`Fe`, `Co`) or an element name (`iron`). Symbols are case sensitive: `Co` is cobalt, `CO` is carbon monoxide.
-2. **A composition.** Anything that compiles as a formula: `C2H6O`, `CH3OCH3`, `Ca(OH)2`, `CuSO4·5H2O`, subscript digits too. The lab adds up the atoms, writes them in Hill order and gathers every molecule with that composition: the built-in crystals and compounds first, then PubChem's formula search. The first match that can be drawn is shown; all of them sit in a strip above the viewer. PubChem's names are written in the same plain lower case as the built-in ones (`dimethyl ether`, `D-glucose`, `iron(III) oxide`). A drawing whose atoms differ from the composition is never shown: the page says so instead. If a word made only of letters compiles but matches nothing (`BaCoN`), it is tried as a name next.
+1. **An element.** An exact symbol (`Fe`, `Co`), an element name (`iron`) or an atomic number (`26`). Symbols are case sensitive: `Co` is cobalt, `CO` is carbon monoxide.
+2. **A composition.** Anything that compiles as a formula: `C2H6O`, `CH3OCH3`, `Ca(OH)2`, `CuSO4·5H2O`, subscript digits too. A hydrate dot may be typed as `·`, `.`, `*` or `•`. A number in front (`2H2O`) is a count of molecules: one is drawn and the page says so. A formula typed in lower case (`h2o`) gets an offer to show `H2O`. `D` and `T` are not element symbols: type `heavy water` instead. The lab adds up the atoms, writes them in Hill order and gathers every molecule with that composition: the built-in crystals and compounds first, then PubChem's formula search. The first match that can be drawn is shown; all of them sit in a strip above the viewer. PubChem's names are written in the same plain lower case as the built-in ones (`dimethyl ether`, `D-glucose`, `iron(III) oxide`). A drawing whose atoms differ from the composition is never shown: the page says so instead. If a word made only of letters compiles but matches nothing (`BaCoN`), it is tried as a name next.
 3. **A crystal** by name (`table salt`, `magnesium oxide`).
 4. **A built-in compound** (`water`, `caffeine`).
 5. **An earlier lookup** kept in this browser.
@@ -35,9 +35,9 @@ A formula that does not compile gets a plain message that says where it went wro
 
 ## The three views
 
-- **The atom.** A Bohr model: protons and neutrons in the nucleus, electrons on rings, shell by shell. It is a teaching picture, and the page says so.
-- **As found in nature.** What the element is made of at room temperature: a metal crystal, a molecule such as O2 or S8, or single atoms of a noble gas. You can grow a crystal block to 3 cells wide.
-- **Molecules and crystals.** Compounds in ball and stick or space filling, with labels if you want them. Salts with lattice data are drawn as an ion crystal.
+- **The atom.** A Bohr model: protons and neutrons in the nucleus, electrons on rings, shell by shell. The nucleus is one real atom: the element's most common isotope (mercury-202, nickel-58), or for an element with no stable isotope the longest-lived one (CIAAW 2024). It is a teaching picture, and the page says so.
+- **The pure element.** What the element is at room temperature and normal pressure: a metal crystal, a molecule such as O2 or S8, single atoms of a noble gas, graphite for carbon, the spiral chains of selenium and tellurium. Crystal cells come from published records (the Crystallography Open Database) or ASE, and each is checked against the element's density. You can grow a crystal block to 3 cells wide.
+- **Molecules and crystals.** Compounds in ball and stick or space filling, with labels if you want them. Salts with lattice data are drawn as an ion crystal with each ion at its own size (Shannon's ionic radii). Quartz and graphite are drawn from their published cells.
 
 Drag to turn, scroll or pinch to zoom. With the keyboard, the arrow keys turn, `+` and `−` zoom and `0` resets.
 
@@ -108,10 +108,11 @@ python3.13 tools/mutants.py
 
 ## Honest limits
 
-- 42 of the 118 elements have no "as found in nature" view. For 28 of them the data has no crystal structure, 13 have a crystal type the lab does not draw yet, and mercury is a liquid. The atom view works for all 118.
-- Only 8 salts have lattice data (plus diamond). Other salts come from PubChem as a flat drawing laid in space, and the page says so.
+- 43 of the 118 elements have no "pure element" view. For 23 of them nothing is known about the solid (most are made a few atoms at a time), 18 have a crystal type the lab does not draw yet, caesium has no record whose cell matches its density, and mercury is a liquid. The atom view works for all 118.
+- Only 8 salts have lattice data (plus diamond, graphite and quartz). Other salts come from PubChem as a flat drawing laid in space, and the page says so.
 - The composition search offers at most 8 molecules for one composition. It only lists named, neutral compounds and leaves out isotope-labelled records. Mixtures of separate molecules (PubChem lists "cyclopropane--water (1/1)" under C3H8O) are left out whenever a single molecule has the composition. Salts and hydrates, which are several units by nature, are kept.
 - Charges are not supported in formulas. Type the neutral composition.
+- The plain metal crystals from ASE (Ashcroft and Mermin) state no temperature, and some of their cell edges are given to fewer digits than the measurement had (niobium 3.30 Å). The page says where a value comes from.
 - The 3D shapes are computed conformers from PubChem, not measurements. Real molecules bend and vibrate.
 - The Bohr atom is a model. Real electrons form clouds, and the nucleus is drawn far too big.
 

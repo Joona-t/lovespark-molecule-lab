@@ -1,0 +1,253 @@
+{
+ "elements": {
+  "Am": {
+   "class": "hexagonal",
+   "src": "wikipedia-crystal",
+   "type": "α-La"
+  },
+  "As": {
+   "class": "rhombohedral",
+   "src": "wikipedia-crystal",
+   "type": "α-As"
+  },
+  "B": {
+   "class": "rhombohedral",
+   "src": "wikipedia-crystal",
+   "type": "β-B"
+  },
+  "Be": {
+   "class": "hexagonal",
+   "src": "wikipedia-crystal",
+   "type": "Mg"
+  },
+  "Bi": {
+   "class": "rhombohedral",
+   "src": "wikipedia-crystal",
+   "type": "α-As"
+  },
+  "Bk": {
+   "class": "hexagonal",
+   "src": "wikipedia-crystal",
+   "type": "α-La"
+  },
+  "C": {
+   "class": "hexagonal",
+   "src": "wikipedia-crystal",
+   "type": "g-C"
+  },
+  "Cd": {
+   "class": "hexagonal",
+   "src": "wikipedia-crystal",
+   "type": "Mg"
+  },
+  "Ce": {
+   "class": "hexagonal",
+   "src": "wikipedia-crystal",
+   "type": "α-La"
+  },
+  "Cf": {
+   "class": "hexagonal",
+   "src": "wikipedia-crystal",
+   "type": "α-La"
+  },
+  "Cm": {
+   "class": "hexagonal",
+   "src": "wikipedia-crystal",
+   "type": "α-La"
+  },
+  "Co": {
+   "class": "hexagonal",
+   "src": "wikipedia-crystal",
+   "type": "Mg"
+  },
+  "Dy": {
+   "class": "hexagonal",
+   "src": "wikipedia-crystal",
+   "type": "Mg"
+  },
+  "Er": {
+   "class": "hexagonal",
+   "src": "wikipedia-crystal",
+   "type": "Mg"
+  },
+  "Ga": {
+   "class": "orthorhombic",
+   "src": "wikipedia-crystal",
+   "type": "α-Ga"
+  },
+  "Gd": {
+   "class": "hexagonal",
+   "src": "wikipedia-crystal",
+   "type": "Mg"
+  },
+  "Hf": {
+   "class": "hexagonal",
+   "src": "wikipedia-crystal",
+   "type": "Mg"
+  },
+  "Ho": {
+   "class": "hexagonal",
+   "src": "wikipedia-crystal",
+   "type": "Mg"
+  },
+  "I": {
+   "class": "orthorhombic",
+   "src": "wikipedia-crystal",
+   "type": "Cl"
+  },
+  "In": {
+   "class": "body-centered tetragonal",
+   "src": "wikipedia-crystal",
+   "type": "In"
+  },
+  "La": {
+   "class": "hexagonal",
+   "src": "wikipedia-crystal",
+   "type": "α-La"
+  },
+  "Lu": {
+   "class": "hexagonal",
+   "src": "wikipedia-crystal",
+   "type": "Mg"
+  },
+  "Mg": {
+   "class": "hexagonal",
+   "src": "wikipedia-crystal",
+   "type": "Mg"
+  },
+  "Nd": {
+   "class": "hexagonal",
+   "src": "wikipedia-crystal",
+   "type": "α-La"
+  },
+  "Np": {
+   "class": "orthorhombic",
+   "src": "wikipedia-crystal",
+   "type": "α-Np"
+  },
+  "Os": {
+   "class": "hexagonal",
+   "src": "wikipedia-crystal",
+   "type": "Mg"
+  },
+  "P": {
+   "class": "orthorhombic",
+   "src": "wikipedia-crystal",
+   "type": "b-P"
+  },
+  "Pa": {
+   "class": "body-centered tetragonal",
+   "src": "wikipedia-crystal",
+   "type": "α-Pa"
+  },
+  "Pm": {
+   "class": "hexagonal",
+   "src": "wikipedia-crystal",
+   "type": "α-La"
+  },
+  "Pr": {
+   "class": "hexagonal",
+   "src": "wikipedia-crystal",
+   "type": "α-La"
+  },
+  "Pu": {
+   "class": "primitive monoclinic",
+   "src": "wikipedia-crystal",
+   "type": "α-Pu"
+  },
+  "Re": {
+   "class": "hexagonal",
+   "src": "wikipedia-crystal",
+   "type": "Mg"
+  },
+  "Ru": {
+   "class": "hexagonal",
+   "src": "wikipedia-crystal",
+   "type": "Mg"
+  },
+  "S": {
+   "class": "orthorhombic",
+   "src": "wikipedia-crystal",
+   "type": "α-S"
+  },
+  "Sb": {
+   "class": "rhombohedral",
+   "src": "wikipedia-crystal",
+   "type": "α-As"
+  },
+  "Sc": {
+   "class": "hexagonal",
+   "src": "wikipedia-crystal",
+   "type": "Mg"
+  },
+  "Se": {
+   "class": "hexagonal",
+   "src": "wikipedia-crystal",
+   "type": "γ-Se"
+  },
+  "Sm": {
+   "class": "rhombohedral",
+   "src": "wikipedia-crystal",
+   "type": "α-Sm"
+  },
+  "Sn": {
+   "class": "body-centered tetragonal",
+   "src": "wikipedia-crystal",
+   "type": "β-Sn"
+  },
+  "Tb": {
+   "class": "hexagonal",
+   "src": "wikipedia-crystal",
+   "type": "Mg"
+  },
+  "Tc": {
+   "class": "hexagonal",
+   "src": "wikipedia-crystal",
+   "type": "Mg"
+  },
+  "Te": {
+   "class": "hexagonal",
+   "src": "wikipedia-crystal",
+   "type": "γ-Se"
+  },
+  "Ti": {
+   "class": "hexagonal",
+   "src": "wikipedia-crystal",
+   "type": "Mg"
+  },
+  "Tl": {
+   "class": "hexagonal",
+   "src": "wikipedia-crystal",
+   "type": "Mg"
+  },
+  "Tm": {
+   "class": "hexagonal",
+   "src": "wikipedia-crystal",
+   "type": "Mg"
+  },
+  "U": {
+   "class": "orthorhombic",
+   "src": "wikipedia-crystal",
+   "type": "α-U"
+  },
+  "Y": {
+   "class": "hexagonal",
+   "src": "wikipedia-crystal",
+   "type": "Mg"
+  },
+  "Zr": {
+   "class": "hexagonal",
+   "src": "wikipedia-crystal",
+   "type": "Mg"
+  }
+ },
+ "note": "The crystal class and structure type of each element solid at standard temperature and pressure, from the table's colour legend",
+ "sources": {
+  "wikipedia-crystal": {
+   "citation": "Wikipedia, \"Periodic table (crystal structure)\" (wikitext), CC BY-SA 4.0",
+   "retrieved": "2026-12-04",
+   "sha256": "32d568afc90e5b5b1364de228cf59aa47232d0a84eb8ab617ba8194a25c57307",
+   "url": "https://en.wikipedia.org/w/index.php?title=Periodic_table_(crystal_structure)&action=raw"
+  }
+ }
+}

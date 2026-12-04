@@ -1,0 +1,54 @@
+{
+  "PropertyTable": {
+    "Properties": [
+      {
+        "CID": 24823,
+        "ConnectivitySMILES": "[O-][O+]=O",
+        "Charge": 0,
+        "IsotopeAtomCount": 0,
+        "CovalentUnitCount": 1,
+        "Title": "Ozone"
+      },
+      {
+        "CID": 16206854,
+        "ConnectivitySMILES": "O1OO1",
+        "Charge": 0,
+        "IsotopeAtomCount": 0,
+        "CovalentUnitCount": 1,
+        "Title": "Trioxirane"
+      },
+      {
+        "CID": 11966307,
+        "ConnectivitySMILES": "[O-]O[O]",
+        "Charge": -1,
+        "IsotopeAtomCount": 0,
+        "CovalentUnitCount": 1,
+        "Title": "Ozonide"
+      },
+      {
+        "CID": 20713240,
+        "ConnectivitySMILES": "[O-]O[O-]",
+        "Charge": -2,
+        "IsotopeAtomCount": 0,
+        "CovalentUnitCount": 1,
+        "Title": "CID 20713240"
+      },
+      {
+        "CID": 57937909,
+        "ConnectivitySMILES": "[O-]O[O-]",
+        "Charge": -2,
+        "IsotopeAtomCount": 2,
+        "CovalentUnitCount": 1,
+        "Title": "CID 57937909"
+      },
+      {
+        "CID": 176005259,
+        "ConnectivitySMILES": "[O-][O+]=O",
+        "Charge": 0,
+        "IsotopeAtomCount": 3,
+        "CovalentUnitCount": 1,
+        "Title": "Schembl30804352"
+      }
+    ]
+  }
+}

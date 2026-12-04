@@ -2,7 +2,7 @@
 // Nothing here ever leaves the device. If storage is blocked (private windows), a Map keeps them for the visit.
 // Every row carries the schema it was written with. Rows of any other schema (including the f: formula lists of
 // 0.1.0, BUG-016) are deleted when the store opens, and a row that fails its check on reading is deleted, not shown.
-export const SCHEMA = 2;
+export const SCHEMA = 3;                                            // 3: models carry isotope labels and unpaired electrons (0.2.0)
 const memory = new Map();
 let dbp = null;
 

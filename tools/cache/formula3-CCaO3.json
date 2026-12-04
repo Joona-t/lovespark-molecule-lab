@@ -1,0 +1,78 @@
+{
+  "PropertyTable": {
+    "Properties": [
+      {
+        "CID": 10112,
+        "ConnectivitySMILES": "C(=O)([O-])[O-].[Ca+2]",
+        "Charge": 0,
+        "IsotopeAtomCount": 0,
+        "CovalentUnitCount": 2,
+        "Title": "Calcium Carbonate"
+      },
+      {
+        "CID": 516889,
+        "ConnectivitySMILES": "C(=O)([O-])[O-].[Ca+2]",
+        "Charge": 0,
+        "IsotopeAtomCount": 0,
+        "CovalentUnitCount": 2,
+        "Title": "Calcium carbonate (calcite)"
+      },
+      {
+        "CID": 16213538,
+        "ConnectivitySMILES": "C(=O)([O-])[O-].[Ca+2]",
+        "Charge": 0,
+        "IsotopeAtomCount": 1,
+        "CovalentUnitCount": 2,
+        "Title": "Calcium (13C)Carbonate"
+      },
+      {
+        "CID": 129668380,
+        "ConnectivitySMILES": "C(=O)=O.O=[Ca]",
+        "Charge": 0,
+        "IsotopeAtomCount": 0,
+        "CovalentUnitCount": 2,
+        "Title": "Calcium oxide-carbon"
+      },
+      {
+        "CID": 23616872,
+        "ConnectivitySMILES": "C(=O)([O-])[O-].[Ca]",
+        "Charge": -2,
+        "IsotopeAtomCount": 0,
+        "CovalentUnitCount": 2,
+        "Title": "CID 23616872"
+      },
+      {
+        "CID": 118797979,
+        "ConnectivitySMILES": "C(=O)([O-])[O-].[Ca+2]",
+        "Charge": 0,
+        "IsotopeAtomCount": 1,
+        "CovalentUnitCount": 2,
+        "Title": "44Ca-Calcium carbonate"
+      },
+      {
+        "CID": 131701063,
+        "ConnectivitySMILES": "C(=O)([O-])[O-].[Ca+2]",
+        "Charge": 0,
+        "IsotopeAtomCount": 1,
+        "CovalentUnitCount": 2,
+        "Title": "calcium oxo(114C)methanediolate"
+      },
+      {
+        "CID": 161550609,
+        "ConnectivitySMILES": "C(=O)=O.[O-2].[Ca+2]",
+        "Charge": 0,
+        "IsotopeAtomCount": 0,
+        "CovalentUnitCount": 3,
+        "Title": "Schembl27887795"
+      },
+      {
+        "CID": 176507542,
+        "ConnectivitySMILES": "[C-](=O)[O].[O-].[Ca+2]",
+        "Charge": 0,
+        "IsotopeAtomCount": 0,
+        "CovalentUnitCount": 3,
+        "Title": "CID 176507542"
+      }
+    ]
+  }
+}

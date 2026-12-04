@@ -1,0 +1,64 @@
+{
+ "elements": {
+  "Al": {
+   "melt": 933.473,
+   "primary": "Preston-Thomas H. The International Temperature Scale of 1990 (ITS-90). Metrologia 1990;27:3-10. doi:10.1088/0026-1394/27/1/002",
+   "quote": "the freezing point of aluminium (933.473 K)",
+   "src": "wikipedia-its90"
+  },
+  "As": {
+   "quote": "Because arsenic isn’t a metal, it doesn’t melt when heated, but sublimes",
+   "src": "lanl-arsenic",
+   "sublimes": true
+  },
+  "C": {
+   "quote": "At atmospheric pressure it has no melting point",
+   "src": "wikipedia-carbon",
+   "sublimes": true,
+   "triplePointK": 4600,
+   "triplePointMPa": 10.8
+  },
+  "He": {
+   "meltsOnlyUnderPressure": true,
+   "pressureAtm": 25,
+   "quote": "it’s the only element that can’t be solidified or frozen at normal atmospheric pressure",
+   "src": [
+    "lanl-helium",
+    "wikipedia-helium"
+   ]
+  }
+ },
+ "note": "Facts that change how a melting or boiling point may be shown. quote: the sentence it rests on, as written in the source",
+ "sources": {
+  "lanl-arsenic": {
+   "citation": "Los Alamos National Laboratory, Periodic Table of Elements: arsenic",
+   "retrieved": "2026-12-04",
+   "sha256": "8b2228e7d39036ac3cf765a6fa8b010e551c6754b697b7741584e52a6d4c8a28",
+   "url": "https://www.lanl.gov/science-engineering/periodic-table/element/arsenic"
+  },
+  "lanl-helium": {
+   "citation": "Los Alamos National Laboratory, Periodic Table of Elements: helium",
+   "retrieved": "2026-12-04",
+   "sha256": "eb842e484e33a6e6910dd00d3b226eceb4b5ab13619aff6d8d84062ccfcef7b5",
+   "url": "https://www.lanl.gov/science-engineering/periodic-table/element/helium"
+  },
+  "wikipedia-carbon": {
+   "citation": "Wikipedia, \"Carbon\" (wikitext), CC BY-SA 4.0",
+   "retrieved": "2026-12-04",
+   "sha256": "c8e2f1674aa5f7b8bd358c5927fe4b1712207b79816aea10bdd3c6f9640d6d05",
+   "url": "https://en.wikipedia.org/w/index.php?title=Carbon&action=raw"
+  },
+  "wikipedia-helium": {
+   "citation": "Wikipedia, \"Helium\" (wikitext), CC BY-SA 4.0",
+   "retrieved": "2026-12-04",
+   "sha256": "678703dda9c2e1c4d45eecdc6614b1430ebcfd65c8059a25f0f8f7770ed2a528",
+   "url": "https://en.wikipedia.org/w/index.php?title=Helium&action=raw"
+  },
+  "wikipedia-its90": {
+   "citation": "Wikipedia, \"International Temperature Scale of 1990\" (wikitext), CC BY-SA 4.0",
+   "retrieved": "2026-12-04",
+   "sha256": "ff4d079dab805bdc8eab3613455ca77414b10e4ef1f970b4390f6bd1c234529a",
+   "url": "https://en.wikipedia.org/w/index.php?title=International_Temperature_Scale_of_1990&action=raw"
+  }
+ }
+}

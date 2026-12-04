@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { parseSDF, hillFormula, formulaText, molarMass, pieces, describe, buildLattice, dist, neutronsAverage, ballPoints, gasPoints, rescaleFlat, normalise, parseFormula, hillParts, plainCase, pickCandidates, checkModel, checkCandidates, BadRecord, sup, celsiusText, configParts, FORMULA_LIMITS } from '../src/chem.js';
+import { parseSDF, hillFormula, formulaText, molarMass, pieces, describe, buildLattice, dist, isotopeOf, ballPoints, gasPoints, rescaleFlat, normalise, parseFormula, hillParts, plainCase, pickCandidates, checkModel, checkCandidates, BadRecord, sup, celsiusText, configParts, FORMULA_LIMITS } from '../src/chem.js';
 
 const root = new URL('..', import.meta.url);
 const load = f => JSON.parse(readFileSync(new URL(f, root)));
@@ -12,6 +12,7 @@ const { lattices } = load('data/lattices.json');
 const by = Object.fromEntries(elements.map(e => [e.symbol, e]));
 const KNOWN = new Set(elements.map(e => e.symbol));
 const asModel = c => ({ atoms: c.atoms.map(([el, x, y, z]) => ({ el, x, y, z })), bonds: c.bonds.map(([a, b, order]) => ({ a, b, order })) });
+const lc = found => found.list.map(({ label, cid }) => ({ label, cid }));   // the name and number of each candidate
 const close = (x, y, tol = 1e-6) => assert.ok(Math.abs(x - y) <= tol, `${x} is not within ${tol} of ${y}`);
 
 const WATER = readFileSync(new URL('tools/cache/3d-water.sdf', root), 'utf8');
@@ -82,9 +83,9 @@ test('elements: 118, shells add up to the atomic number, every cell of the table
   assert.deepEqual(by.Fe.shells, [2, 8, 14, 2]);
   assert.deepEqual(by.Cu.shells, [2, 8, 18, 1]);
   assert.deepEqual([by.H.col, by.He.col, by.B.col, by.La.row, by.Lu.col, by.Hf.col, by.Og.col], [1, 18, 13, 9, 17, 4, 18]);
-  assert.equal(neutronsAverage(by.H.mass, 1), 0);
-  assert.equal(neutronsAverage(by.C.mass, 6), 6);
-  assert.equal(neutronsAverage(by.Fe.mass, 26), 30);
+  assert.equal(isotopeOf(by.H).neutrons, 0);
+  assert.equal(isotopeOf(by.C).neutrons, 6);
+  assert.equal(isotopeOf(by.Fe).neutrons, 30);
 });
 
 test('lattices: atom counts in one cell', () => {
@@ -128,7 +129,7 @@ test('lattices: every drawn bond is the nearest-neighbour distance, and neighbou
 
 test('lattices: the bundled salts build, and table salt has 13 of one ion and 14 of the other', () => {
   for (const l of lattices) {
-    const m = buildLattice({ type: l.type, a: l.a, species: l.ions }, 1);
+    const m = buildLattice({ ...l, species: l.ions }, 1);
     assert.ok(m.atoms.length >= 9 && m.bonds.length > 0, l.key);
     for (const el of l.ions) assert.ok(by[el], `${l.key}: ${el}`);
   }
@@ -216,8 +217,8 @@ test('pickCandidates: the real C3H8O search keeps the three isomers and the one 
 test('pickCandidates: multi-unit records are kept when nothing is a single molecule; the other filters and the cap', () => {
   const row = (CID, Title, more = {}) => ({ CID, Title, Charge: 0, IsotopeAtomCount: 0, CovalentUnitCount: 1, ...more });
   // salts and hydrates are several units by nature (PubChem 2026-12-04: CID 5234 has 2 units, CID 24463 has 7)
-  assert.deepEqual(pickCandidates([row(5234, 'Sodium Chloride', { CovalentUnitCount: 2 })], 8).list, [{ label: 'sodium chloride', cid: 5234 }]);
-  assert.deepEqual(pickCandidates([row(24463, 'Copper sulfate pentahydrate', { CovalentUnitCount: 7 }), row(2, 'Copper(1+);sulfate;pentahydrate', { Charge: -1, CovalentUnitCount: 7 })], 8).list,
+  assert.deepEqual(lc(pickCandidates([row(5234, 'Sodium Chloride', { CovalentUnitCount: 2 })], 8)), [{ label: 'sodium chloride', cid: 5234 }]);
+  assert.deepEqual(lc(pickCandidates([row(24463, 'Copper sulfate pentahydrate', { CovalentUnitCount: 7 }), row(2, 'Copper(1+);sulfate;pentahydrate', { Charge: -1, CovalentUnitCount: 7 })], 8)),
     [{ label: 'copper sulfate pentahydrate', cid: 24463 }]);
   // no CovalentUnitCount counts as one unit, so a mixture next to it is dropped
   assert.deepEqual(pickCandidates([{ CID: 1, Title: 'Ethanol' }, row(2, 'Ethene--water (1/1)', { CovalentUnitCount: 2 })], 8).list.map(c => c.label), ['ethanol']);
@@ -264,7 +265,7 @@ test('checkModel and checkCandidates: what comes back out of the store is checke
 
 test('pickCandidates: a record without a whole-number CID never reaches a PubChem address', () => {
   const rows = [{ CID: '1/../2', Title: 'Odd' }, { CID: 2.5, Title: 'Half' }, null, { CID: 3, Title: 'Fine' }];
-  assert.deepEqual(pickCandidates(rows, 8).list, [{ label: 'fine', cid: 3 }]);
+  assert.deepEqual(lc(pickCandidates(rows, 8)), [{ label: 'fine', cid: 3 }]);
 });
 
 test('lookups by typed text find only real entries, never Object members', () => {

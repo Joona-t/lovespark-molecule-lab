@@ -1,0 +1,1111 @@
+{
+ "elements": {
+  "Ac": {
+   "halfLives": [
+    "21.772(3) a"
+   ],
+   "longestLived": 227,
+   "massNumbers": [
+    227
+   ],
+   "name": "actinium",
+   "src": "ciaaw-radioactive",
+   "z": 89
+  },
+  "Ag": {
+   "name": "silver",
+   "src": "ciaaw-abridged",
+   "uncertainty": "0.01",
+   "value": "107.87",
+   "z": 47
+  },
+  "Al": {
+   "name": "aluminium",
+   "src": "ciaaw-abridged",
+   "uncertainty": "0.001",
+   "value": "26.982",
+   "z": 13
+  },
+  "Am": {
+   "halfLives": [
+    "7.352(9) ka"
+   ],
+   "longestLived": 243,
+   "massNumbers": [
+    243
+   ],
+   "name": "americium",
+   "src": "ciaaw-radioactive",
+   "z": 95
+  },
+  "Ar": {
+   "interval": [
+    "39.792",
+    "39.963"
+   ],
+   "name": "argon",
+   "src": "ciaaw-abridged",
+   "uncertainty": "0.16",
+   "value": "39.95",
+   "z": 18
+  },
+  "As": {
+   "name": "arsenic",
+   "src": "ciaaw-abridged",
+   "uncertainty": "0.001",
+   "value": "74.922",
+   "z": 33
+  },
+  "At": {
+   "halfLives": [
+    "8.1(4) h"
+   ],
+   "longestLived": 210,
+   "massNumbers": [
+    210
+   ],
+   "name": "astatine",
+   "src": "ciaaw-radioactive",
+   "z": 85
+  },
+  "Au": {
+   "name": "gold",
+   "src": "ciaaw-abridged",
+   "uncertainty": "0.01",
+   "value": "196.97",
+   "z": 79
+  },
+  "B": {
+   "interval": [
+    "10.806",
+    "10.821"
+   ],
+   "name": "boron",
+   "src": "ciaaw-abridged",
+   "uncertainty": "0.02",
+   "value": "10.81",
+   "z": 5
+  },
+  "Ba": {
+   "name": "barium",
+   "src": "ciaaw-abridged",
+   "uncertainty": "0.01",
+   "value": "137.33",
+   "z": 56
+  },
+  "Be": {
+   "name": "beryllium",
+   "src": "ciaaw-abridged",
+   "uncertainty": "0.0001",
+   "value": "9.0122",
+   "z": 4
+  },
+  "Bh": {
+   "halfLives": [
+    "5(3) min",
+    "57(27) s"
+   ],
+   "longestLived": 270,
+   "massNumbers": [
+    270,
+    274
+   ],
+   "name": "bohrium",
+   "src": "ciaaw-radioactive",
+   "z": 107
+  },
+  "Bi": {
+   "name": "bismuth",
+   "src": "ciaaw-abridged",
+   "uncertainty": "0.01",
+   "value": "208.98",
+   "z": 83
+  },
+  "Bk": {
+   "halfLives": [
+    "1.38(25) ka"
+   ],
+   "longestLived": 247,
+   "massNumbers": [
+    247
+   ],
+   "name": "berkelium",
+   "src": "ciaaw-radioactive",
+   "z": 97
+  },
+  "Br": {
+   "interval": [
+    "79.901",
+    "79.907"
+   ],
+   "name": "bromine",
+   "src": "ciaaw-abridged",
+   "uncertainty": "0.003",
+   "value": "79.904",
+   "z": 35
+  },
+  "C": {
+   "interval": [
+    "12.0096",
+    "12.0116"
+   ],
+   "name": "carbon",
+   "src": "ciaaw-abridged",
+   "uncertainty": "0.002",
+   "value": "12.011",
+   "z": 6
+  },
+  "Ca": {
+   "name": "calcium",
+   "src": "ciaaw-abridged",
+   "uncertainty": "0.004",
+   "value": "40.078",
+   "z": 20
+  },
+  "Cd": {
+   "name": "cadmium",
+   "src": "ciaaw-abridged",
+   "uncertainty": "0.01",
+   "value": "112.41",
+   "z": 48
+  },
+  "Ce": {
+   "name": "cerium",
+   "src": "ciaaw-abridged",
+   "uncertainty": "0.01",
+   "value": "140.12",
+   "z": 58
+  },
+  "Cf": {
+   "halfLives": [
+    "898(44) a"
+   ],
+   "longestLived": 251,
+   "massNumbers": [
+    251
+   ],
+   "name": "californium",
+   "src": "ciaaw-radioactive",
+   "z": 98
+  },
+  "Cl": {
+   "interval": [
+    "35.446",
+    "35.457"
+   ],
+   "name": "chlorine",
+   "src": "ciaaw-abridged",
+   "uncertainty": "0.01",
+   "value": "35.45",
+   "z": 17
+  },
+  "Cm": {
+   "halfLives": [
+    "15.6(5) Ma"
+   ],
+   "longestLived": 247,
+   "massNumbers": [
+    247
+   ],
+   "name": "curium",
+   "src": "ciaaw-radioactive",
+   "z": 96
+  },
+  "Cn": {
+   "halfLives": [
+    "43(7) s",
+    "72(57) s",
+    "41(23) s"
+   ],
+   "longestLived": 286,
+   "massNumbers": [
+    285,
+    286,
+    287
+   ],
+   "name": "copernicium",
+   "src": "ciaaw-radioactive",
+   "z": 112
+  },
+  "Co": {
+   "name": "cobalt",
+   "src": "ciaaw-abridged",
+   "uncertainty": "0.001",
+   "value": "58.933",
+   "z": 27
+  },
+  "Cr": {
+   "name": "chromium",
+   "src": "ciaaw-abridged",
+   "uncertainty": "0.001",
+   "value": "51.996",
+   "z": 24
+  },
+  "Cs": {
+   "name": "caesium",
+   "src": "ciaaw-abridged",
+   "uncertainty": "0.01",
+   "value": "132.91",
+   "z": 55
+  },
+  "Cu": {
+   "name": "copper",
+   "src": "ciaaw-abridged",
+   "uncertainty": "0.003",
+   "value": "63.546",
+   "z": 29
+  },
+  "Db": {
+   "halfLives": [
+    "17(5) h"
+   ],
+   "longestLived": 268,
+   "massNumbers": [
+    268
+   ],
+   "name": "dubnium",
+   "src": "ciaaw-radioactive",
+   "z": 105
+  },
+  "Ds": {
+   "halfLives": [
+    "26.6(4.5) s",
+    "2.2(1.7) min"
+   ],
+   "longestLived": 282,
+   "massNumbers": [
+    281,
+    282
+   ],
+   "name": "darmstadtium",
+   "src": "ciaaw-radioactive",
+   "z": 110
+  },
+  "Dy": {
+   "name": "dysprosium",
+   "src": "ciaaw-abridged",
+   "uncertainty": "0.01",
+   "value": "162.50",
+   "z": 66
+  },
+  "Er": {
+   "name": "erbium",
+   "src": "ciaaw-abridged",
+   "uncertainty": "0.01",
+   "value": "167.26",
+   "z": 68
+  },
+  "Es": {
+   "halfLives": [
+    "471.7(1.9) d"
+   ],
+   "longestLived": 252,
+   "massNumbers": [
+    252
+   ],
+   "name": "einsteinium",
+   "src": "ciaaw-radioactive",
+   "z": 99
+  },
+  "Eu": {
+   "name": "europium",
+   "src": "ciaaw-abridged",
+   "uncertainty": "0.01",
+   "value": "151.96",
+   "z": 63
+  },
+  "F": {
+   "name": "fluorine",
+   "src": "ciaaw-abridged",
+   "uncertainty": "0.001",
+   "value": "18.998",
+   "z": 9
+  },
+  "Fe": {
+   "name": "iron",
+   "src": "ciaaw-abridged",
+   "uncertainty": "0.002",
+   "value": "55.845",
+   "z": 26
+  },
+  "Fl": {
+   "halfLives": [
+    "2.4(5) s",
+    "1.17(9) s",
+    "4.8(2.6) s"
+   ],
+   "longestLived": 291,
+   "massNumbers": [
+    289,
+    290,
+    291
+   ],
+   "name": "flerovium",
+   "src": "ciaaw-radioactive",
+   "z": 114
+  },
+  "Fm": {
+   "halfLives": [
+    "100.5(2) d"
+   ],
+   "longestLived": 257,
+   "massNumbers": [
+    257
+   ],
+   "name": "fermium",
+   "src": "ciaaw-radioactive",
+   "z": 100
+  },
+  "Fr": {
+   "halfLives": [
+    "22.00(7) min"
+   ],
+   "longestLived": 223,
+   "massNumbers": [
+    223
+   ],
+   "name": "francium",
+   "src": "ciaaw-radioactive",
+   "z": 87
+  },
+  "Ga": {
+   "name": "gallium",
+   "src": "ciaaw-abridged",
+   "uncertainty": "0.001",
+   "value": "69.723",
+   "z": 31
+  },
+  "Gd": {
+   "name": "gadolinium",
+   "src": "ciaaw-abridged",
+   "uncertainty": "0.01",
+   "value": "157.25",
+   "z": 64
+  },
+  "Ge": {
+   "name": "germanium",
+   "src": "ciaaw-abridged",
+   "uncertainty": "0.008",
+   "value": "72.630",
+   "z": 32
+  },
+  "H": {
+   "interval": [
+    "1.00784",
+    "1.00811"
+   ],
+   "name": "hydrogen",
+   "src": "ciaaw-abridged",
+   "uncertainty": "0.0002",
+   "value": "1.0080",
+   "z": 1
+  },
+  "He": {
+   "name": "helium",
+   "src": "ciaaw-abridged",
+   "uncertainty": "0.0001",
+   "value": "4.0026",
+   "z": 2
+  },
+  "Hf": {
+   "name": "hafnium",
+   "src": "ciaaw-abridged",
+   "uncertainty": "0.01",
+   "value": "178.49",
+   "z": 72
+  },
+  "Hg": {
+   "name": "mercury",
+   "src": "ciaaw-abridged",
+   "uncertainty": "0.01",
+   "value": "200.59",
+   "z": 80
+  },
+  "Ho": {
+   "name": "holmium",
+   "src": "ciaaw-abridged",
+   "uncertainty": "0.01",
+   "value": "164.93",
+   "z": 67
+  },
+  "Hs": {
+   "halfLives": [
+    "16(5) s",
+    "9(4) s",
+    "70(40) s"
+   ],
+   "longestLived": 271,
+   "massNumbers": [
+    269,
+    270,
+    271
+   ],
+   "name": "hassium",
+   "src": "ciaaw-radioactive",
+   "z": 108
+  },
+  "I": {
+   "name": "iodine",
+   "src": "ciaaw-abridged",
+   "uncertainty": "0.01",
+   "value": "126.90",
+   "z": 53
+  },
+  "In": {
+   "name": "indium",
+   "src": "ciaaw-abridged",
+   "uncertainty": "0.01",
+   "value": "114.82",
+   "z": 49
+  },
+  "Ir": {
+   "name": "iridium",
+   "src": "ciaaw-abridged",
+   "uncertainty": "0.01",
+   "value": "192.22",
+   "z": 77
+  },
+  "K": {
+   "name": "potassium",
+   "src": "ciaaw-abridged",
+   "uncertainty": "0.001",
+   "value": "39.098",
+   "z": 19
+  },
+  "Kr": {
+   "name": "krypton",
+   "src": "ciaaw-abridged",
+   "uncertainty": "0.002",
+   "value": "83.798",
+   "z": 36
+  },
+  "La": {
+   "name": "lanthanum",
+   "src": "ciaaw-abridged",
+   "uncertainty": "0.01",
+   "value": "138.91",
+   "z": 57
+  },
+  "Li": {
+   "interval": [
+    "6.938",
+    "6.997"
+   ],
+   "name": "lithium",
+   "src": "ciaaw-abridged",
+   "uncertainty": "0.06",
+   "value": "6.94",
+   "z": 3
+  },
+  "Lr": {
+   "halfLives": [
+    "212(18) min",
+    "5.4(1.8) h",
+    "22(14) h"
+   ],
+   "longestLived": 266,
+   "massNumbers": [
+    262,
+    264,
+    266
+   ],
+   "name": "lawrencium",
+   "src": "ciaaw-radioactive",
+   "z": 103
+  },
+  "Lu": {
+   "name": "lutetium",
+   "src": "ciaaw-abridged",
+   "uncertainty": "0.01",
+   "value": "174.97",
+   "z": 71
+  },
+  "Lv": {
+   "halfLives": [
+    "26(12) ms",
+    "15(5) ms",
+    "70(30) ms"
+   ],
+   "longestLived": 293,
+   "massNumbers": [
+    291,
+    292,
+    293
+   ],
+   "name": "livermorium",
+   "src": "ciaaw-radioactive",
+   "z": 116
+  },
+  "Mc": {
+   "halfLives": [
+    "80(60) s"
+   ],
+   "longestLived": 286,
+   "massNumbers": [
+    286
+   ],
+   "name": "moscovium",
+   "src": "ciaaw-radioactive",
+   "z": 115
+  },
+  "Md": {
+   "halfLives": [
+    "51.50(29) d"
+   ],
+   "longestLived": 258,
+   "massNumbers": [
+    258
+   ],
+   "name": "mendelevium",
+   "src": "ciaaw-radioactive",
+   "z": 101
+  },
+  "Mg": {
+   "interval": [
+    "24.304",
+    "24.307"
+   ],
+   "name": "magnesium",
+   "src": "ciaaw-abridged",
+   "uncertainty": "0.002",
+   "value": "24.305",
+   "z": 12
+  },
+  "Mn": {
+   "name": "manganese",
+   "src": "ciaaw-abridged",
+   "uncertainty": "0.001",
+   "value": "54.938",
+   "z": 25
+  },
+  "Mo": {
+   "name": "molybdenum",
+   "src": "ciaaw-abridged",
+   "uncertainty": "0.01",
+   "value": "95.95",
+   "z": 42
+  },
+  "Mt": {
+   "halfLives": [
+    "7(3) s",
+    "6(3) s"
+   ],
+   "longestLived": 276,
+   "massNumbers": [
+    276,
+    278
+   ],
+   "name": "meitnerium",
+   "src": "ciaaw-radioactive",
+   "z": 109
+  },
+  "N": {
+   "interval": [
+    "14.00643",
+    "14.00728"
+   ],
+   "name": "nitrogen",
+   "src": "ciaaw-abridged",
+   "uncertainty": "0.001",
+   "value": "14.007",
+   "z": 7
+  },
+  "Na": {
+   "name": "sodium",
+   "src": "ciaaw-abridged",
+   "uncertainty": "0.001",
+   "value": "22.990",
+   "z": 11
+  },
+  "Nb": {
+   "name": "niobium",
+   "src": "ciaaw-abridged",
+   "uncertainty": "0.001",
+   "value": "92.906",
+   "z": 41
+  },
+  "Nd": {
+   "name": "neodymium",
+   "src": "ciaaw-abridged",
+   "uncertainty": "0.01",
+   "value": "144.24",
+   "z": 60
+  },
+  "Ne": {
+   "name": "neon",
+   "src": "ciaaw-abridged",
+   "uncertainty": "0.001",
+   "value": "20.180",
+   "z": 10
+  },
+  "Nh": {
+   "halfLives": [
+    "2.3(5) s",
+    "12(5) s",
+    "8(6) s"
+   ],
+   "longestLived": 286,
+   "massNumbers": [
+    285,
+    286,
+    290
+   ],
+   "name": "nihonium",
+   "src": "ciaaw-radioactive",
+   "z": 113
+  },
+  "Ni": {
+   "name": "nickel",
+   "src": "ciaaw-abridged",
+   "uncertainty": "0.001",
+   "value": "58.693",
+   "z": 28
+  },
+  "No": {
+   "halfLives": [
+    "58(5) min"
+   ],
+   "longestLived": 259,
+   "massNumbers": [
+    259
+   ],
+   "name": "nobelium",
+   "src": "ciaaw-radioactive",
+   "z": 102
+  },
+  "Np": {
+   "halfLives": [
+    "2144(7) ka"
+   ],
+   "longestLived": 237,
+   "massNumbers": [
+    237
+   ],
+   "name": "neptunium",
+   "src": "ciaaw-radioactive",
+   "z": 93
+  },
+  "O": {
+   "interval": [
+    "15.99903",
+    "15.99977"
+   ],
+   "name": "oxygen",
+   "src": "ciaaw-abridged",
+   "uncertainty": "0.001",
+   "value": "15.999",
+   "z": 8
+  },
+  "Og": {
+   "halfLives": [
+    "680(540) ms"
+   ],
+   "longestLived": 295,
+   "massNumbers": [
+    295
+   ],
+   "name": "oganesson",
+   "src": "ciaaw-radioactive",
+   "z": 118
+  },
+  "Os": {
+   "name": "osmium",
+   "src": "ciaaw-abridged",
+   "uncertainty": "0.03",
+   "value": "190.23",
+   "z": 76
+  },
+  "P": {
+   "name": "phosphorus",
+   "src": "ciaaw-abridged",
+   "uncertainty": "0.001",
+   "value": "30.974",
+   "z": 15
+  },
+  "Pa": {
+   "name": "protactinium",
+   "src": "ciaaw-abridged",
+   "uncertainty": "0.01",
+   "value": "231.04",
+   "z": 91
+  },
+  "Pb": {
+   "interval": [
+    "206.14",
+    "207.94"
+   ],
+   "name": "lead",
+   "src": "ciaaw-abridged",
+   "uncertainty": "1.1",
+   "value": "207.2",
+   "z": 82
+  },
+  "Pd": {
+   "name": "palladium",
+   "src": "ciaaw-abridged",
+   "uncertainty": "0.01",
+   "value": "106.42",
+   "z": 46
+  },
+  "Pm": {
+   "halfLives": [
+    "17.7(4) a"
+   ],
+   "longestLived": 145,
+   "massNumbers": [
+    145
+   ],
+   "name": "promethium",
+   "src": "ciaaw-radioactive",
+   "z": 61
+  },
+  "Po": {
+   "halfLives": [
+    "124(3) a"
+   ],
+   "longestLived": 209,
+   "massNumbers": [
+    209
+   ],
+   "name": "polonium",
+   "src": "ciaaw-radioactive",
+   "z": 84
+  },
+  "Pr": {
+   "name": "praseodymium",
+   "src": "ciaaw-abridged",
+   "uncertainty": "0.01",
+   "value": "140.91",
+   "z": 59
+  },
+  "Pt": {
+   "name": "platinum",
+   "src": "ciaaw-abridged",
+   "uncertainty": "0.02",
+   "value": "195.08",
+   "z": 78
+  },
+  "Pu": {
+   "halfLives": [
+    "81.3(3) Ma"
+   ],
+   "longestLived": 244,
+   "massNumbers": [
+    244
+   ],
+   "name": "plutonium",
+   "src": "ciaaw-radioactive",
+   "z": 94
+  },
+  "Ra": {
+   "halfLives": [
+    "1600(7) a"
+   ],
+   "longestLived": 226,
+   "massNumbers": [
+    226
+   ],
+   "name": "radium",
+   "src": "ciaaw-radioactive",
+   "z": 88
+  },
+  "Rb": {
+   "name": "rubidium",
+   "src": "ciaaw-abridged",
+   "uncertainty": "0.001",
+   "value": "85.468",
+   "z": 37
+  },
+  "Re": {
+   "name": "rhenium",
+   "src": "ciaaw-abridged",
+   "uncertainty": "0.01",
+   "value": "186.21",
+   "z": 75
+  },
+  "Rf": {
+   "halfLives": [
+    "55(18) min"
+   ],
+   "longestLived": 267,
+   "massNumbers": [
+    267
+   ],
+   "name": "rutherfordium",
+   "src": "ciaaw-radioactive",
+   "z": 104
+  },
+  "Rg": {
+   "halfLives": [
+    "130(50) s"
+   ],
+   "longestLived": 282,
+   "massNumbers": [
+    282
+   ],
+   "name": "roentgenium",
+   "src": "ciaaw-radioactive",
+   "z": 111
+  },
+  "Rh": {
+   "name": "rhodium",
+   "src": "ciaaw-abridged",
+   "uncertainty": "0.01",
+   "value": "102.91",
+   "z": 45
+  },
+  "Rn": {
+   "halfLives": [
+    "3.8215(2) d"
+   ],
+   "longestLived": 222,
+   "massNumbers": [
+    222
+   ],
+   "name": "radon",
+   "src": "ciaaw-radioactive",
+   "z": 86
+  },
+  "Ru": {
+   "name": "ruthenium",
+   "src": "ciaaw-abridged",
+   "uncertainty": "0.02",
+   "value": "101.07",
+   "z": 44
+  },
+  "S": {
+   "interval": [
+    "32.059",
+    "32.076"
+   ],
+   "name": "sulfur",
+   "src": "ciaaw-abridged",
+   "uncertainty": "0.02",
+   "value": "32.06",
+   "z": 16
+  },
+  "Sb": {
+   "name": "antimony",
+   "src": "ciaaw-abridged",
+   "uncertainty": "0.01",
+   "value": "121.76",
+   "z": 51
+  },
+  "Sc": {
+   "name": "scandium",
+   "src": "ciaaw-abridged",
+   "uncertainty": "0.001",
+   "value": "44.956",
+   "z": 21
+  },
+  "Se": {
+   "name": "selenium",
+   "src": "ciaaw-abridged",
+   "uncertainty": "0.008",
+   "value": "78.971",
+   "z": 34
+  },
+  "Sg": {
+   "halfLives": [
+    "14(8) min",
+    "16(4) min"
+   ],
+   "longestLived": 269,
+   "massNumbers": [
+    267,
+    269
+   ],
+   "name": "seaborgium",
+   "src": "ciaaw-radioactive",
+   "z": 106
+  },
+  "Si": {
+   "interval": [
+    "28.084",
+    "28.086"
+   ],
+   "name": "silicon",
+   "src": "ciaaw-abridged",
+   "uncertainty": "0.001",
+   "value": "28.085",
+   "z": 14
+  },
+  "Sm": {
+   "name": "samarium",
+   "src": "ciaaw-abridged",
+   "uncertainty": "0.02",
+   "value": "150.36",
+   "z": 62
+  },
+  "Sn": {
+   "name": "tin",
+   "src": "ciaaw-abridged",
+   "uncertainty": "0.01",
+   "value": "118.71",
+   "z": 50
+  },
+  "Sr": {
+   "name": "strontium",
+   "src": "ciaaw-abridged",
+   "uncertainty": "0.01",
+   "value": "87.62",
+   "z": 38
+  },
+  "Ta": {
+   "name": "tantalum",
+   "src": "ciaaw-abridged",
+   "uncertainty": "0.01",
+   "value": "180.95",
+   "z": 73
+  },
+  "Tb": {
+   "name": "terbium",
+   "src": "ciaaw-abridged",
+   "uncertainty": "0.01",
+   "value": "158.93",
+   "z": 65
+  },
+  "Tc": {
+   "halfLives": [
+    "4.21(16) Ma",
+    "4.2(3) Ma"
+   ],
+   "longestLived": 97,
+   "massNumbers": [
+    97,
+    98
+   ],
+   "name": "technetium",
+   "src": "ciaaw-radioactive",
+   "z": 43
+  },
+  "Te": {
+   "name": "tellurium",
+   "src": "ciaaw-abridged",
+   "uncertainty": "0.03",
+   "value": "127.60",
+   "z": 52
+  },
+  "Th": {
+   "name": "thorium",
+   "src": "ciaaw-abridged",
+   "uncertainty": "0.01",
+   "value": "232.04",
+   "z": 90
+  },
+  "Ti": {
+   "name": "titanium",
+   "src": "ciaaw-abridged",
+   "uncertainty": "0.001",
+   "value": "47.867",
+   "z": 22
+  },
+  "Tl": {
+   "interval": [
+    "204.382",
+    "204.385"
+   ],
+   "name": "thallium",
+   "src": "ciaaw-abridged",
+   "uncertainty": "0.01",
+   "value": "204.38",
+   "z": 81
+  },
+  "Tm": {
+   "name": "thulium",
+   "src": "ciaaw-abridged",
+   "uncertainty": "0.01",
+   "value": "168.93",
+   "z": 69
+  },
+  "Ts": {
+   "halfLives": [
+    "70(30) ms"
+   ],
+   "longestLived": 294,
+   "massNumbers": [
+    294
+   ],
+   "name": "tennessine",
+   "src": "ciaaw-radioactive",
+   "z": 117
+  },
+  "U": {
+   "name": "uranium",
+   "src": "ciaaw-abridged",
+   "uncertainty": "0.01",
+   "value": "238.03",
+   "z": 92
+  },
+  "V": {
+   "name": "vanadium",
+   "src": "ciaaw-abridged",
+   "uncertainty": "0.001",
+   "value": "50.942",
+   "z": 23
+  },
+  "W": {
+   "name": "tungsten",
+   "src": "ciaaw-abridged",
+   "uncertainty": "0.01",
+   "value": "183.84",
+   "z": 74
+  },
+  "Xe": {
+   "name": "xenon",
+   "src": "ciaaw-abridged",
+   "uncertainty": "0.01",
+   "value": "131.29",
+   "z": 54
+  },
+  "Y": {
+   "name": "yttrium",
+   "src": "ciaaw-abridged",
+   "uncertainty": "0.001",
+   "value": "88.906",
+   "z": 39
+  },
+  "Yb": {
+   "name": "ytterbium",
+   "src": "ciaaw-abridged",
+   "uncertainty": "0.02",
+   "value": "173.05",
+   "z": 70
+  },
+  "Zn": {
+   "name": "zinc",
+   "src": "ciaaw-abridged",
+   "uncertainty": "0.02",
+   "value": "65.38",
+   "z": 30
+  },
+  "Zr": {
+   "name": "zirconium",
+   "src": "ciaaw-abridged",
+   "uncertainty": "0.003",
+   "value": "91.222",
+   "z": 40
+  }
+ },
+ "note": "value and uncertainty: abridged standard atomic weight. interval: the standard atomic weight interval (14 elements); for these the abridged value replaces the former conventional atomic weight (Prohaska et al. 2022, section on Table 1, columns 7 and 8). massNumbers: elements with no standard atomic weight; mass numbers and half-lives of the most stable known isotopes, in CIAAW's order (several are listed where the half-lives agree within their uncertainties); longestLived: the one with the longest stated half-life",
+ "sources": {
+  "ciaaw-abridged": {
+   "citation": "CIAAW. Abridged Standard Atomic Weights 2024. CIAAW. Standard Atomic Weights 2024; Prohaska T et al. Standard atomic weights of the elements 2021 (IUPAC Technical Report). Pure Appl Chem 2022;94(5):573-600. doi:10.1515/pac-2019-0603",
+   "retrieved": "2026-12-04",
+   "sha256": "f9e9554471749c55a624aec55151922470a7f4104c62811eb194fed9731b907d",
+   "url": "https://www.ciaaw.org/abridged-atomic-weights.htm"
+  },
+  "ciaaw-radioactive": {
+   "citation": "CIAAW. Radioactive elements: most stable known isotopes, from the 2026 Nubase evaluation",
+   "retrieved": "2026-12-04",
+   "sha256": "19d2865c242e595f4673d4efc6ac387f6717075e4f5bb2fb36c9930e8fa168ae",
+   "url": "https://www.ciaaw.org/radioactive-elements.htm"
+  },
+  "ciaaw-standard": {
+   "citation": "CIAAW. Standard Atomic Weights 2024; Prohaska T et al. Standard atomic weights of the elements 2021 (IUPAC Technical Report). Pure Appl Chem 2022;94(5):573-600. doi:10.1515/pac-2019-0603",
+   "retrieved": "2026-12-04",
+   "sha256": "b48282594b1fb01eee3cbc9d469ce5e3483b628157ea1b09ede33e3476895cf2",
+   "url": "https://www.ciaaw.org/atomic-weights.htm"
+  }
+ }
+}

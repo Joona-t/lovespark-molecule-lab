@@ -1,0 +1,18 @@
+{
+ "elements": {
+  "Lr": {
+   "config": "[Rn] 5f14 7s2 7p1",
+   "nist": "[Rn].5f14.7s2.7p",
+   "src": "nist-asd-lr"
+  }
+ },
+ "note": "Ground-state configuration of the neutral atom, used where PubChem's table differs from NIST (lawrencium only, by script against all 108 NIST rows during the 2026-12-04 audit)",
+ "sources": {
+  "nist-asd-lr": {
+   "citation": "Kramida A, Ralchenko Yu, Reader J and NIST ASD Team (2024). NIST Atomic Spectra Database (ver. 5.12). doi:10.18434/T4W30F",
+   "retrieved": "2026-12-04",
+   "sha256": "4c05dbb006e03b9279cdbcfab2e5356d0443566b85ee48111c3fbeb83a2c595e",
+   "url": "https://physics.nist.gov/cgi-bin/ASD/ie.pl?spectra=Lr+I&units=1&format=1&at_num_out=on&sp_name_out=on&ion_charge_out=on&el_name_out=on&shells_out=on&conf_out=on&level_out=on&e_out=0&biblio=on"
+  }
+ }
+}

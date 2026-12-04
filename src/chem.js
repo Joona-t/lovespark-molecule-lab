@@ -29,10 +29,13 @@ export function parseSDF(text, known) {
     const l = lines[4 + na + i];
     bonds.push({ a: parseInt(l.slice(0, 3), 10) - 1, b: parseInt(l.slice(3, 6), 10) - 1, order: parseInt(l.slice(6, 9), 10) });
   }
+  // property lines: M  CHG (charge), M  ISO (mass number of an isotope label), M  RAD (2 = one unpaired electron)
+  const FIELD = { 'M  CHG': 'q', 'M  ISO': 'iso', 'M  RAD': 'rad' };
   for (let i = 4 + na + nb; i < lines.length && !lines[i].startsWith('M  END'); i++) {
-    if (!lines[i].startsWith('M  CHG')) continue;
-    const t = lines[i].slice(9).trim().split(/\s+/).map(Number);        // atom, charge, atom, charge, ...
-    for (let k = 0; k + 1 < t.length; k += 2) if (Number.isInteger(t[k + 1]) && atoms[t[k] - 1]) atoms[t[k] - 1].q = t[k + 1];
+    const field = FIELD[lines[i].slice(0, 6)];
+    if (!field) continue;
+    const t = lines[i].slice(9).trim().split(/\s+/).map(Number);        // atom, value, atom, value, ...
+    for (let k = 0; k + 1 < t.length; k += 2) if (Number.isInteger(t[k + 1]) && atoms[t[k] - 1]) atoms[t[k] - 1][field] = t[k + 1];
   }
   const cid = /> <PUBCHEM_COMPOUND_CID>\r?\n(\d+)/.exec(text);
   const flat = atoms.every(a => a.z === 0);
@@ -53,6 +56,7 @@ export function checkModel(model, known) {
   for (const a of model.atoms) {
     if (!a || typeof a.el !== 'string' || !known.has(a.el)) throw new BadRecord(`unknown element ${JSON.stringify(a?.el)}`);
     if (![a.x, a.y, a.z].every(Number.isFinite)) throw new BadRecord(`a ${a.el} atom has no usable position`);
+    if (a.iso != null && !(Number.isInteger(a.iso) && a.iso >= 1 && a.iso <= 400)) throw new BadRecord(`a ${a.el} atom has an isotope label that is not a mass number`);
   }
   for (const b of model.bonds) {
     if (!b || !Number.isInteger(b.a) || !Number.isInteger(b.b) || b.a < 0 || b.b < 0 || b.a >= n || b.b >= n || b.a === b.b) throw new BadRecord('a bond joins atoms that are not there');
@@ -78,39 +82,108 @@ export function rescaleFlat(model) {
 
 export const dist = (p, q) => Math.hypot(p.x - q.x, p.y - q.y, p.z - q.z);
 
-/** Atom counts in Hill order: carbon, hydrogen, then the rest alphabetically (all alphabetical when there is no carbon). */
-export function hillFormula(atoms) {
-  const n = Object.create(null);
-  for (const a of atoms) n[a.el] = (n[a.el] || 0) + 1;
-  const els = Object.keys(n).sort();
-  const order = n.C ? ['C', ...(n.H ? ['H'] : []), ...els.filter(e => e !== 'C' && e !== 'H')] : els;
-  return order.map(el => ({ el, n: n[el] }));
+/**
+ * Atom counts in Hill order: carbon, hydrogen, then the rest alphabetically (all alphabetical when there is no carbon).
+ * With isotopes: atoms carrying an isotope label (a.iso, from M  ISO) are counted apart, after the unlabelled atoms of
+ * the same element: heavy water is [{ el: 'H', n: 2, iso: 2 }, { el: 'O', n: 1 }]. Without, isotopes are ignored: the
+ * composition by element, which is what a formula search compares.
+ */
+export function hillFormula(atoms, isotopes = false) {
+  const n = new Map();
+  for (const a of atoms) { const k = isotopes && a.iso ? `${a.el}#${a.iso}` : a.el; n.set(k, (n.get(k) || 0) + 1); }
+  const els = [...new Set([...n.keys()].map(k => k.split('#')[0]))].sort();
+  const order = els.includes('C') ? ['C', ...(els.includes('H') ? ['H'] : []), ...els.filter(e => e !== 'C' && e !== 'H')] : els;
+  return order.flatMap(el => [...n.keys()].filter(k => k.split('#')[0] === el).sort((p, q) => (+p.split('#')[1] || 0) - (+q.split('#')[1] || 0))
+    .map(k => (k.includes('#') ? { el, n: n.get(k), iso: +k.split('#')[1] } : { el, n: n.get(k) })));
 }
-export const formulaText = parts => parts.map(p => p.el + (p.n > 1 ? p.n : '')).join('');
+export const formulaText = parts => parts.map(p => (p.iso ? `[${p.iso}${p.el}]` : p.el) + (p.n > 1 ? p.n : '')).join('');
 
-/** Molar mass in g/mol from the element table ({ symbol: { mass } }); null if an element is missing. */
+/** Molar mass in g/mol from the element table ({ symbol: { mass } }); null if an element is missing. An isotope label counts its mass number. */
 export function molarMass(parts, bySymbol) {
   let m = 0;
-  for (const p of parts) { const e = own(bySymbol, p.el); if (!e || e.mass == null) return null; m += e.mass * p.n; }
+  for (const p of parts) { const e = own(bySymbol, p.el); if (!e || e.mass == null) return null; m += (p.iso || e.mass) * p.n; }
   return m;
 }
 
-/** Number of separate pieces (2 for a drawn Na+ and Cl-, 1 for a molecule). */
-export function pieces(model) {
+/**
+ * The molar mass as the page shows it: rounded to the least precise atomic weight used, at most 2 decimals
+ * (PbO is 223.2: lead's weight is known to 0.1). Approximate when a weight is a mass number: an element with no standard
+ * atomic weight ([98] for technetium) or an isotope label. { value, text: '223.2 g/mol', approx } or null.
+ */
+export function molarMassText(parts, bySymbol) {
+  const value = molarMass(parts, bySymbol);
+  if (value == null) return null;
+  let digits = 2, approx = false;
+  for (const p of parts) {
+    const e = own(bySymbol, p.el), d = p.iso ? 0 : e.massDecimals ?? 2;
+    if (p.iso || e.massKind === 'mass-number') approx = true;
+    digits = Math.min(digits, d);
+  }
+  const text = `${value.toLocaleString('en', { minimumFractionDigits: digits, maximumFractionDigits: digits })} g/mol`;
+  return { value, text: approx ? `about ${text}` : text, approx };
+}
+
+/** The separate pieces of a drawing: lists of atom indices (two for a drawn Na+ and Cl-, one for a molecule). */
+export function components(model) {
   const parent = model.atoms.map((_, i) => i);
   const find = i => (parent[i] === i ? i : (parent[i] = find(parent[i])));
   for (const b of model.bonds) parent[find(b.a)] = find(b.b);
-  return new Set(parent.map((_, i) => find(i))).size;
+  const groups = new Map();
+  model.atoms.forEach((_, i) => { const r = find(i); if (!groups.has(r)) groups.set(r, []); groups.get(r).push(i); });
+  return [...groups.values()];
+}
+export const pieces = model => components(model).length;
+
+const TRANSITION = new Set(['Sc', 'Ti', 'V', 'Cr', 'Mn', 'Fe', 'Co', 'Ni', 'Cu', 'Zn', 'Y', 'Zr', 'Nb', 'Mo', 'Tc', 'Ru', 'Rh', 'Pd', 'Ag', 'Cd',
+  'Hf', 'Ta', 'W', 'Re', 'Os', 'Ir', 'Pt', 'Au', 'Hg', 'Rf', 'Db', 'Sg', 'Bh', 'Hs', 'Mt', 'Ds', 'Rg', 'Cn']);
+/**
+ * What the pieces of a drawing are, for the notes under it:
+ *   ions      at least two separate pieces each carry a net charge (a salt: Na+ and Cl-)
+ *   formal    a piece with no net charge has atoms with charges (nitrobenzene's N+ and O-, ozone)
+ *   neutral   number of pieces with no net charge, when there are several pieces (water of crystallisation, ferrocene)
+ *   metalApart a transition metal atom is drawn as a piece of its own with no charge: the record leaves out its bonds
+ *   unpaired  atoms marked with one unpaired electron (M  RAD 2)
+ */
+export function pieceFacts(model) {
+  const parts = components(model), net = parts.map(p => p.reduce((s, i) => s + (model.atoms[i].q || 0), 0));
+  const charged = net.filter(q => q !== 0).length;
+  return {
+    pieces: parts.length,
+    ions: charged >= 2,
+    formal: parts.some((p, k) => net[k] === 0 && p.some(i => model.atoms[i].q)),
+    neutral: parts.length > 1 ? net.filter(q => q === 0).length : 0,
+    metalApart: parts.length > 1 && parts.some((p, k) => p.length === 1 && net[k] === 0 && TRANSITION.has(model.atoms[p[0]].el)),
+    unpaired: model.atoms.filter(a => a.rad === 2).length,
+  };
+}
+
+/** True when the drawing has a ring whose bonds alternate single and double (benzene as PubChem draws it). */
+export function alternatingRing(model) {
+  const adj = model.atoms.map(() => []);
+  for (const b of model.bonds) if (b.order === 1 || b.order === 2) { adj[b.a].push([b.b, b.order]); adj[b.b].push([b.a, b.order]); }
+  // walk paths that alternate 1, 2, 1, 2 ... from each atom; a path back to the start with an even length is such a ring
+  const walk = (start, at, last, len, seen) => {
+    for (const [next, order] of adj[at]) {
+      if (order === last) continue;
+      if (next === start && len + 1 >= 4 && (len + 1) % 2 === 0) return true;
+      if (seen.has(next) || len >= 8) continue;
+      seen.add(next);
+      if (walk(start, next, order, len + 1, seen)) return true;
+      seen.delete(next);
+    }
+    return false;
+  };
+  return model.atoms.some((_, i) => walk(i, i, 0, 0, new Set([i])));
 }
 
 /** Plain-language summary, used as the text alternative to the 3D picture. */
 export function describe(model, bySymbol) {
-  const parts = hillFormula(model.atoms);
-  const name = p => `${p.n} ${(own(bySymbol, p.el)?.name || p.el).toLowerCase()}`;
+  const parts = hillFormula(model.atoms, true);
+  const name = p => `${p.n} ${p.iso ? `${(own(bySymbol, p.el)?.name || p.el).toLowerCase()}-${p.iso}` : (own(bySymbol, p.el)?.name || p.el).toLowerCase()}`;
   const total = model.atoms.length;
-  const orders = [0, 0, 0, 0];
-  for (const b of model.bonds) orders[Math.min(b.order, 3)]++;
-  const kinds = [[1, 'single'], [2, 'double'], [3, 'triple']].filter(([o]) => orders[o]).map(([o, w]) => `${orders[o]} ${w}`);
+  const orders = { 1: 0, 2: 0, 3: 0, 4: 0, other: 0 };
+  for (const b of model.bonds) orders[[1, 2, 3, 4].includes(b.order) ? b.order : 'other']++;   // SDF bond type 4 is aromatic
+  const kinds = [[1, 'single'], [2, 'double'], [3, 'triple'], [4, 'aromatic'], ['other', 'of another kind']].filter(([o]) => orders[o]).map(([o, w]) => `${orders[o]} ${w}`);
   const bonds = model.bonds.length ? `${model.bonds.length} bond${model.bonds.length === 1 ? '' : 's'} drawn (${kinds.join(', ')})` : 'no bonds drawn';
   return `${total} atom${total === 1 ? '' : 's'}: ${parts.map(name).join(', ')}. ${bonds[0].toUpperCase()}${bonds.slice(1)}.`;
 }
@@ -131,14 +204,16 @@ export const CUBIC = {
 export const latticeLabel = type => (type === 'hcp' ? 'hexagonal close-packed' : CUBIC[type]?.label || type);
 
 /**
- * Build n x n x n cells of a crystal. spec: { type, a, species: [A] or [A, B], cOverA (hcp only) }.
- * Returns a model with lines (the cell outline), nn (nearest-neighbour distance, A) and hetero.
+ * Build n x n x n cells of a crystal. spec: { type, a, species: [A] or [A, B], cOverA (hcp only) }, or for a crystal drawn
+ * from its published cell { type: 'cell', cell, sites, pairs, complete, nn } (see buildCell). a may be the text the
+ * source writes ('6.6000'). Returns a model with lines (the cell outline), nn (nearest-neighbour distance, A) and hetero.
  */
 export function buildLattice(spec, n = 1) {
-  if (spec.type === 'hcp') return buildHcp(spec, n);
+  if (spec.type === 'cell') return buildCell(spec, n);
+  if (spec.type === 'hcp') return buildHcp({ ...spec, a: +spec.a }, n);
   const def = CUBIC[spec.type];
   if (!def) throw new Error(`unknown lattice type ${spec.type}`);
-  const { a } = spec, atoms = [], eps = 1e-9, half = (n * a) / 2;
+  const a = +spec.a, atoms = [], eps = 1e-9, half = (n * a) / 2;
   def.basis.forEach((pts, s) => {
     const el = spec.species[Math.min(s, spec.species.length - 1)];
     for (let i = 0; i <= n; i++) for (let j = 0; j <= n; j++) for (let k = 0; k <= n; k++) for (const f of pts) {
@@ -177,6 +252,48 @@ function buildHcp(spec, n) {
   return { atoms, bonds: neighbours(atoms, Math.max(a, between), false, nn * 0.9), lines, nn, hetero: false, type: 'hcp', cells: n };
 }
 
+/** Cell edges as Cartesian vectors (rows): a along x, b in the xy plane (the same as tools/crystal.py). */
+export function cellMatrix({ a, b, c, alpha, beta, gamma }) {
+  const r = Math.PI / 180, cx = c * Math.cos(beta * r), cy = (c * (Math.cos(alpha * r) - Math.cos(beta * r) * Math.cos(gamma * r))) / Math.sin(gamma * r);
+  return [[a, 0, 0], [b * Math.cos(gamma * r), b * Math.sin(gamma * r), 0], [cx, cy, Math.sqrt(Math.max(0, c * c - cx * cx - cy * cy))]];
+}
+
+/**
+ * A crystal from its published cell: spec.cell (lengths in A, angles in degrees), spec.sites ([el, x, y, z], every atom
+ * of one cell in fractions of the edges), spec.pairs ([elA, elB, longest bond in A]: the only atoms joined), and
+ * spec.complete (elements whose every bonded neighbour is drawn, even past the block's edge, so a silicon in quartz
+ * always shows its 4 oxygens). n x n x n cells are tiled, atoms on the far faces included; the c edge is drawn upright.
+ */
+function buildCell(spec, n) {
+  const M = cellMatrix(spec.cell), eps = 1e-6;
+  const cart = f => [0, 1, 2].map(i => f[0] * M[0][i] + f[1] * M[1][i] + f[2] * M[2][i]);
+  const mid = cart([n / 2, n / 2, n / 2]);
+  const view = f => { const p = cart(f); return { x: p[0] - mid[0], y: p[2] - mid[2], z: -(p[1] - mid[1]) }; };   // c up: (x, y, z) -> (x, z, -y)
+  const species = [...new Set(spec.sites.map(s => s[0]))];
+  const limit = (p, q) => spec.pairs.find(([u, v]) => (u === p && v === q) || (u === q && v === p))?.[2];
+  const all = [];
+  for (let i = -1; i <= n; i++) for (let j = -1; j <= n; j++) for (let k = -1; k <= n; k++) for (const [el, x, y, z] of spec.sites) {
+    const f = [x + i, y + j, z + k];
+    all.push({ el, s: species.indexOf(el), f, inside: f.every(v => v >= -eps && v <= n + eps), ...view(f) });
+  }
+  const atoms = all.filter(p => p.inside);
+  const complete = new Set(spec.complete || []);
+  for (const p of atoms.filter(q => complete.has(q.el))) {
+    for (const q of all) {
+      const lim = limit(p.el, q.el);
+      if (!q.inside && !atoms.includes(q) && lim && dist(p, q) <= lim) atoms.push(q);
+    }
+  }
+  const bonds = [];
+  for (let i = 0; i < atoms.length; i++) for (let j = i + 1; j < atoms.length; j++) {
+    const lim = limit(atoms[i].el, atoms[j].el), d = lim && dist(atoms[i], atoms[j]);
+    if (lim && d > 0.1 && d <= lim) bonds.push({ a: i, b: j, order: 1 });
+  }
+  const lines = [], L = (p, q) => { const u = view(p), v = view(q); lines.push([[u.x, u.y, u.z], [v.x, v.y, v.z]]); };
+  for (let u = 0; u <= n; u++) for (let v = 0; v <= n; v++) { L([0, u, v], [n, u, v]); L([u, 0, v], [u, n, v]); L([u, v, 0], [u, v, n]); }
+  return { atoms: atoms.map(({ el, s, x, y, z }) => ({ el, s, x, y, z })), bonds, lines, nn: spec.nn, hetero: species.length > 1, type: 'cell', cells: n };
+}
+
 /** Bonds between atoms whose distance is the nearest-neighbour distance (within 3%), or between lo and hi when lo is given. */
 function neighbours(atoms, nn, hetero, lo) {
   const out = [], min = lo ?? nn * 0.97, max = nn * 1.03;
@@ -189,8 +306,11 @@ function neighbours(atoms, nn, hetero, lo) {
 }
 
 // ---------------------------------------------------------------- atoms
-/** Neutrons in an atom of average mass. Real atoms come as isotopes with different counts; this is the nearest whole number. */
-export const neutronsAverage = (mass, z) => (mass == null ? null : Math.max(0, Math.round(mass) - z));
+/**
+ * The nucleus drawn for an element: its most common natural isotope, or for an element with no stable isotope the
+ * longest-lived one (e.isotope from CIAAW, see tools/build_data.py). { A, neutrons, kind, label: 'nickel-58' }.
+ */
+export const isotopeOf = e => ({ A: e.isotope.A, neutrons: e.isotope.A - e.z, kind: e.isotope.kind, label: `${e.name.toLowerCase()}-${e.isotope.A}` });
 
 /**
  * Points filling a ball evenly, with no visible pattern: the R3 low-discrepancy sequence (Roberts, 2018) over a cube,
@@ -228,12 +348,14 @@ export const plainCase = (title, known = null) =>
   title.replace(/[A-Za-z]+/g, w => (/^[A-Z][a-z]{2,}$/.test(w) || (known && /^[A-Z][a-z]$/.test(w) && !known.has(w)) ? w.toLowerCase() : w));
 
 /**
- * PubChem formula-search rows ({ CID, Title, Charge, IsotopeAtomCount, CovalentUnitCount }) to at most max candidates
- * { label, cid }, in PubChem's order, plus more: true when some were left out by the cap.
+ * PubChem formula-search rows ({ CID, Title, Charge, IsotopeAtomCount, CovalentUnitCount, ConnectivitySMILES }) to at
+ * most max candidates { label, cid, conn, units, formal }, in PubChem's order, plus more: true when some were left out by the cap.
  * Left out: records without a whole-number CID, charged, isotope-labelled, nameless, over-long (> 60) and code-named (CID 123, SCHEMBL123) records; a
- * title that repeats an earlier one ("Water, sterile filtered" after "Water"); and mixtures of separate molecules
- * ("Cyclopropane--water (1/1)") whenever at least one record is a single molecule. With no single molecule at all
- * (salts like ClNa, hydrates like CuH10O9S) the multi-unit records are kept. No CovalentUnitCount counts as one unit (BUG-016).
+ * title that repeats an earlier one ("Water, sterile filtered" after "Water"); a record with the same connectivity as an
+ * earlier one (D-glucose and D-galactose differ only in 3D arrangement, which ConnectivitySMILES leaves out: the first is kept);
+ * and mixtures of separate molecules ("Cyclopropane--water (1/1)") whenever at least one record is a single molecule.
+ * With no single molecule at all (salts like ClNa, hydrates like CuH10O9S) the multi-unit records are kept.
+ * No CovalentUnitCount counts as one unit (BUG-016). formal: the connectivity has charged atoms in it ([O-][O+]=O).
  */
 export function pickCandidates(rows, max, known = null) {
   const named = rows.filter(p => { const t = p?.Title || ''; return p && Number.isSafeInteger(p.CID) && p.CID > 0 && typeof t === 'string' && !p.Charge && !p.IsotopeAtomCount && t && t.length <= 60 && !/^(CID \d+|SCHEMBL\d+)$/i.test(t); });
@@ -242,12 +364,22 @@ export function pickCandidates(rows, max, known = null) {
   const list = [];
   let more = false;
   for (const p of pool) {
-    const t = p.Title.toLowerCase();
+    const t = p.Title.toLowerCase(), conn = typeof p.ConnectivitySMILES === 'string' && p.ConnectivitySMILES ? p.ConnectivitySMILES : null;
     if (list.some(c => t === c.label.toLowerCase() || t.startsWith(c.label.toLowerCase() + ','))) continue;
+    if (conn && list.some(c => c.conn === conn)) continue;
     if (list.length >= max) { more = true; break; }
-    list.push({ label: plainCase(p.Title, known), cid: p.CID });
+    list.push({ label: plainCase(p.Title, known), cid: p.CID, conn, units: units(p), formal: !!conn && /\[[^\]]*[+-]/.test(conn) });
   }
   return { list, more };
+}
+
+/**
+ * Whether the word "isomers" is true of a list of candidates: at least two of them are single, uncharged molecules
+ * with different known connectivity. Salts, mixtures, zwitterion drawings and records whose connectivity is unknown do not count.
+ */
+export function areIsomers(cands) {
+  const conns = new Set(cands.filter(c => c.units === 1 && !c.formal && c.conn).map(c => c.conn));
+  return conns.size >= 2;
 }
 
 /** Names a person might type, reduced to one form: lower case, single spaces, no trailing dot. */
@@ -258,10 +390,13 @@ const SUBSCRIPTS = '₀₁₂₃₄₅₆₇₈₉';
 /** Limits on what a typed or linked formula may ask for: past these the page would freeze or draw nonsense. */
 export const FORMULA_LIMITS = { chars: 200, depth: 10, atoms: 10000 };
 
+const DOTS = '·.*•⋅∙';                                               // the hydrate dot as people type it
 /**
  * Compile a typed composition into atom counts: "C2H6O", "Ca(OH)2", "CuSO4·5H2O", "Fe2(SO4)3", "H₂O".
- * known: Set of valid element symbols. Returns { ok: true, counts: { C: 2, H: 6, O: 1 }, atoms: 9 }
- * or { ok: false, error: 'plain-language reason', at: character position }.
+ * known: Set of valid element symbols. Returns { ok: true, counts: { C: 2, H: 6, O: 1 }, atoms: 9, count: 1 }
+ * or { ok: false, error: 'plain-language reason', at: character position, hint?: 'heavy water' }.
+ * A number in front of the whole formula is a count of molecules, as in a balanced equation: "2H2O" is
+ * { counts: { H: 2, O: 1 }, count: 2 }, never H4O2. A number after a hydrate dot multiplies the part after it.
  * Refused before any work: more than 200 characters. Refused while compiling: brackets more than 10 deep, more than 10,000 atoms.
  */
 export function parseFormula(text, known) {
@@ -270,15 +405,17 @@ export function parseFormula(text, known) {
   const src = [...text.trim()].map(ch => (SUBSCRIPTS.includes(ch) ? String(SUBSCRIPTS.indexOf(ch)) : ch)).join('').replace(/\s+/g, '');
   if (!src) return { ok: false, error: 'Nothing typed.', at: 0 };
   let i = 0;
-  const fail = (error, at = i) => { throw Object.assign(new Error(error), { at }); };
+  const fail = (error, at = i, hint) => { throw Object.assign(new Error(error), { at, hint }); };
   const number = () => { const m = /^\d+/.exec(src.slice(i)); if (!m) return null; i += m[0].length; const n = +m[0]; if (n < 1 || n > 9999) fail(`The count ${m[0]} is out of range.`, i - m[0].length); return n; };
   const tooMany = () => fail(`That is more than ${maxAtoms.toLocaleString('en')} atoms, too many to draw.`);
   const add = (into, from, k) => { for (const [el, n] of Object.entries(from)) { into[el] = (into[el] || 0) + n * k; if (into[el] > maxAtoms) tooMany(); } };
   const CLOSE = { '(': ')', '[': ']' };
+  // a charge is written at the end: SO4-, NH4+, SO4 2-; anything after a + or - other than more of the charge is a hyphen
+  const isCharge = at => /^\d*[+-]+\d*$/.test(src.slice(at));
   function group(until, depth) {                                   // a run of elements and bracketed groups
     const counts = Object.create(null);
     let seen = 0;
-    while (i < src.length && src[i] !== until && !'·.*'.includes(src[i])) {
+    while (i < src.length && src[i] !== until && !DOTS.includes(src[i])) {
       const ch = src[i];
       if (ch === '(' || ch === '[') {
         if (depth >= maxDepth) fail(`Brackets inside brackets go more than ${maxDepth} deep here.`);
@@ -287,12 +424,16 @@ export function parseFormula(text, known) {
         i++; add(counts, inner, number() ?? 1);
       } else if (/[A-Z]/.test(ch)) {
         const two = src.slice(i, i + 2), sym = /^[A-Z][a-z]$/.test(two) && known.has(two) ? two : ch;
+        if ((sym === 'D' || sym === 'T') && !known.has(sym))
+          fail(`${sym} is a way of writing ${sym === 'D' ? 'deuterium (hydrogen-2)' : 'tritium (hydrogen-3)'}, an isotope of hydrogen. Formulas here use element symbols only, so type a name instead${sym === 'D' ? ', such as heavy water' : ''}.`, i, sym === 'D' ? 'heavy water' : undefined);
         if (!known.has(sym)) fail(`“${/^[A-Z][a-z]/.test(two) ? two : ch}” is not an element symbol.`);
         i += sym.length; add(counts, { [sym]: 1 }, number() ?? 1);
       } else if (ch === ')' || ch === ']') fail('This closing bracket has no opening bracket.');
       else if (/[a-z]/.test(ch)) fail(`Element symbols start with a capital letter (“${ch}” here).`);
       else if (/\d/.test(ch)) fail('A number has to follow an element or a bracket.');
-      else if (ch === '+' || ch === '-') fail('Charges are not supported yet: type the neutral composition.');
+      else if ((ch === '+' || ch === '-') && isCharge(i)) fail('Charges are not supported yet: type the neutral composition.');
+      else if (ch === '-') fail('Formulas here have no hyphens. For a bond drawn as a line, write the atoms together (C6H5CH3 for C6H5-CH3); for a hydrate, use a dot (CuSO4·5H2O).');
+      else if (ch === '^') fail('^ is how a charge is sometimes typed (SO4^2-). Charges are not supported yet: type the neutral composition, such as H2SO4.');
       else fail(`“${ch}” does not belong in a formula.`);
       seen++;
     }
@@ -301,35 +442,101 @@ export function parseFormula(text, known) {
   }
   try {
     const total = Object.create(null);
-    for (;;) {                                                     // parts joined by a dot: CuSO4·5H2O
-      const k = number() ?? 1;
-      add(total, group(null, 0), k);
+    let count = 1;
+    for (let part = 0; ; part++) {                                 // parts joined by a dot: CuSO4·5H2O
+      if (/^\d*\.\d/.test(src.slice(i)) && (part > 0 || /^\d+\.\d+[A-Z(]/.test(src.slice(i))))
+        fail('A fraction of a molecule per unit (as in CaSO4·0.5H2O) cannot be drawn as whole atoms. Double the unit instead, with brackets: (CaSO4)2·H2O.');
+      const k = number();
+      if (part === 0 && k != null) count = k;                     // a count of molecules, not a multiplier
+      add(total, group(null, 0), part === 0 ? 1 : k ?? 1);
       if (i >= src.length) break;
-      if ('·.*'.includes(src[i])) { i++; if (i >= src.length) fail('Something has to follow the dot.'); continue; }
+      if (DOTS.includes(src[i])) { i++; if (i >= src.length) fail('Something has to follow the dot.'); continue; }
       fail('This closing bracket has no opening bracket.');
     }
     const atoms = Object.values(total).reduce((s, n) => s + n, 0);
     if (atoms > maxAtoms) tooMany();
-    return { ok: true, counts: { ...total }, atoms };
+    return { ok: true, counts: { ...total }, atoms, count };
   } catch (e) {
     if (e.at == null) throw e;
-    return { ok: false, error: e.message, at: e.at };
+    return { ok: false, error: e.message, at: e.at, ...(e.hint ? { hint: e.hint } : {}) };
   }
 }
 
-/** Atom counts ({ C: 2, H: 6 }) as Hill-ordered parts [{ el, n }], the order formulas are written and searched in. */
+/** The formula with a leading count of molecules taken off: "2H2O" -> "H2O" (what is drawn). */
+export const withoutCount = text => text.trim().replace(/^\d+(?=[A-Z(\[])/, '');
+
+/**
+ * A formula typed all in lower case ("h2o", "nacl"), read with capitals: the reading that compiles with the most
+ * element symbols, or null. "h2o" -> "H2O", "nacl" -> "NaCl", "co" -> "CO" (two symbols beat cobalt's one).
+ */
+export function capitalReading(text, known) {
+  const t = text.trim();
+  if (!t || /[A-Z]/.test(t) || !/^[a-z0-9()[\]·.*•⋅∙]+$/.test(t)) return null;
+  const memo = new Map();
+  const best = i => {                                               // best reading of t from position i: [symbols, text] or null
+    if (i === t.length) return [0, ''];
+    if (memo.has(i)) return memo.get(i);
+    let out = null;
+    if (!/[a-z]/.test(t[i])) { const r = best(i + 1); out = r && [r[0], t[i] + r[1]]; }
+    else for (const len of [1, 2]) {
+      const sym = t[i].toUpperCase() + t.slice(i + 1, i + len);
+      if (sym.length !== len || !known.has(sym)) continue;
+      const r = best(i + len);
+      if (r && (!out || r[0] + 1 > out[0])) out = [r[0] + 1, sym + r[1]];
+    }
+    memo.set(i, out);
+    return out;
+  };
+  const r = best(0);
+  return r && parseFormula(r[1], known).ok ? r[1] : null;
+}
+
+/** Atom counts ({ C: 2, H: 6 }) as Hill-ordered parts [{ el, n }], the order formulas are searched in. */
 export function hillParts(counts) {
   const els = Object.keys(counts).sort();
   const order = counts.C ? ['C', ...(counts.H ? ['H'] : []), ...els.filter(e => e !== 'C' && e !== 'H')] : els;
   return order.map(el => ({ el, n: counts[el] }));
 }
 
-// ---------------------------------------------------------------- text for the facts panel
-/** An ion's charge as superscript text: 1 -> "⁺", -2 -> "²⁻", 3 -> "³⁺". */
-export const sup = q => (Math.abs(q) > 1 ? ['', '', '²', '³', '⁴'][Math.abs(q)] || Math.abs(q) : '') + (q > 0 ? '⁺' : '⁻');
+/**
+ * The order to show a formula in when nobody wrote it: a compound of two elements without carbon follows the IUPAC
+ * Red Book (2005) rule IR-2.15.3.1, the element met later in Table VI written first (e.seq is its place in that
+ * table): NaCl, H2O, NH3, OF2. Anything else is Hill order, and says so. -> { parts, hill: true | false }.
+ */
+export function displayParts(counts, bySymbol) {
+  const els = Object.keys(counts);
+  if (els.length === 2 && !counts.C && els.every(el => own(bySymbol, el)?.seq != null)) {
+    const order = els.sort((p, q) => own(bySymbol, q).seq - own(bySymbol, p).seq);
+    return { parts: order.map(el => ({ el, n: counts[el] })), hill: false };
+  }
+  return { parts: hillParts(counts), hill: els.length > 1 };
+}
 
-/** A temperature in kelvin with its Celsius value: 1811 -> "1811 K (1538 °C)"; no value -> "—". */
-export const celsiusText = k => (k == null ? '—' : `${k} K (${(k - 273.15).toFixed(0)} °C)`);
+/**
+ * A typed formula as pieces of text with subscripts, the way it was typed: "CuSO4·5H2O" ->
+ * [CuSO, sub 4, ·5H, sub 2, O]. A count in front of the formula is dropped (it is said in words), and a count after a dot stays full size.
+ */
+export function typedParts(text) {
+  const t = withoutCount(text).replace(/\s+/g, '').replace(/[₀-₉]/g, ch => String(SUBSCRIPTS.indexOf(ch)));
+  const out = [];
+  for (const m of t.matchAll(/(?<=[A-Za-z)\]])\d+|[^\d]+|\d+/g)) out.push(/^\d+$/.test(m[0]) && m.index > 0 && /[A-Za-z)\]]/.test(t[m.index - 1]) ? { sub: m[0] } : { text: m[0] });
+  return out;
+}
+
+// ---------------------------------------------------------------- text for the facts panel
+const SUPERSCRIPTS = '⁰¹²³⁴⁵⁶⁷⁸⁹';
+/** Digits as superscript text: 12 -> "¹²" (mass numbers, charges). */
+export const supDigits = v => String(v).replace(/\d/g, d => SUPERSCRIPTS[d]);
+/** An ion's charge as superscript text: 1 -> "⁺", -2 -> "²⁻", 3 -> "³⁺", 5 -> "⁵⁺". */
+export const sup = q => (Math.abs(q) > 1 ? supDigits(Math.abs(q)) : '') + (q > 0 ? '⁺' : '⁻');
+
+/** A temperature in kelvin with its Celsius value: 1811 -> "1811 K (1538 °C)", 20.28 -> "20.28 K (−253 °C)"; no value -> "—".
+ * The minus is U+2212, and a value that rounds to zero is "0 °C", never "-0 °C". */
+export const celsiusText = k => {
+  if (k == null) return '—';
+  const x = k - 273.15, c = Math.sign(x) * Math.round(Math.abs(x));   // half away from zero, as toFixed does
+  return `${k} K (${c < 0 ? '−' + -c : c === 0 ? 0 : c} °C)`;
+};
 
 /** "[Ar]4s2 3d6" -> [{ text: '[Ar] ' }, { text: '4s', sup: '2' }, { text: ' ' }, { text: '3d', sup: '6' }]: the page writes sup as a superscript. */
 export function configParts(config) {

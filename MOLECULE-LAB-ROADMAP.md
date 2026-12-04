@@ -8,7 +8,7 @@ Everything below is a proposal. Nothing here is promised, and Joona decides the 
 
 ### 1. Crystal views for the elements without one
 
-42 of the 118 elements have no "as found in nature" view: 28 with no crystal data, 13 with a crystal type the lab does not draw yet, and mercury, a liquid. A first step is the common complex structures (for example the rhombohedral and orthorhombic ones). The data would come from a cited crystallographic source and go through `tools/build_data.py`.
+43 of the 118 elements have no "pure element" view: 23 with nothing known about the solid, 18 with a crystal type the lab does not draw yet, caesium (no record whose cell matches its density) and mercury, a liquid. Since 0.2.0 any published cell can be drawn (graphite, selenium, tellurium, α-lanthanum and quartz already are), so a first step is COD records for the common complex structures (for example the rhombohedral and orthorhombic ones). The data would come from a cited crystallographic source and go through `tools/build_data.py`.
 
 - **Done when:** the remaining elements show a structure or a clear reason, and the layout check covers one of each new type.
 

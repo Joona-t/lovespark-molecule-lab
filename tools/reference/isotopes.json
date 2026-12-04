@@ -1,0 +1,1234 @@
+{
+ "elements": {
+  "Ac": {
+   "A": 227,
+   "kind": "longest-lived",
+   "src": "ciaaw-radioactive"
+  },
+  "Ag": {
+   "A": 107,
+   "abundance": "0.518 39(8)",
+   "fraction": 0.51839,
+   "kind": "most-common",
+   "natural": [
+    107,
+    109
+   ],
+   "src": "ciaaw-isotopic"
+  },
+  "Al": {
+   "A": 27,
+   "abundance": "1",
+   "fraction": 1.0,
+   "kind": "most-common",
+   "natural": [
+    27
+   ],
+   "src": "ciaaw-isotopic"
+  },
+  "Am": {
+   "A": 243,
+   "kind": "longest-lived",
+   "src": "ciaaw-radioactive"
+  },
+  "Ar": {
+   "A": 40,
+   "abundance": "[0.936, 1.000]",
+   "fraction": 0.968,
+   "kind": "most-common",
+   "natural": [
+    36,
+    38,
+    40
+   ],
+   "src": "ciaaw-isotopic"
+  },
+  "As": {
+   "A": 75,
+   "abundance": "1",
+   "fraction": 1.0,
+   "kind": "most-common",
+   "natural": [
+    75
+   ],
+   "src": "ciaaw-isotopic"
+  },
+  "At": {
+   "A": 210,
+   "kind": "longest-lived",
+   "src": "ciaaw-radioactive"
+  },
+  "Au": {
+   "A": 197,
+   "abundance": "1",
+   "fraction": 1.0,
+   "kind": "most-common",
+   "natural": [
+    197
+   ],
+   "src": "ciaaw-isotopic"
+  },
+  "B": {
+   "A": 11,
+   "abundance": "[0.796, 0.811]",
+   "fraction": 0.8035,
+   "kind": "most-common",
+   "natural": [
+    10,
+    11
+   ],
+   "src": "ciaaw-isotopic"
+  },
+  "Ba": {
+   "A": 138,
+   "abundance": "0.7170(29)",
+   "fraction": 0.717,
+   "kind": "most-common",
+   "natural": [
+    130,
+    132,
+    134,
+    135,
+    136,
+    137,
+    138
+   ],
+   "src": "ciaaw-isotopic"
+  },
+  "Be": {
+   "A": 9,
+   "abundance": "1",
+   "fraction": 1.0,
+   "kind": "most-common",
+   "natural": [
+    9
+   ],
+   "src": "ciaaw-isotopic"
+  },
+  "Bh": {
+   "A": 270,
+   "kind": "longest-lived",
+   "src": "ciaaw-radioactive"
+  },
+  "Bi": {
+   "A": 209,
+   "abundance": "1",
+   "fraction": 1.0,
+   "kind": "most-common",
+   "natural": [
+    209
+   ],
+   "src": "ciaaw-isotopic"
+  },
+  "Bk": {
+   "A": 247,
+   "kind": "longest-lived",
+   "src": "ciaaw-radioactive"
+  },
+  "Br": {
+   "A": 79,
+   "abundance": "[0.505, 0.508]",
+   "fraction": 0.5065,
+   "kind": "most-common",
+   "natural": [
+    79,
+    81
+   ],
+   "src": "ciaaw-isotopic"
+  },
+  "C": {
+   "A": 12,
+   "abundance": "[0.9884, 0.9904]",
+   "fraction": 0.9894,
+   "kind": "most-common",
+   "natural": [
+    12,
+    13
+   ],
+   "src": "ciaaw-isotopic"
+  },
+  "Ca": {
+   "A": 40,
+   "abundance": "0.969 41(156)",
+   "fraction": 0.96941,
+   "kind": "most-common",
+   "natural": [
+    40,
+    42,
+    43,
+    44,
+    46,
+    48
+   ],
+   "src": "ciaaw-isotopic"
+  },
+  "Cd": {
+   "A": 114,
+   "abundance": "0.287 54(81)",
+   "fraction": 0.28754,
+   "kind": "most-common",
+   "natural": [
+    106,
+    108,
+    110,
+    111,
+    112,
+    113,
+    114,
+    116
+   ],
+   "src": "ciaaw-isotopic"
+  },
+  "Ce": {
+   "A": 140,
+   "abundance": "0.884 50(51)",
+   "fraction": 0.8845,
+   "kind": "most-common",
+   "natural": [
+    136,
+    138,
+    140,
+    142
+   ],
+   "src": "ciaaw-isotopic"
+  },
+  "Cf": {
+   "A": 251,
+   "kind": "longest-lived",
+   "src": "ciaaw-radioactive"
+  },
+  "Cl": {
+   "A": 35,
+   "abundance": "[0.755, 0.761]",
+   "fraction": 0.758,
+   "kind": "most-common",
+   "natural": [
+    35,
+    37
+   ],
+   "src": "ciaaw-isotopic"
+  },
+  "Cm": {
+   "A": 247,
+   "kind": "longest-lived",
+   "src": "ciaaw-radioactive"
+  },
+  "Cn": {
+   "A": 286,
+   "kind": "longest-lived",
+   "src": "ciaaw-radioactive"
+  },
+  "Co": {
+   "A": 59,
+   "abundance": "1",
+   "fraction": 1.0,
+   "kind": "most-common",
+   "natural": [
+    59
+   ],
+   "src": "ciaaw-isotopic"
+  },
+  "Cr": {
+   "A": 52,
+   "abundance": "0.837 89(18)",
+   "fraction": 0.83789,
+   "kind": "most-common",
+   "natural": [
+    50,
+    52,
+    53,
+    54
+   ],
+   "src": "ciaaw-isotopic"
+  },
+  "Cs": {
+   "A": 133,
+   "abundance": "1",
+   "fraction": 1.0,
+   "kind": "most-common",
+   "natural": [
+    133
+   ],
+   "src": "ciaaw-isotopic"
+  },
+  "Cu": {
+   "A": 63,
+   "abundance": "0.6915(15)",
+   "fraction": 0.6915,
+   "kind": "most-common",
+   "natural": [
+    63,
+    65
+   ],
+   "src": "ciaaw-isotopic"
+  },
+  "Db": {
+   "A": 268,
+   "kind": "longest-lived",
+   "src": "ciaaw-radioactive"
+  },
+  "Ds": {
+   "A": 282,
+   "kind": "longest-lived",
+   "src": "ciaaw-radioactive"
+  },
+  "Dy": {
+   "A": 164,
+   "abundance": "0.282 60(54)",
+   "fraction": 0.2826,
+   "kind": "most-common",
+   "natural": [
+    156,
+    158,
+    160,
+    161,
+    162,
+    163,
+    164
+   ],
+   "src": "ciaaw-isotopic"
+  },
+  "Er": {
+   "A": 166,
+   "abundance": "0.335 03(36)",
+   "fraction": 0.33503,
+   "kind": "most-common",
+   "natural": [
+    162,
+    164,
+    166,
+    167,
+    168,
+    170
+   ],
+   "src": "ciaaw-isotopic"
+  },
+  "Es": {
+   "A": 252,
+   "kind": "longest-lived",
+   "src": "ciaaw-radioactive"
+  },
+  "Eu": {
+   "A": 153,
+   "abundance": "0.5219(6)",
+   "fraction": 0.5219,
+   "kind": "most-common",
+   "natural": [
+    151,
+    153
+   ],
+   "src": "ciaaw-isotopic"
+  },
+  "F": {
+   "A": 19,
+   "abundance": "1",
+   "fraction": 1.0,
+   "kind": "most-common",
+   "natural": [
+    19
+   ],
+   "src": "ciaaw-isotopic"
+  },
+  "Fe": {
+   "A": 56,
+   "abundance": "0.917 54(106)",
+   "fraction": 0.91754,
+   "kind": "most-common",
+   "natural": [
+    54,
+    56,
+    57,
+    58
+   ],
+   "src": "ciaaw-isotopic"
+  },
+  "Fl": {
+   "A": 291,
+   "kind": "longest-lived",
+   "src": "ciaaw-radioactive"
+  },
+  "Fm": {
+   "A": 257,
+   "kind": "longest-lived",
+   "src": "ciaaw-radioactive"
+  },
+  "Fr": {
+   "A": 223,
+   "kind": "longest-lived",
+   "src": "ciaaw-radioactive"
+  },
+  "Ga": {
+   "A": 69,
+   "abundance": "0.601 08(50)",
+   "fraction": 0.60108,
+   "kind": "most-common",
+   "natural": [
+    69,
+    71
+   ],
+   "src": "ciaaw-isotopic"
+  },
+  "Gd": {
+   "A": 158,
+   "abundance": "0.248 20(20)",
+   "fraction": 0.2482,
+   "kind": "most-common",
+   "natural": [
+    152,
+    154,
+    155,
+    156,
+    157,
+    158,
+    160
+   ],
+   "src": "ciaaw-isotopic"
+  },
+  "Ge": {
+   "A": 74,
+   "abundance": "0.3652(12)",
+   "fraction": 0.3652,
+   "kind": "most-common",
+   "natural": [
+    70,
+    72,
+    73,
+    74,
+    76
+   ],
+   "src": "ciaaw-isotopic"
+  },
+  "H": {
+   "A": 1,
+   "abundance": "[0.999 72, 0.999 99]",
+   "fraction": 0.999855,
+   "kind": "most-common",
+   "natural": [
+    1,
+    2
+   ],
+   "src": "ciaaw-isotopic"
+  },
+  "He": {
+   "A": 4,
+   "abundance": "0.999 998(2)",
+   "fraction": 0.999998,
+   "kind": "most-common",
+   "natural": [
+    3,
+    4
+   ],
+   "src": "ciaaw-isotopic"
+  },
+  "Hf": {
+   "A": 180,
+   "abundance": "0.3512(16)",
+   "fraction": 0.3512,
+   "kind": "most-common",
+   "natural": [
+    174,
+    176,
+    177,
+    178,
+    179,
+    180
+   ],
+   "src": "ciaaw-isotopic"
+  },
+  "Hg": {
+   "A": 202,
+   "abundance": "0.2974(13)",
+   "fraction": 0.2974,
+   "kind": "most-common",
+   "natural": [
+    196,
+    198,
+    199,
+    200,
+    201,
+    202,
+    204
+   ],
+   "src": "ciaaw-isotopic"
+  },
+  "Ho": {
+   "A": 165,
+   "abundance": "1",
+   "fraction": 1.0,
+   "kind": "most-common",
+   "natural": [
+    165
+   ],
+   "src": "ciaaw-isotopic"
+  },
+  "Hs": {
+   "A": 271,
+   "kind": "longest-lived",
+   "src": "ciaaw-radioactive"
+  },
+  "I": {
+   "A": 127,
+   "abundance": "1",
+   "fraction": 1.0,
+   "kind": "most-common",
+   "natural": [
+    127
+   ],
+   "src": "ciaaw-isotopic"
+  },
+  "In": {
+   "A": 115,
+   "abundance": "0.957 19(52)",
+   "fraction": 0.95719,
+   "kind": "most-common",
+   "natural": [
+    113,
+    115
+   ],
+   "src": "ciaaw-isotopic"
+  },
+  "Ir": {
+   "A": 193,
+   "abundance": "0.6277(9)",
+   "fraction": 0.6277,
+   "kind": "most-common",
+   "natural": [
+    191,
+    193
+   ],
+   "src": "ciaaw-isotopic"
+  },
+  "K": {
+   "A": 39,
+   "abundance": "0.932 581(44)",
+   "fraction": 0.932581,
+   "kind": "most-common",
+   "natural": [
+    39,
+    40,
+    41
+   ],
+   "src": "ciaaw-isotopic"
+  },
+  "Kr": {
+   "A": 84,
+   "abundance": "0.569 87(15)",
+   "fraction": 0.56987,
+   "kind": "most-common",
+   "natural": [
+    78,
+    80,
+    82,
+    83,
+    84,
+    86
+   ],
+   "src": "ciaaw-isotopic"
+  },
+  "La": {
+   "A": 139,
+   "abundance": "0.999 1119(71)",
+   "fraction": 0.999112,
+   "kind": "most-common",
+   "natural": [
+    138,
+    139
+   ],
+   "src": "ciaaw-isotopic"
+  },
+  "Li": {
+   "A": 7,
+   "abundance": "[0.922, 0.981]",
+   "fraction": 0.9515,
+   "kind": "most-common",
+   "natural": [
+    6,
+    7
+   ],
+   "src": "ciaaw-isotopic"
+  },
+  "Lr": {
+   "A": 266,
+   "kind": "longest-lived",
+   "src": "ciaaw-radioactive"
+  },
+  "Lu": {
+   "A": 175,
+   "abundance": "0.974 14(5)",
+   "fraction": 0.97414,
+   "kind": "most-common",
+   "natural": [
+    175,
+    176
+   ],
+   "src": "ciaaw-isotopic"
+  },
+  "Lv": {
+   "A": 293,
+   "kind": "longest-lived",
+   "src": "ciaaw-radioactive"
+  },
+  "Mc": {
+   "A": 286,
+   "kind": "longest-lived",
+   "src": "ciaaw-radioactive"
+  },
+  "Md": {
+   "A": 258,
+   "kind": "longest-lived",
+   "src": "ciaaw-radioactive"
+  },
+  "Mg": {
+   "A": 24,
+   "abundance": "[0.7888, 0.7905]",
+   "fraction": 0.78965,
+   "kind": "most-common",
+   "natural": [
+    24,
+    25,
+    26
+   ],
+   "src": "ciaaw-isotopic"
+  },
+  "Mn": {
+   "A": 55,
+   "abundance": "1",
+   "fraction": 1.0,
+   "kind": "most-common",
+   "natural": [
+    55
+   ],
+   "src": "ciaaw-isotopic"
+  },
+  "Mo": {
+   "A": 98,
+   "abundance": "0.242 92(80)",
+   "fraction": 0.24292,
+   "kind": "most-common",
+   "natural": [
+    92,
+    94,
+    95,
+    96,
+    97,
+    98,
+    100
+   ],
+   "src": "ciaaw-isotopic"
+  },
+  "Mt": {
+   "A": 276,
+   "kind": "longest-lived",
+   "src": "ciaaw-radioactive"
+  },
+  "N": {
+   "A": 14,
+   "abundance": "[0.995 78, 0.996 63]",
+   "fraction": 0.996205,
+   "kind": "most-common",
+   "natural": [
+    14,
+    15
+   ],
+   "src": "ciaaw-isotopic"
+  },
+  "Na": {
+   "A": 23,
+   "abundance": "1",
+   "fraction": 1.0,
+   "kind": "most-common",
+   "natural": [
+    23
+   ],
+   "src": "ciaaw-isotopic"
+  },
+  "Nb": {
+   "A": 93,
+   "abundance": "1",
+   "fraction": 1.0,
+   "kind": "most-common",
+   "natural": [
+    93
+   ],
+   "src": "ciaaw-isotopic"
+  },
+  "Nd": {
+   "A": 142,
+   "abundance": "0.271 52(40)",
+   "fraction": 0.27152,
+   "kind": "most-common",
+   "natural": [
+    142,
+    143,
+    144,
+    145,
+    146,
+    148,
+    150
+   ],
+   "src": "ciaaw-isotopic"
+  },
+  "Ne": {
+   "A": 20,
+   "abundance": "0.9048(3)",
+   "fraction": 0.9048,
+   "kind": "most-common",
+   "natural": [
+    20,
+    21,
+    22
+   ],
+   "src": "ciaaw-isotopic"
+  },
+  "Nh": {
+   "A": 286,
+   "kind": "longest-lived",
+   "src": "ciaaw-radioactive"
+  },
+  "Ni": {
+   "A": 58,
+   "abundance": "0.680 769(190)",
+   "fraction": 0.680769,
+   "kind": "most-common",
+   "natural": [
+    58,
+    60,
+    61,
+    62,
+    64
+   ],
+   "src": "ciaaw-isotopic"
+  },
+  "No": {
+   "A": 259,
+   "kind": "longest-lived",
+   "src": "ciaaw-radioactive"
+  },
+  "Np": {
+   "A": 237,
+   "kind": "longest-lived",
+   "src": "ciaaw-radioactive"
+  },
+  "O": {
+   "A": 16,
+   "abundance": "[0.997 38, 0.997 76]",
+   "fraction": 0.99757,
+   "kind": "most-common",
+   "natural": [
+    16,
+    17,
+    18
+   ],
+   "src": "ciaaw-isotopic"
+  },
+  "Og": {
+   "A": 295,
+   "kind": "longest-lived",
+   "src": "ciaaw-radioactive"
+  },
+  "Os": {
+   "A": 192,
+   "abundance": "0.4078(32)",
+   "fraction": 0.4078,
+   "kind": "most-common",
+   "natural": [
+    184,
+    186,
+    187,
+    188,
+    189,
+    190,
+    192
+   ],
+   "src": "ciaaw-isotopic"
+  },
+  "P": {
+   "A": 31,
+   "abundance": "1",
+   "fraction": 1.0,
+   "kind": "most-common",
+   "natural": [
+    31
+   ],
+   "src": "ciaaw-isotopic"
+  },
+  "Pa": {
+   "A": 231,
+   "abundance": "1",
+   "fraction": 1.0,
+   "kind": "most-common",
+   "natural": [
+    231
+   ],
+   "src": "ciaaw-isotopic"
+  },
+  "Pb": {
+   "A": 208,
+   "abundance": "[0.0338, 0.9775]",
+   "fraction": 0.50565,
+   "kind": "most-common",
+   "natural": [
+    204,
+    206,
+    207,
+    208
+   ],
+   "src": "ciaaw-isotopic"
+  },
+  "Pd": {
+   "A": 106,
+   "abundance": "0.2733(3)",
+   "fraction": 0.2733,
+   "kind": "most-common",
+   "natural": [
+    102,
+    104,
+    105,
+    106,
+    108,
+    110
+   ],
+   "src": "ciaaw-isotopic"
+  },
+  "Pm": {
+   "A": 145,
+   "kind": "longest-lived",
+   "src": "ciaaw-radioactive"
+  },
+  "Po": {
+   "A": 209,
+   "kind": "longest-lived",
+   "src": "ciaaw-radioactive"
+  },
+  "Pr": {
+   "A": 141,
+   "abundance": "1",
+   "fraction": 1.0,
+   "kind": "most-common",
+   "natural": [
+    141
+   ],
+   "src": "ciaaw-isotopic"
+  },
+  "Pt": {
+   "A": 195,
+   "abundance": "0.337 75(240)",
+   "fraction": 0.33775,
+   "kind": "most-common",
+   "natural": [
+    190,
+    192,
+    194,
+    195,
+    196,
+    198
+   ],
+   "src": "ciaaw-isotopic"
+  },
+  "Pu": {
+   "A": 244,
+   "kind": "longest-lived",
+   "src": "ciaaw-radioactive"
+  },
+  "Ra": {
+   "A": 226,
+   "kind": "longest-lived",
+   "src": "ciaaw-radioactive"
+  },
+  "Rb": {
+   "A": 85,
+   "abundance": "0.7217(2)",
+   "fraction": 0.7217,
+   "kind": "most-common",
+   "natural": [
+    85,
+    87
+   ],
+   "src": "ciaaw-isotopic"
+  },
+  "Re": {
+   "A": 187,
+   "abundance": "0.6260(5)",
+   "fraction": 0.626,
+   "kind": "most-common",
+   "natural": [
+    185,
+    187
+   ],
+   "src": "ciaaw-isotopic"
+  },
+  "Rf": {
+   "A": 267,
+   "kind": "longest-lived",
+   "src": "ciaaw-radioactive"
+  },
+  "Rg": {
+   "A": 282,
+   "kind": "longest-lived",
+   "src": "ciaaw-radioactive"
+  },
+  "Rh": {
+   "A": 103,
+   "abundance": "1",
+   "fraction": 1.0,
+   "kind": "most-common",
+   "natural": [
+    103
+   ],
+   "src": "ciaaw-isotopic"
+  },
+  "Rn": {
+   "A": 222,
+   "kind": "longest-lived",
+   "src": "ciaaw-radioactive"
+  },
+  "Ru": {
+   "A": 102,
+   "abundance": "0.3155(14)",
+   "fraction": 0.3155,
+   "kind": "most-common",
+   "natural": [
+    96,
+    98,
+    99,
+    100,
+    101,
+    102,
+    104
+   ],
+   "src": "ciaaw-isotopic"
+  },
+  "S": {
+   "A": 32,
+   "abundance": "[0.9441, 0.9529]",
+   "fraction": 0.9485,
+   "kind": "most-common",
+   "natural": [
+    32,
+    33,
+    34,
+    36
+   ],
+   "src": "ciaaw-isotopic"
+  },
+  "Sb": {
+   "A": 121,
+   "abundance": "0.5721(5)",
+   "fraction": 0.5721,
+   "kind": "most-common",
+   "natural": [
+    121,
+    123
+   ],
+   "src": "ciaaw-isotopic"
+  },
+  "Sc": {
+   "A": 45,
+   "abundance": "1",
+   "fraction": 1.0,
+   "kind": "most-common",
+   "natural": [
+    45
+   ],
+   "src": "ciaaw-isotopic"
+  },
+  "Se": {
+   "A": 80,
+   "abundance": "0.4980(36)",
+   "fraction": 0.498,
+   "kind": "most-common",
+   "natural": [
+    74,
+    76,
+    77,
+    78,
+    80,
+    82
+   ],
+   "src": "ciaaw-isotopic"
+  },
+  "Sg": {
+   "A": 269,
+   "kind": "longest-lived",
+   "src": "ciaaw-radioactive"
+  },
+  "Si": {
+   "A": 28,
+   "abundance": "[0.921 91, 0.923 18]",
+   "fraction": 0.922545,
+   "kind": "most-common",
+   "natural": [
+    28,
+    29,
+    30
+   ],
+   "src": "ciaaw-isotopic"
+  },
+  "Sm": {
+   "A": 152,
+   "abundance": "0.2674(9)",
+   "fraction": 0.2674,
+   "kind": "most-common",
+   "natural": [
+    144,
+    147,
+    148,
+    149,
+    150,
+    152,
+    154
+   ],
+   "src": "ciaaw-isotopic"
+  },
+  "Sn": {
+   "A": 120,
+   "abundance": "0.3258(9)",
+   "fraction": 0.3258,
+   "kind": "most-common",
+   "natural": [
+    112,
+    114,
+    115,
+    116,
+    117,
+    118,
+    119,
+    120,
+    122,
+    124
+   ],
+   "src": "ciaaw-isotopic"
+  },
+  "Sr": {
+   "A": 88,
+   "abundance": "0.8258(35)",
+   "fraction": 0.8258,
+   "kind": "most-common",
+   "natural": [
+    84,
+    86,
+    87,
+    88
+   ],
+   "src": "ciaaw-isotopic"
+  },
+  "Ta": {
+   "A": 181,
+   "abundance": "0.999 8824(23)",
+   "fraction": 0.999882,
+   "kind": "most-common",
+   "natural": [
+    180,
+    181
+   ],
+   "src": "ciaaw-isotopic"
+  },
+  "Tb": {
+   "A": 159,
+   "abundance": "1",
+   "fraction": 1.0,
+   "kind": "most-common",
+   "natural": [
+    159
+   ],
+   "src": "ciaaw-isotopic"
+  },
+  "Tc": {
+   "A": 97,
+   "kind": "longest-lived",
+   "src": "ciaaw-radioactive"
+  },
+  "Te": {
+   "A": 130,
+   "abundance": "0.3408(62)",
+   "fraction": 0.3408,
+   "kind": "most-common",
+   "natural": [
+    120,
+    122,
+    123,
+    124,
+    125,
+    126,
+    128,
+    130
+   ],
+   "src": "ciaaw-isotopic"
+  },
+  "Th": {
+   "A": 232,
+   "abundance": "0.9998(2)",
+   "fraction": 0.9998,
+   "kind": "most-common",
+   "natural": [
+    230,
+    232
+   ],
+   "src": "ciaaw-isotopic"
+  },
+  "Ti": {
+   "A": 48,
+   "abundance": "0.7372(3)",
+   "fraction": 0.7372,
+   "kind": "most-common",
+   "natural": [
+    46,
+    47,
+    48,
+    49,
+    50
+   ],
+   "src": "ciaaw-isotopic"
+  },
+  "Tl": {
+   "A": 205,
+   "abundance": "[0.7041, 0.7056]",
+   "fraction": 0.70485,
+   "kind": "most-common",
+   "natural": [
+    203,
+    205
+   ],
+   "src": "ciaaw-isotopic"
+  },
+  "Tm": {
+   "A": 169,
+   "abundance": "1",
+   "fraction": 1.0,
+   "kind": "most-common",
+   "natural": [
+    169
+   ],
+   "src": "ciaaw-isotopic"
+  },
+  "Ts": {
+   "A": 294,
+   "kind": "longest-lived",
+   "src": "ciaaw-radioactive"
+  },
+  "U": {
+   "A": 238,
+   "abundance": "0.992 742(10)",
+   "fraction": 0.992742,
+   "kind": "most-common",
+   "natural": [
+    234,
+    235,
+    238
+   ],
+   "src": "ciaaw-isotopic"
+  },
+  "V": {
+   "A": 51,
+   "abundance": "0.997 50(10)",
+   "fraction": 0.9975,
+   "kind": "most-common",
+   "natural": [
+    50,
+    51
+   ],
+   "src": "ciaaw-isotopic"
+  },
+  "W": {
+   "A": 184,
+   "abundance": "0.3064(2)",
+   "fraction": 0.3064,
+   "kind": "most-common",
+   "natural": [
+    180,
+    182,
+    183,
+    184,
+    186
+   ],
+   "src": "ciaaw-isotopic"
+  },
+  "Xe": {
+   "A": 132,
+   "abundance": "0.269 09(55)",
+   "fraction": 0.26909,
+   "kind": "most-common",
+   "natural": [
+    124,
+    126,
+    128,
+    129,
+    130,
+    131,
+    132,
+    134,
+    136
+   ],
+   "src": "ciaaw-isotopic"
+  },
+  "Y": {
+   "A": 89,
+   "abundance": "1",
+   "fraction": 1.0,
+   "kind": "most-common",
+   "natural": [
+    89
+   ],
+   "src": "ciaaw-isotopic"
+  },
+  "Yb": {
+   "A": 174,
+   "abundance": "0.318 96(26)",
+   "fraction": 0.31896,
+   "kind": "most-common",
+   "natural": [
+    168,
+    170,
+    171,
+    172,
+    173,
+    174,
+    176
+   ],
+   "src": "ciaaw-isotopic"
+  },
+  "Zn": {
+   "A": 64,
+   "abundance": "0.4917(75)",
+   "fraction": 0.4917,
+   "kind": "most-common",
+   "natural": [
+    64,
+    66,
+    67,
+    68,
+    70
+   ],
+   "src": "ciaaw-isotopic"
+  },
+  "Zr": {
+   "A": 90,
+   "abundance": "0.5147(6)",
+   "fraction": 0.5147,
+   "kind": "most-common",
+   "natural": [
+    90,
+    91,
+    92,
+    94,
+    96
+   ],
+   "src": "ciaaw-isotopic"
+  }
+ },
+ "note": "A: mass number of the most abundant natural isotope (fraction: the representative abundance, or the middle of CIAAW's interval), or for elements with no standard atomic weight the isotope with the longest half-life among those CIAAW lists as most stable",
+ "sources": {
+  "ciaaw-isotopic": {
+   "citation": "CIAAW. Isotopic Compositions of the Elements 2024 (representative isotopic composition)",
+   "retrieved": "2026-12-04",
+   "sha256": "1ab770a48bb539d26ad2992a94b4c60d51743058b67f106796b754cd5035423b",
+   "url": "https://www.ciaaw.org/isotopic-abundances.htm"
+  },
+  "ciaaw-radioactive": {
+   "citation": "CIAAW. Radioactive elements: most stable known isotopes, from the 2026 Nubase evaluation",
+   "retrieved": "2026-12-04",
+   "sha256": "19d2865c242e595f4673d4efc6ac387f6717075e4f5bb2fb36c9930e8fa168ae",
+   "url": "https://www.ciaaw.org/radioactive-elements.htm"
+  }
+ }
+}

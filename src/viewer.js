@@ -1,5 +1,5 @@
 // The 3D stage. One renderer draws three kinds of model:
-//   { kind: 'structure', atoms, bonds, lines?, nn?, hetero? }   a molecule or a block of crystal
+//   { kind: 'structure', atoms, bonds, lines?, nn?, hetero?, radii? }   a molecule or a block of crystal (radii: ionic radius in A per element, for a salt)
 //   { kind: 'atom', z, neutrons, shells }                        nucleus and electron shells (Bohr picture)
 //   { kind: 'gas', el, count }                                   single atoms, far apart
 // It renders only when something changed (or while something is moving), so an idle page costs nothing.
@@ -11,6 +11,11 @@ export const PARTICLE = { proton: '#ff6fbe', neutron: '#cdbfe0', electron: '#7fe
 const RING = '#ffffff', CELL = '#ffb6d5';
 const UP = new THREE.Vector3(0, 1, 0), tmpM = new THREE.Matrix4(), tmpQ = new THREE.Quaternion(), tmpS = new THREE.Vector3(), tmpC = new THREE.Color();
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
+const FALLBACK = '#b0a0b8';
+/** A colour three.js reads exactly ("#rrggbb"); anything else (a missing or 4-digit value) is drawn in the fallback grey, never the previous atom's colour. */
+export const safeColor = c => (typeof c === 'string' && /^#[0-9a-fA-F]{6}$/.test(c) ? c : FALLBACK);
+/** Sticks drawn for a bond: 2 for double, 3 for triple, 1 for everything else (an aromatic bond, type 4, is one stick, never three). */
+export const sticksFor = order => (order === 2 || order === 3 ? order : 1);
 
 export class Viewer {
   /** stage: element holding a <canvas>. look: { colorOf(el) -> '#hex', radiusOf(el) -> van der Waals radius in pm or null }. */
@@ -62,7 +67,7 @@ export class Viewer {
   /** part names what the instances are, for stats(): 'atoms', 'nucleons' or 'electrons'. */
   spheres(list, part) {
     const mesh = new THREE.InstancedMesh(this.sphere, this.solid, list.length);
-    mesh.userData.part = part;
+    mesh.userData.part = part; mesh.userData.els = list.map(s => s.el ?? null);
     list.forEach((s, i) => {
       mesh.setMatrixAt(i, tmpM.compose(new THREE.Vector3(s.x, s.y, s.z), tmpQ.identity(), tmpS.setScalar(s.r)));
       mesh.setColorAt(i, tmpC.set(s.color));
@@ -87,13 +92,16 @@ export class Viewer {
   }
 
   buildStructure(m) {
-    const { colorOf, radiusOf } = this.look, crystal = m.nn != null;
-    const ball = this.style === 'ball' || m.hetero;                // equal touching spheres would misdraw a salt, so salts stay ball-and-stick
+    const { radiusOf } = this.look, colorOf = el => safeColor(this.look.colorOf(el)), crystal = m.nn != null;
+    // a crystal of two kinds of atom can fill space only when each kind has its own size: a salt with its ionic radii.
+    // Without them (quartz) it stays ball-and-stick, since equal spheres would misdraw it.
+    const ball = this.style === 'ball' || (m.hetero && !m.radii);
     this.drawnStyle = ball ? 'ball' : 'fill';
     const centre = new THREE.Vector3();
     if (!crystal) { for (const a of m.atoms) centre.add(new THREE.Vector3(a.x, a.y, a.z)); centre.multiplyScalar(1 / m.atoms.length); }
     const pos = m.atoms.map(a => new THREE.Vector3(a.x, a.y, a.z).sub(centre));
     const rOf = a => {
+      if (m.radii?.[a.el]) return ball ? m.radii[a.el] * 0.5 : m.radii[a.el];   // ions: Shannon's radius, half size among the sticks
       const vdw = (radiusOf(a.el) ?? 190) / 100;
       if (!ball) return crystal ? m.nn / 2 : vdw;
       return crystal ? Math.min(clamp(vdw * 0.27, 0.3, 0.62), m.nn * 0.27) : clamp(vdw * 0.27, 0.27, 0.6);
@@ -105,7 +113,7 @@ export class Viewer {
       for (const b of m.bonds) { near[b.a].push(b.b); near[b.b].push(b.a); }
       const list = [], dir = new THREE.Vector3(), n = new THREE.Vector3(), off = new THREE.Vector3();
       for (const b of m.bonds) {
-        const A = pos[b.a], B = pos[b.b], order = clamp(b.order || 1, 1, 3);
+        const A = pos[b.a], B = pos[b.b], order = sticksFor(b.order);
         dir.subVectors(B, A).normalize();
         // side-by-side sticks of a double or triple bond lie in the plane of a neighbouring bond, as they are drawn on paper
         const c = near[b.a].find(i => i !== b.b) ?? near[b.b].find(i => i !== b.a);
@@ -167,7 +175,7 @@ export class Viewer {
 
   buildGas(m) {
     const r = ((this.look.radiusOf(m.el) ?? 190) / 100) * 0.6, pts = gasPoints(m.count, 17, 5.5);
-    const balls = pts.map(p => ({ x: p[0], y: p[1], z: p[2], r, color: this.look.colorOf(m.el), el: m.el }));
+    const balls = pts.map(p => ({ x: p[0], y: p[1], z: p[2], r, color: safeColor(this.look.colorOf(m.el)), el: m.el }));
     this.spheres(balls, 'atoms');
     this.drawnStyle = 'ball';
     if (this.labels) this.addLabels(balls);
@@ -264,7 +272,8 @@ export class Viewer {
     gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, px);
     let lit = 0, minX = w, maxX = -1, minY = h, maxY = -1;
     for (let y = 0; y < h; y += 2) for (let x = 0; x < w; x += 2) if (px[(y * w + x) * 4 + 3] > 8) { lit++; if (x < minX) minX = x; if (x > maxX) maxX = x; if (y < minY) minY = y; if (y > maxY) maxY = y; }
-    const drawn = { spheres: 0, atoms: 0, nucleons: 0, protons: 0, neutrons: 0, electrons: 0, sticks: 0, labels: 0, style: this.drawnStyle ?? null };
+    // radii: the largest drawn radius of each element's balls, read back from the instance matrices
+    const drawn = { spheres: 0, atoms: 0, nucleons: 0, protons: 0, neutrons: 0, electrons: 0, sticks: 0, labels: 0, style: this.drawnStyle ?? null, radii: {} };
     const same = (a, i, c) => Math.abs(a[i * 3] - c.r) < 1e-4 && Math.abs(a[i * 3 + 1] - c.g) < 1e-4 && Math.abs(a[i * 3 + 2] - c.b) < 1e-4;
     const proton = new THREE.Color(PARTICLE.proton), neutron = new THREE.Color(PARTICLE.neutron);
     this.root.traverse(o => {
@@ -273,7 +282,15 @@ export class Viewer {
       const part = o.userData.part;
       if (part === 'sticks') { drawn.sticks += o.count; return; }
       drawn.spheres += o.count;
-      if (part === 'atoms') drawn.atoms += o.count;
+      if (part === 'atoms') {
+        drawn.atoms += o.count;
+        for (let i = 0; i < o.count; i++) {
+          const el = o.userData.els?.[i];
+          if (!el) continue;
+          o.getMatrixAt(i, tmpM); const r = Math.round(tmpS.setFromMatrixScale(tmpM).x * 1000) / 1000;
+          drawn.radii[el] = Math.max(drawn.radii[el] ?? 0, r);
+        }
+      }
       else if (part === 'electrons') drawn.electrons += o.count;
       else if (part === 'nucleons') {
         drawn.nucleons += o.count;
@@ -283,7 +300,7 @@ export class Viewer {
     });
     const m = this.model || {};
     const model = { kind: m.kind ?? null, atoms: m.atoms?.length ?? (m.kind === 'gas' ? m.count : 0), bonds: m.bonds?.length ?? 0,
-      orderSum: (m.bonds || []).reduce((s, b) => s + clamp(b.order || 1, 1, 3), 0),
+      orderSum: (m.bonds || []).reduce((s, b) => s + sticksFor(b.order), 0),
       z: m.kind === 'atom' ? m.z : null, neutrons: m.kind === 'atom' ? m.neutrons : null,
       electrons: m.kind === 'atom' ? m.shells.reduce((s, n) => s + n, 0) : 0, labelsAsked: !!this.labels, styleAsked: this.style };
     return { kind: m.kind, drawn, model, coverage: lit / ((w * h) / 4),

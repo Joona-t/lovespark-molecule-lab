@@ -1,0 +1,206 @@
+{
+  "PropertyTable": {
+    "Properties": [
+      {
+        "CID": 1118,
+        "ConnectivitySMILES": "OS(=O)(=O)O",
+        "Charge": 0,
+        "IsotopeAtomCount": 0,
+        "CovalentUnitCount": 1,
+        "Title": "Sulfuric Acid"
+      },
+      {
+        "CID": 5152822,
+        "ConnectivitySMILES": "[OH2+]S(=O)(=O)[O-]",
+        "Charge": 0,
+        "IsotopeAtomCount": 0,
+        "CovalentUnitCount": 1,
+        "Title": "Grossman's sealer"
+      },
+      {
+        "CID": 22066174,
+        "ConnectivitySMILES": "[H+].[H+].[O-]S(=O)(=O)[O-]",
+        "Charge": 0,
+        "IsotopeAtomCount": 0,
+        "CovalentUnitCount": 3,
+        "Title": "Hydron;sulfate"
+      },
+      {
+        "CID": 172995039,
+        "ConnectivitySMILES": "[H+].OS(=O)(=O)[O-]",
+        "Charge": 0,
+        "IsotopeAtomCount": 0,
+        "CovalentUnitCount": 2,
+        "Title": "Schembl6657"
+      },
+      {
+        "CID": 160992,
+        "ConnectivitySMILES": "OS(=O)(=O)O",
+        "Charge": 0,
+        "IsotopeAtomCount": 2,
+        "CovalentUnitCount": 1,
+        "Title": "Sulfuric acid-d2"
+      },
+      {
+        "CID": 23035042,
+        "ConnectivitySMILES": "O.O=S(=O)=O",
+        "Charge": 0,
+        "IsotopeAtomCount": 0,
+        "CovalentUnitCount": 2,
+        "Title": "Sulfur trioxide monohydrate"
+      },
+      {
+        "CID": 61463,
+        "ConnectivitySMILES": "OOS(=O)O",
+        "Charge": 0,
+        "IsotopeAtomCount": 0,
+        "CovalentUnitCount": 1,
+        "Title": "Schembl1700995"
+      },
+      {
+        "CID": 71374,
+        "ConnectivitySMILES": "OS(=O)(=O)O",
+        "Charge": 0,
+        "IsotopeAtomCount": 1,
+        "CovalentUnitCount": 1,
+        "Title": "Schembl29739887"
+      },
+      {
+        "CID": 11557308,
+        "ConnectivitySMILES": "OS(=O)(=O)O",
+        "Charge": 0,
+        "IsotopeAtomCount": 4,
+        "CovalentUnitCount": 1,
+        "Title": "Schembl1331051"
+      },
+      {
+        "CID": 20977777,
+        "ConnectivitySMILES": "OS(=O)(=O)O",
+        "Charge": 0,
+        "IsotopeAtomCount": 1,
+        "CovalentUnitCount": 1,
+        "Title": "Schembl5536406"
+      },
+      {
+        "CID": 57486019,
+        "ConnectivitySMILES": "OOOOS",
+        "Charge": 0,
+        "IsotopeAtomCount": 0,
+        "CovalentUnitCount": 1,
+        "Title": "Schembl12198203"
+      },
+      {
+        "CID": 58782677,
+        "ConnectivitySMILES": "O[SH+](=O)O[O-]",
+        "Charge": 0,
+        "IsotopeAtomCount": 0,
+        "CovalentUnitCount": 1,
+        "Title": "CID 58782677"
+      },
+      {
+        "CID": 71309784,
+        "ConnectivitySMILES": "OS(=O)(=O)O",
+        "Charge": 0,
+        "IsotopeAtomCount": 1,
+        "CovalentUnitCount": 1,
+        "Title": "CID 71309784"
+      },
+      {
+        "CID": 71309929,
+        "ConnectivitySMILES": "OS(=O)(=O)O",
+        "Charge": 0,
+        "IsotopeAtomCount": 1,
+        "CovalentUnitCount": 1,
+        "Title": "CID 71309929"
+      },
+      {
+        "CID": 151551506,
+        "ConnectivitySMILES": "OS(=O)(=O)O",
+        "Charge": 0,
+        "IsotopeAtomCount": 1,
+        "CovalentUnitCount": 1,
+        "Title": "CID 151551506"
+      },
+      {
+        "CID": 153695682,
+        "ConnectivitySMILES": "OS(=O)(=O)O",
+        "Charge": 0,
+        "IsotopeAtomCount": 1,
+        "CovalentUnitCount": 1,
+        "Title": "CID 153695682"
+      },
+      {
+        "CID": 154102034,
+        "ConnectivitySMILES": "OOSOO",
+        "Charge": 0,
+        "IsotopeAtomCount": 0,
+        "CovalentUnitCount": 1,
+        "Title": "Schembl9775652"
+      },
+      {
+        "CID": 160362363,
+        "ConnectivitySMILES": "OS(=O)(=O)O",
+        "Charge": 0,
+        "IsotopeAtomCount": 1,
+        "CovalentUnitCount": 1,
+        "Title": "CID 160362363"
+      },
+      {
+        "CID": 161949234,
+        "ConnectivitySMILES": "OO.O=S=O",
+        "Charge": 0,
+        "IsotopeAtomCount": 0,
+        "CovalentUnitCount": 2,
+        "Title": "Schembl9456700"
+      },
+      {
+        "CID": 173028358,
+        "ConnectivitySMILES": "OS1(OO1)O",
+        "Charge": 0,
+        "IsotopeAtomCount": 0,
+        "CovalentUnitCount": 1,
+        "Title": "Schembl1052086"
+      },
+      {
+        "CID": 173381721,
+        "ConnectivitySMILES": "OOOSO",
+        "Charge": 0,
+        "IsotopeAtomCount": 0,
+        "CovalentUnitCount": 1,
+        "Title": "Schembl10060639"
+      },
+      {
+        "CID": 18761022,
+        "ConnectivitySMILES": "O.[O-]S(=O)[O-]",
+        "Charge": -2,
+        "IsotopeAtomCount": 0,
+        "CovalentUnitCount": 2,
+        "Title": "Sulfite hydrate"
+      },
+      {
+        "CID": 71309215,
+        "ConnectivitySMILES": "OS(=O)(=O)O",
+        "Charge": 0,
+        "IsotopeAtomCount": 4,
+        "CovalentUnitCount": 1,
+        "Title": "CID 71309215"
+      },
+      {
+        "CID": 160252184,
+        "ConnectivitySMILES": "OS(=O)(=O)O",
+        "Charge": 0,
+        "IsotopeAtomCount": 1,
+        "CovalentUnitCount": 1,
+        "Title": "CID 160252184"
+      },
+      {
+        "CID": 173156571,
+        "ConnectivitySMILES": "OS(=O)(=O)O",
+        "Charge": 0,
+        "IsotopeAtomCount": 1,
+        "CovalentUnitCount": 1,
+        "Title": "CID 173156571"
+      }
+    ]
+  }
+}

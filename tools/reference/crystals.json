@@ -1,0 +1,580 @@
+{
+ "crystals": {
+  "C": {
+   "a": "3.566986(15)",
+   "aseDensity": 3.5068,
+   "authors": "Hom, T.; Kiszenick, W.; Post, B.",
+   "c": "3.566986(15)",
+   "cifSha256": "fc43316d0cc970f009039e6b3581482931a1f95a28c6682e745478f603180ffe",
+   "cod": 9011997,
+   "doi": "10.1107/S0021889875010965",
+   "firstpage": "457",
+   "formula": "C",
+   "journal": "Journal of Applied Crystallography",
+   "lastpage": "458",
+   "listedDensity": 2.267,
+   "spaceGroups": [
+    227
+   ],
+   "temperature": "298.15",
+   "title": "Accurate lattice constants from multiple reflection mesurements II. lattice constants of germanium, silicon and diamond Sample: at T = 25 C",
+   "type": "diamond",
+   "url": "http://qiserver.ugr.es/cod/9011997.cif",
+   "volume": "8",
+   "why": "states 298.15 K and an uncertainty; 8 of 11 candidates state 288 to 303 K",
+   "year": "1975"
+  },
+  "Cs": {
+   "aseDensity": 1.9933,
+   "cod": null,
+   "formula": "Cs",
+   "listedDensity": 1.93,
+   "spaceGroups": [
+    229
+   ],
+   "type": "bcc",
+   "why": "no record of this space group at normal pressure"
+  },
+  "La": {
+   "a": "3.770",
+   "authors": "Wyckoff, R. W. G.",
+   "c": "12.159",
+   "cifSha256": "2721d0787f7df938d8de9c6dcb3c0f9c80b63aca810fb363ae8c2936eaec67b1",
+   "cod": 9008525,
+   "doi": null,
+   "firstpage": "7",
+   "formula": "La",
+   "journal": "Crystal Structures",
+   "lastpage": "83",
+   "spaceGroups": [
+    194
+   ],
+   "temperature": null,
+   "title": "Second edition. Interscience Publishers, New York, New York Double hexagonal closest packed, dhcp, structure",
+   "type": "cell",
+   "url": "http://qiserver.ugr.es/cod/9008525.cif",
+   "volume": "1",
+   "why": "no candidate states 288 to 303 K; the Wyckoff record (2 candidates)",
+   "year": "1963"
+  },
+  "Na": {
+   "a": "4.2906",
+   "aseDensity": 1.0088,
+   "authors": "Wyckoff, R. W. G.",
+   "c": "4.2906",
+   "cifSha256": "5b83399b80048f6547b838d9a2c0cbee39edaf72865cb3af0c8304f09880552a",
+   "cod": 9008545,
+   "doi": null,
+   "firstpage": "7",
+   "formula": "Na",
+   "journal": "Crystal Structures",
+   "lastpage": "83",
+   "listedDensity": 0.97,
+   "spaceGroups": [
+    229
+   ],
+   "temperature": "293",
+   "title": "Second edition. Interscience Publishers, New York, New York Sample at T = 293 K Body centered cubic, bcc, structure",
+   "type": "bcc",
+   "url": "http://qiserver.ugr.es/cod/9008545.cif",
+   "volume": "1",
+   "why": "states 293 K; 1 of 2 candidates state 288 to 303 K",
+   "year": "1963"
+  },
+  "Nd": {
+   "a": "3.6579",
+   "authors": "Wyckoff, R. W. G.",
+   "c": "11.7992",
+   "cifSha256": "ad47278d67a77c73d9f7d1997b67c9bf5cfc47acd04261475a67bac725f9c1ea",
+   "cod": 9008526,
+   "doi": null,
+   "firstpage": "7",
+   "formula": "Nd",
+   "journal": "Crystal Structures",
+   "lastpage": "83",
+   "spaceGroups": [
+    194
+   ],
+   "temperature": null,
+   "title": "Second edition. Interscience Publishers, New York, New York Double hexagonal closest packed, dhcp, structure",
+   "type": "cell",
+   "url": "http://qiserver.ugr.es/cod/9008526.cif",
+   "volume": "1",
+   "why": "no candidate states 288 to 303 K; the Wyckoff record (2 candidates)",
+   "year": "1963"
+  },
+  "Pr": {
+   "a": "3.6725",
+   "authors": "Wyckoff, R. W. G.",
+   "c": "11.8354",
+   "cifSha256": "0d4feca898335e5e1b50a197222d1f266ff0171bee5defb49c08857c4f91bddd",
+   "cod": 9008527,
+   "doi": null,
+   "firstpage": "7",
+   "formula": "Pr",
+   "journal": "Crystal Structures",
+   "lastpage": "83",
+   "spaceGroups": [
+    194
+   ],
+   "temperature": null,
+   "title": "Second edition. Interscience Publishers, New York, New York Double hexagonal closest packed, dhcp, structure",
+   "type": "cell",
+   "url": "http://qiserver.ugr.es/cod/9008527.cif",
+   "volume": "1",
+   "why": "no candidate states 288 to 303 K; the Wyckoff record (2 candidates)",
+   "year": "1963"
+  },
+  "Rb": {
+   "a": "5.700",
+   "aseDensity": 1.625,
+   "authors": "Kelly, F. M.; Pearson, W. B.",
+   "c": "5.700",
+   "cifSha256": "efadbe8cb367b9adee16901a9eee8048dea39065cb1df7bcf4d2d4817ab5a8f6",
+   "cod": 9012876,
+   "doi": "10.1139/p55-003",
+   "firstpage": "17",
+   "formula": "Rb",
+   "journal": "Canadian Journal of Physics",
+   "lastpage": "24",
+   "listedDensity": 1.53,
+   "spaceGroups": [
+    229
+   ],
+   "temperature": "297",
+   "title": "The rubidium transition at ~180 K Sample: at T = 297 K Note: specimen III lattice parameter for this T is estimated",
+   "type": "bcc",
+   "url": "http://qiserver.ugr.es/cod/9012876.cif",
+   "volume": "33",
+   "why": "states 297 K; 2 of 2 candidates state 288 to 303 K",
+   "year": "1955"
+  },
+  "Se": {
+   "a": "4.35517",
+   "authors": "Wyckoff, R. W. G.",
+   "c": "4.94945",
+   "cifSha256": "4e0f982fc04d3e497f241d8d5e422348ff3b4b17f404be5dd295c137ad21738d",
+   "cod": 9008579,
+   "doi": null,
+   "firstpage": "7",
+   "formula": "Se",
+   "journal": "Crystal Structures",
+   "lastpage": "83",
+   "spaceGroups": [
+    152,
+    154
+   ],
+   "temperature": null,
+   "title": "Second edition. Interscience Publishers, New York, New York",
+   "type": "cell",
+   "url": "http://qiserver.ugr.es/cod/9008579.cif",
+   "volume": "1",
+   "why": "no candidate states 288 to 303 K; the Wyckoff record (3 candidates)",
+   "year": "1963"
+  },
+  "Te": {
+   "a": "4.44693",
+   "authors": "Wyckoff, R. W. G.",
+   "c": "5.91492",
+   "cifSha256": "84dc99e8486a5aedeee39230f5329df4e932e9c4bc5e8c98f9501f81f5e5d0be",
+   "cod": 9008580,
+   "doi": null,
+   "firstpage": "7",
+   "formula": "Te",
+   "journal": "Crystal Structures",
+   "lastpage": "83",
+   "spaceGroups": [
+    152,
+    154
+   ],
+   "temperature": null,
+   "title": "Second edition. Interscience Publishers, New York, New York",
+   "type": "cell",
+   "url": "http://qiserver.ugr.es/cod/9008580.cif",
+   "volume": "1",
+   "why": "no candidate states 288 to 303 K; the Wyckoff record (5 candidates)",
+   "year": "1963"
+  },
+  "caesium chloride": {
+   "a": "4.123",
+   "authors": "Wyckoff, R. W. G.",
+   "c": "4.123",
+   "cifSha256": "c3193ecd7daca9ca791de17b5d652d3fb6798b702c65b6f5ef2971c0809043da",
+   "cod": 9008789,
+   "doi": null,
+   "firstpage": "85",
+   "formula": "Cl Cs",
+   "journal": "Crystal Structures",
+   "lastpage": "237",
+   "spaceGroups": [
+    221
+   ],
+   "temperature": null,
+   "title": "Second edition. Interscience Publishers, New York, New York Note: CsCl structure, cesium chloride structure",
+   "type": "cscl",
+   "url": "http://qiserver.ugr.es/cod/9008789.cif",
+   "volume": "1",
+   "why": "no candidate states 288 to 303 K; the Wyckoff record (2 candidates)",
+   "year": "1963"
+  },
+  "diamond": {
+   "a": "3.566986(15)",
+   "authors": "Hom, T.; Kiszenick, W.; Post, B.",
+   "c": "3.566986(15)",
+   "cifSha256": "fc43316d0cc970f009039e6b3581482931a1f95a28c6682e745478f603180ffe",
+   "cod": 9011997,
+   "doi": "10.1107/S0021889875010965",
+   "firstpage": "457",
+   "formula": "C",
+   "journal": "Journal of Applied Crystallography",
+   "lastpage": "458",
+   "spaceGroups": [
+    227
+   ],
+   "temperature": "298.15",
+   "title": "Accurate lattice constants from multiple reflection mesurements II. lattice constants of germanium, silicon and diamond Sample: at T = 25 C",
+   "type": "diamond",
+   "url": "http://qiserver.ugr.es/cod/9011997.cif",
+   "volume": "8",
+   "why": "states 298.15 K and an uncertainty; 8 of 11 candidates state 288 to 303 K",
+   "year": "1975"
+  },
+  "graphite": {
+   "a": "2.456",
+   "authors": "Wyckoff, R. W. G.",
+   "c": "6.696",
+   "cifSha256": "b4c5e422d0d9b4fd4aac6f1b6af57c3f416a7fa52fc304fc92078e2fa322ba78",
+   "cod": 9008569,
+   "doi": null,
+   "firstpage": "7",
+   "formula": "C",
+   "journal": "Crystal Structures",
+   "lastpage": "83",
+   "spaceGroups": [
+    194,
+    186
+   ],
+   "temperature": null,
+   "title": "Second edition. Interscience Publishers, New York, New York",
+   "type": "cell",
+   "url": "http://qiserver.ugr.es/cod/9008569.cif",
+   "volume": "1",
+   "why": "no candidate states 288 to 303 K; the Wyckoff record (2 candidates)",
+   "year": "1963"
+  },
+  "lithium fluoride": {
+   "a": "4.0173",
+   "authors": "Wyckoff, R. W. G.",
+   "c": "4.0173",
+   "cifSha256": "ff9903044f50de5f8cd487df101a9f9c5902c0d829bbf11bfe98ae5486506175",
+   "cod": 9008667,
+   "doi": null,
+   "firstpage": "85",
+   "formula": "F Li",
+   "journal": "Crystal Structures",
+   "lastpage": "237",
+   "spaceGroups": [
+    225
+   ],
+   "temperature": null,
+   "title": "Second edition. Interscience Publishers, New York, New York rocksalt structure",
+   "type": "rocksalt",
+   "url": "http://qiserver.ugr.es/cod/9008667.cif",
+   "volume": "1",
+   "why": "no candidate states 288 to 303 K; the Wyckoff record (2 candidates)",
+   "year": "1963"
+  },
+  "magnesium oxide": {
+   "a": "4.2110",
+   "authors": "Dubrovinsky, L. S.; Saxena, S. K.",
+   "c": "4.2110",
+   "cifSha256": "c5c5d8d030b677a19b6f809d224bc476dacadbeabe16c18e7774b1a917d906eb",
+   "cod": 9006456,
+   "doi": "10.1007/s002690050070",
+   "firstpage": "547",
+   "formula": "Mg O",
+   "journal": "Physics and Chemistry of Minerals",
+   "lastpage": "550",
+   "spaceGroups": [
+    225
+   ],
+   "temperature": "298",
+   "title": "Thermal expansion of periclase (MgO) and tungsten (W) to melting temperatures Sample: T = 298 K",
+   "type": "rocksalt",
+   "url": "http://qiserver.ugr.es/cod/9006456.cif",
+   "volume": "24",
+   "why": "states 298 K; 11 of 24 candidates state 288 to 303 K",
+   "year": "1997"
+  },
+  "potassium bromide": {
+   "a": "6.6000",
+   "authors": "Wyckoff, R. W. G.",
+   "c": "6.6000",
+   "cifSha256": "84afba662005a8cdd1a9ded0b48ad69bf2d0f14e3ef184cf37b70020e47a84fb",
+   "cod": 9008650,
+   "doi": null,
+   "firstpage": "85",
+   "formula": "Br K",
+   "journal": "Crystal Structures",
+   "lastpage": "237",
+   "spaceGroups": [
+    225
+   ],
+   "temperature": null,
+   "title": "Second edition. Interscience Publishers, New York, New York rocksalt structure",
+   "type": "rocksalt",
+   "url": "http://qiserver.ugr.es/cod/9008650.cif",
+   "volume": "1",
+   "why": "no candidate states 288 to 303 K; the Wyckoff record (3 candidates)",
+   "year": "1963"
+  },
+  "potassium chloride": {
+   "a": "6.2879",
+   "authors": "Walker, D.; Verma, P. K.; Cranswick, L. M. D.; Jones, R. L.; Clark, S. M.; Buhre, S.",
+   "c": "6.2879",
+   "cifSha256": "a2c02b5127d795c781a6f955b7d3e1091e29a1109c486016abb6842046b49fb7",
+   "cod": 9003112,
+   "doi": null,
+   "firstpage": "204",
+   "formula": "Cl K",
+   "journal": "American Mineralogist",
+   "lastpage": "210",
+   "spaceGroups": [
+    225
+   ],
+   "temperature": "298.15",
+   "title": "Halite-sylvite thermoelasticity Sample: msl515031, T = 25 C, P = 0.0 kbar, cell volume = 248.61 ang**3",
+   "type": "rocksalt",
+   "url": "http://qiserver.ugr.es/cod/9003112.cif",
+   "volume": "89",
+   "why": "states 298.15 K; 1 of 4 candidates state 288 to 303 K",
+   "year": "2004"
+  },
+  "quartz": {
+   "a": "4.91636(19)",
+   "authors": "Lignie, Adrien; Granier, Dominique; Armand, Pascale; Haines, Julien; Papet, Philippe",
+   "c": "5.4084(2)",
+   "cifSha256": "d3359d635ed3f8c9dd5332c030e0a059471d28c5f4848c9b77f289118f45da0c",
+   "cod": 2300370,
+   "doi": "10.1107/S0021889812003081",
+   "firstpage": "272",
+   "formula": "O2 Si",
+   "journal": "Journal of Applied Crystallography",
+   "lastpage": "278",
+   "spaceGroups": [
+    152,
+    154
+   ],
+   "temperature": "298(2)",
+   "title": "Modulation of quartz-like GeO~2~ structure by Si substitution: an X-ray diffraction study of Ge~1{-~<i>x</i>}Si<i>~x~</i>O~2~ (0 {łeq} <i>x</i> < 0.2) flux-grown single crystals",
+   "type": "cell",
+   "url": "http://qiserver.ugr.es/cod/2300370.cif",
+   "volume": "45",
+   "why": "states 298 K and an uncertainty; 1 of 14 candidates state 288 to 303 K",
+   "year": "2012"
+  },
+  "sodium chloride": {
+   "a": "5.6393(7)",
+   "authors": "Barbara Jürgens; Elisabeth Irran; Julius Schneider; Wolfgang Schnick",
+   "c": "5.6393",
+   "cifSha256": "7568398bc503fc2e8ac457f9e1881b44226b74fe6acb0c1e70d411a13eb2d881",
+   "cod": 4300180,
+   "doi": "10.1021/ic991044f",
+   "firstpage": "665",
+   "formula": "Cl Na",
+   "journal": "Inorganic Chemistry",
+   "lastpage": "670",
+   "spaceGroups": [
+    225
+   ],
+   "temperature": "295(2)",
+   "title": "Trimerization of NaC2N3 to Na3C6N9 in the Solid: Ab Initio Crystal Structure Determination of Two Polymorphs of NaC2N3 and of Na3C6N9 from X-ray Powder Diffractometry",
+   "type": "rocksalt",
+   "url": "http://qiserver.ugr.es/cod/4300180.cif",
+   "volume": "39",
+   "why": "states 295 K and an uncertainty; 5 of 8 candidates state 288 to 303 K",
+   "year": "2000"
+  },
+  "sodium fluoride": {
+   "a": "4.6391(5)",
+   "authors": "Shirako, Y.; Shi, Y.G.; Aimi, A.; Mori, D.; Kojitani, H.; Yamaura, K.; Inaguma, Y.; Akaogi, M.",
+   "c": "4.6391(5)",
+   "cifSha256": "f833b1715feb082637ede770d753abd5450d68a66bf53f4a255d19d054090aa9",
+   "cod": 1562978,
+   "doi": "10.1016/j.jssc.2012.03.004",
+   "firstpage": "167",
+   "formula": "F Na",
+   "journal": "Journal of Solid State Chemistry",
+   "lastpage": "174",
+   "spaceGroups": [
+    225
+   ],
+   "temperature": "300",
+   "title": "High-pressure stability relations, crystal structures, and physical properties of perovskite and post-perovskite of NaNiF3",
+   "type": "rocksalt",
+   "url": "http://qiserver.ugr.es/cod/1562978.cif",
+   "volume": "191",
+   "why": "states 300 K and an uncertainty; 2 of 4 candidates state 288 to 303 K",
+   "year": "2012"
+  },
+  "zinc sulfide": {
+   "a": "5.4093",
+   "authors": "Skinner, B. J.",
+   "c": "5.4093",
+   "cifSha256": "ef5cefee3408b89bc093e1df68c7fa7541a7a086bc29e899ba7b060bc14bc753",
+   "cod": 9000107,
+   "doi": null,
+   "firstpage": "1399",
+   "formula": "S Zn",
+   "journal": "American Mineralogist",
+   "lastpage": "1411",
+   "spaceGroups": [
+    216
+   ],
+   "temperature": null,
+   "title": "Unit-cell edges of natural and synthetic sphalerites",
+   "type": "zincblende",
+   "url": "http://qiserver.ugr.es/cod/9000107.cif",
+   "volume": "46",
+   "why": "no candidate states 288 to 303 K and none is from Wyckoff; Skinner 1961, the study of sphalerite cell edges named first in research/RESEARCH-data.md table 3",
+   "year": "1961"
+  }
+ },
+ "densityFailures": [
+  {
+   "aseDensity": 3.5068,
+   "listedDensity": 2.267,
+   "symbol": "C",
+   "type": "diamond"
+  },
+  {
+   "aseDensity": 1.0088,
+   "listedDensity": 0.97,
+   "symbol": "Na",
+   "type": "bcc"
+  },
+  {
+   "aseDensity": 1.625,
+   "listedDensity": 1.53,
+   "symbol": "Rb",
+   "type": "bcc"
+  },
+  {
+   "aseDensity": 1.9933,
+   "listedDensity": 1.93,
+   "symbol": "Cs",
+   "type": "bcc"
+  }
+ ],
+ "rule": "candidates are records of the right space group at normal pressure (none stated, or at most 110 kPa); a record whose\ncell edge a (or c) is more than 1% from the median of the candidates is set aside as a different phase or a bad\nrecord. Records that state a temperature outside 288 to 303 K are left out first. Then: prefer a record that states a temperature between 288 and 303 K; among those, one that states an\nuncertainty for a, then the temperature closest to 298 K, then the lowest COD number. Otherwise the Wyckoff record.",
+ "sources": {
+  "cod-search-BrK": {
+   "citation": "Crystallography Open Database (COD), CC0. Grazulis S et al. Crystallography Open Database (COD): an open-access collection of crystal structures and platform for world-wide collaboration. Nucleic Acids Res 2012;40:D420-D427",
+   "retrieved": "2026-12-04",
+   "sha256": "3a6f08df13fd41e99cfdafe9c3fac6452ee594f9bb2171e20146d92ed29f2e21",
+   "url": "http://qiserver.ugr.es/cod/result.php?formula=Br%20K&format=csv"
+  },
+  "cod-search-C": {
+   "citation": "Crystallography Open Database (COD), CC0. Grazulis S et al. Crystallography Open Database (COD): an open-access collection of crystal structures and platform for world-wide collaboration. Nucleic Acids Res 2012;40:D420-D427",
+   "retrieved": "2026-12-04",
+   "sha256": "ff4ea1eb72e7f1cf2080f629a08f0e4b3b12e25430579086ccd23ad67fd52d7b",
+   "url": "http://qiserver.ugr.es/cod/result.php?formula=C&format=csv"
+  },
+  "cod-search-ClCs": {
+   "citation": "Crystallography Open Database (COD), CC0. Grazulis S et al. Crystallography Open Database (COD): an open-access collection of crystal structures and platform for world-wide collaboration. Nucleic Acids Res 2012;40:D420-D427",
+   "retrieved": "2026-12-04",
+   "sha256": "f7ee8a9846a73a3610423699e79ba0b0d4ec737c786c5b78f6031a4facf77bc7",
+   "url": "http://qiserver.ugr.es/cod/result.php?formula=Cl%20Cs&format=csv"
+  },
+  "cod-search-ClK": {
+   "citation": "Crystallography Open Database (COD), CC0. Grazulis S et al. Crystallography Open Database (COD): an open-access collection of crystal structures and platform for world-wide collaboration. Nucleic Acids Res 2012;40:D420-D427",
+   "retrieved": "2026-12-04",
+   "sha256": "9d6a924972be432c104b4d21167f705075bbc4f16a51c795edcde4500e11a2ca",
+   "url": "http://qiserver.ugr.es/cod/result.php?formula=Cl%20K&format=csv"
+  },
+  "cod-search-ClNa": {
+   "citation": "Crystallography Open Database (COD), CC0. Grazulis S et al. Crystallography Open Database (COD): an open-access collection of crystal structures and platform for world-wide collaboration. Nucleic Acids Res 2012;40:D420-D427",
+   "retrieved": "2026-12-04",
+   "sha256": "f49da8f905d5506c3287d2d24ac73de1147faf9a23b556147e3ce66fd472a3eb",
+   "url": "http://qiserver.ugr.es/cod/result.php?formula=Cl%20Na&format=csv"
+  },
+  "cod-search-Cs": {
+   "citation": "Crystallography Open Database (COD), CC0. Grazulis S et al. Crystallography Open Database (COD): an open-access collection of crystal structures and platform for world-wide collaboration. Nucleic Acids Res 2012;40:D420-D427",
+   "retrieved": "2026-12-04",
+   "sha256": "ed9991b3e126a4a727ef1d0be4821cb2ca38f31c3c7a9449fc76332e58581396",
+   "url": "http://qiserver.ugr.es/cod/result.php?formula=Cs&format=csv"
+  },
+  "cod-search-FLi": {
+   "citation": "Crystallography Open Database (COD), CC0. Grazulis S et al. Crystallography Open Database (COD): an open-access collection of crystal structures and platform for world-wide collaboration. Nucleic Acids Res 2012;40:D420-D427",
+   "retrieved": "2026-12-04",
+   "sha256": "2355b76e12aa93cc9c8eda6ed0b986517a037fb7eb699d8b79bd464d21424e3f",
+   "url": "http://qiserver.ugr.es/cod/result.php?formula=F%20Li&format=csv"
+  },
+  "cod-search-FNa": {
+   "citation": "Crystallography Open Database (COD), CC0. Grazulis S et al. Crystallography Open Database (COD): an open-access collection of crystal structures and platform for world-wide collaboration. Nucleic Acids Res 2012;40:D420-D427",
+   "retrieved": "2026-12-04",
+   "sha256": "ceba20fc0a98e59d37e6b25ebabb79f011c30649b4f96374c6367392fd208ea2",
+   "url": "http://qiserver.ugr.es/cod/result.php?formula=F%20Na&format=csv"
+  },
+  "cod-search-La": {
+   "citation": "Crystallography Open Database (COD), CC0. Grazulis S et al. Crystallography Open Database (COD): an open-access collection of crystal structures and platform for world-wide collaboration. Nucleic Acids Res 2012;40:D420-D427",
+   "retrieved": "2026-12-04",
+   "sha256": "65ae86d3b3f801b2f260404d6a238f913b5d008ed51a3815245326fc1bf16315",
+   "url": "http://qiserver.ugr.es/cod/result.php?formula=La&format=csv"
+  },
+  "cod-search-MgO": {
+   "citation": "Crystallography Open Database (COD), CC0. Grazulis S et al. Crystallography Open Database (COD): an open-access collection of crystal structures and platform for world-wide collaboration. Nucleic Acids Res 2012;40:D420-D427",
+   "retrieved": "2026-12-04",
+   "sha256": "94cd1b4218c41133b478689d123dd10c5b00c2d3748a9f755adc12fa8d1de698",
+   "url": "http://qiserver.ugr.es/cod/result.php?formula=Mg%20O&format=csv"
+  },
+  "cod-search-Na": {
+   "citation": "Crystallography Open Database (COD), CC0. Grazulis S et al. Crystallography Open Database (COD): an open-access collection of crystal structures and platform for world-wide collaboration. Nucleic Acids Res 2012;40:D420-D427",
+   "retrieved": "2026-12-04",
+   "sha256": "ae8a99bae84e76869a6823f1f094500d1a7bc7f87f0474fdab98d54af518eca4",
+   "url": "http://qiserver.ugr.es/cod/result.php?formula=Na&format=csv"
+  },
+  "cod-search-Nd": {
+   "citation": "Crystallography Open Database (COD), CC0. Grazulis S et al. Crystallography Open Database (COD): an open-access collection of crystal structures and platform for world-wide collaboration. Nucleic Acids Res 2012;40:D420-D427",
+   "retrieved": "2026-12-04",
+   "sha256": "35531df2632d84755b5d357206b78491dc6bb915a59fd1624ae9e7e6198842f3",
+   "url": "http://qiserver.ugr.es/cod/result.php?formula=Nd&format=csv"
+  },
+  "cod-search-O2Si": {
+   "citation": "Crystallography Open Database (COD), CC0. Grazulis S et al. Crystallography Open Database (COD): an open-access collection of crystal structures and platform for world-wide collaboration. Nucleic Acids Res 2012;40:D420-D427",
+   "retrieved": "2026-12-04",
+   "sha256": "d154b43f399649ed6c8109b19940ae3b4df7af6cf88326a5763366f21f19fff7",
+   "url": "http://qiserver.ugr.es/cod/result.php?formula=O2%20Si&format=csv"
+  },
+  "cod-search-Pr": {
+   "citation": "Crystallography Open Database (COD), CC0. Grazulis S et al. Crystallography Open Database (COD): an open-access collection of crystal structures and platform for world-wide collaboration. Nucleic Acids Res 2012;40:D420-D427",
+   "retrieved": "2026-12-04",
+   "sha256": "e46885fcc99fbbce2453489ccae2586197129f97db02840ca3ff13e56c04d739",
+   "url": "http://qiserver.ugr.es/cod/result.php?formula=Pr&format=csv"
+  },
+  "cod-search-Rb": {
+   "citation": "Crystallography Open Database (COD), CC0. Grazulis S et al. Crystallography Open Database (COD): an open-access collection of crystal structures and platform for world-wide collaboration. Nucleic Acids Res 2012;40:D420-D427",
+   "retrieved": "2026-12-04",
+   "sha256": "751c4eb9bb9dbd8d2fbda93144d1d18e55c75b124e098f93e962e9ad74163947",
+   "url": "http://qiserver.ugr.es/cod/result.php?formula=Rb&format=csv"
+  },
+  "cod-search-SZn": {
+   "citation": "Crystallography Open Database (COD), CC0. Grazulis S et al. Crystallography Open Database (COD): an open-access collection of crystal structures and platform for world-wide collaboration. Nucleic Acids Res 2012;40:D420-D427",
+   "retrieved": "2026-12-04",
+   "sha256": "4bd32a35ca8c9ae426b5808fda5d85f8338113fef67f2748c2213a4eef749297",
+   "url": "http://qiserver.ugr.es/cod/result.php?formula=S%20Zn&format=csv"
+  },
+  "cod-search-Se": {
+   "citation": "Crystallography Open Database (COD), CC0. Grazulis S et al. Crystallography Open Database (COD): an open-access collection of crystal structures and platform for world-wide collaboration. Nucleic Acids Res 2012;40:D420-D427",
+   "retrieved": "2026-12-04",
+   "sha256": "e6d7f7c065b1dc82ec5c4c32cd37dd853ccde184bf30585b4bb959e89087e363",
+   "url": "http://qiserver.ugr.es/cod/result.php?formula=Se&format=csv"
+  },
+  "cod-search-Te": {
+   "citation": "Crystallography Open Database (COD), CC0. Grazulis S et al. Crystallography Open Database (COD): an open-access collection of crystal structures and platform for world-wide collaboration. Nucleic Acids Res 2012;40:D420-D427",
+   "retrieved": "2026-12-04",
+   "sha256": "1304892f4d3d1c60060185a401a6651a12307dd084fe3269c21efb01c14ce84d",
+   "url": "http://qiserver.ugr.es/cod/result.php?formula=Te&format=csv"
+  }
+ }
+}

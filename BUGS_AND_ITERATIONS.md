@@ -51,6 +51,15 @@ The planner's pre-public audit put 14 one-line mistakes into the code (wrong che
 - `--smoke` (one theme, one font, one size, every state) and `--fail-fast` were added to `tools/check_layout.py` for the gate. A state that stops part-way (a wait that never ends) is now a reported problem naming the step, not a crash of the check.
 - `tools/gates.sh` runs every gate in order with one summary line. `.github/workflows/check.yml` runs the same gates on Linux [unverified on Linux: it could not be run from here].
 
+### ITER-006 (2026-12-04): 0.2.0, every number from a fetched source
+
+Change-set B of the pre-public audit: the science auditor's 30 findings (A1 to A30) and two left over from change-set A. One agent (model: Opus) implemented it from the planner's brief. Tokens: unknown.
+
+- **The reference pipeline:** `tools/fetch_reference.py` (network, run rarely; at most 2 requests a second per host, a generic user agent) fetches each source page into `tools/reference/pages/` (ignored by git: copyrighted pages are never committed) and writes our own derived files in `tools/reference/*.json`: each value with its source URL, citation, retrieval day and the sha256 of the page it was read from. `--pages` rebuilds them offline from the saved pages. `tools/build_data.py --offline` reads only `tools/cache/` and `tools/reference/`, and the "built" stamp includes the reference retrieval days, so the rebuild stays byte-identical across days and time zones. COD records (CC0) and PubChem answers are committed in `tools/cache/` with MANIFEST entries.
+- **Sources:** CIAAW 2024 (atomic weights, isotopic compositions, radioactive elements), NIST ASD (lawrencium only), the Crystallography Open Database (18 records), Shannon 1976 via the Imperial College database, the IUPAC Red Book 2005 Table VI, Jmol's colours, LANL and Wikipedia pages for discovery years, crystal classes and phase notes. Full list in `CREDITS.md`.
+- **Gates:** a new `tests/science.test.mjs` with one test per finding (30, every one failing on 0.1.2 and passing now); 13 new layout states (54 per theme, font and size); check 6b now parses the typed composition itself instead of comparing two texts the app wrote; the stand-in PubChem answers with connectivity, and C6H12O6 with PubChem's real 60 rows. 16 new mutants (B1 to B16), two of them in the data build: a mutant under `tools/` rebuilds `data/` in the copy first, and a build stopped by its own assertion kills it (B15: a wrong hcp volume is stopped by the 3% density assertion). A4, A6, V1 and V5 were moved to the new code.
+- **Design decisions:** configurations are written in filling order (`[Rn] 7s2 5f14 7p1`), not NIST's n order, so all 118 share one form. Zinc sulfide uses Skinner 1961 (COD 9000107) by a written `prefer` override, because no record passed the temperature rule. Lawrencium's longest-lived isotope is 266 by CIAAW's stated half-lives. Arsenic and carbon show "Turns to gas at" in place of a melting point; carbon's PubChem melting and boiling points are dropped. Cerium stays fcc (the structure source lists it so).
+
 ## Bugs
 
 ### BUG-001: the built-in shelf cut a row of chips in half
@@ -216,6 +225,76 @@ The planner's pre-public audit put 14 one-line mistakes into the code (wrong che
 - **Fix:** `tools/cache/MANIFEST.json` lists every cached file with its source URL, sha256 and retrieval day. For the 46 files already there the day is that of the commit that added them, marked "retrieved on or before". The build checks every cached file's sha256 and takes the stamp from the latest retrieval day it read; a fresh fetch records its UTC day. The ASE version behind `tools/ase_reference_states.json` is "not recorded": the repo's notes do not say which release the values came from. The unused `tools/cache/3d-nitrogen-dioxide.sdf` was removed. `vendor/SHA256SUMS` and `tools/vendor_three.sh` (which says how vendor/ was made from three@0.187.0 and checks it, without downloading). `tools/requirements-check.txt` pins Playwright 1.60.0 and Pillow 12.1.1. `check_layout.py` uses Metal on macOS and SwiftShader elsewhere.
 - **Prevention:** `tools/gates.sh` and the CI workflow rebuild offline and run `git diff --exit-code data/`, and check `vendor/SHA256SUMS`. Proved here: byte-identical under `TZ=Etc/GMT+12` and `TZ=Etc/GMT-14`.
 
+### BUG-026: the nucleus was an average, not an atom (A7)
+
+- **Problem:** the atom view drew Z protons and round(average mass) − Z neutrons. For 12 elements that nuclide does not exist in nature (mercury showed 121 neutrons; no natural mercury atom has them), and for the 34 elements with no standard atomic weight it was a number from an isotope's mass to 9 digits.
+- **Root cause:** `neutronsAverage()` in `src/chem.js` rounded the atomic weight; nothing said which isotope a nucleus is.
+- **Fix:** `tools/fetch_reference.py` reads CIAAW's isotopic compositions 2024 and its list of radioactive elements into `tools/reference/isotopes.json`: the most abundant natural isotope, or the longest-lived of those CIAAW lists by stated half-life. The build stores `isotope {A, kind, abundance}` per element and asserts Z ≤ A ≤ 3Z and that a "most common" A is a natural isotope. `isotopeOf()` replaces `neutronsAverage()`; the facts say "122 (most common isotope, mercury-202)" or "longest-lived isotope".
+- **Prevention:** unit test A7; `check_layout.py` works out the expected neutrons from `isotope.A` itself (`mercury-no-form` expects 80 + 122, `atomic-number` iron 26 + 30); mutant B1.
+
+### BUG-027: atomic weights were PubChem's, without their kind or precision (A9, A18)
+
+- **Problem:** weights were not the 2024 values (Zr, Gd, Lu revised), the 14 elements whose weight is an interval showed one value with no word about it, and radioactive elements showed an isotope mass to 9 digits as "Atomic mass". Molar masses always had 2 decimals (PbO 223.00, though lead is known to 0.1).
+- **Root cause:** the build copied PubChem's `AtomicMass` column as it came.
+- **Fix:** `tools/reference/atomic_weights.json` from CIAAW's abridged and standard atomic weights 2024 (Prohaska et al. 2022): value, uncertainty, interval for 14 elements, mass numbers and half-lives for 34. The build writes `massKind` (standard, interval, mass-number), `massText` ("[209]") and `massDecimals`. `molarMassText()` rounds to the least precise weight used, at most 2 decimals, and says "about" when a mass number or isotope label is used. A note gives the interval.
+- **Prevention:** unit tests A9 and A18; build assertions that every element has a weight or a bracketed mass number.
+
+### BUG-028: configurations: lawrencium wrong, and three ways of writing one (A8, A30)
+
+- **Problem:** lawrencium showed PubChem's [Rn]5f14 6d1 7s2; NIST gives 7p1. Configurations were written in mixed order and spacing.
+- **Root cause:** PubChem's text was shown unchecked and unnormalised.
+- **Fix:** one cited override from the NIST Atomic Spectra Database (`tools/reference/configurations.json`, a single fact, no table copied). `normal_config()` writes every configuration in filling (Madelung) order with single spaces: `[Ar] 4s2 3d6`, `[Rn] 7s2 5f14 7p1`. Elements 109 to 118 carry a note that the configuration is calculated or predicted.
+- **Prevention:** unit tests A8 and A30; a build assertion on lawrencium's shells (2, 8, 18, 32, 32, 8, 3).
+
+### BUG-029: crystals drawn from values that do not match the element (A3, A4, A12, A13, A19, A20, A28, A29)
+
+- **Problem:** carbon's view was diamond, though graphite is carbon at room temperature. Selenium and tellurium were drawn as close-packed metals (they are spiral chains), lanthanum, praseodymium and neodymium as plain hcp. Sodium, rubidium and caesium cells gave densities 3 to 6% off the listed values. Quartz and silica had no network view. Salt cell edges came from a Wikipedia table with trailing zeros dropped (6.6 for 6.600) and no temperature. Hexagonal crystals showed one edge; "bct" was not spelled out, and the "electrons are shared" note appeared for non-metals.
+- **Root cause:** the lab could only draw five structure types from one edge, and nothing compared a drawn cell with the element's density.
+- **Fix:** `tools/crystal.py` reads a CIF (cell, symmetry operators, sites) and expands one cell. `tools/fetch_reference.py` searches the Crystallography Open Database and chooses one record per crystal by a written rule (right space group, normal pressure, records outside 288 to 303 K dropped, a 1% median guard; prefer a stated temperature near 298 K and a stated uncertainty, else the Wyckoff record), kept in `tools/reference/crystals.json` with every candidate. `buildLattice()` has a `cell` type that tiles the cell and joins atoms within 1.15 times the shortest distance for each pair; `complete` adds the bonded neighbours just outside the block (every silicon shows its 4 oxygens). Graphite, quartz, selenium, tellurium and the double hexagonal lanthanides use it. The 8 salts and diamond take a, its uncertainty and temperature from their COD record, as text. Every drawn element crystal must give a density within 3% of the listed one or the build stops; sodium and rubidium now use COD cells, caesium has none that passes and is not drawn (the page says why). Hexagonal crystals show "a = …, c = …". The source line names the record and paper with a link, or says the ASE source states no temperature.
+- **Prevention:** unit tests A3, A4, A12, A13, A19, A20, A28, A29; build assertions (density, graphite 3 neighbours, quartz Si 4 and O 2); layout states `quartz`, `graphite-carbon`, `selenium-chains`, `lanthanum-dhcp`; mutant B15 (a wrong hcp volume must stop the build).
+
+### BUG-030: every ion was drawn the same size (A6)
+
+- **Problem:** in a salt, sodium and chloride balls had the same radius, and the text said "atoms". A chloride ion is nearly twice as wide as a sodium ion.
+- **Root cause:** the viewer had one radius table, the covalent one, and space filling was refused for salts because it would have been false.
+- **Fix:** `tools/reference/ionic_radii.json` holds every row Shannon (1976) gives for each ion. The build takes the radius at the structure's coordination number (6 rock salt, 8 caesium chloride, 4 zinc blende), or the nearest listed one, and the page says when it had to (Cl⁻ in caesium chloride, S²⁻ in zinc blende). The viewer draws each ion at its radius, half size in ball and stick, full size in space filling, which salts now offer. Facts show the ions and their sizes; the text says "14 sodium ions and 13 chloride ions".
+- **Prevention:** unit test A6; layout states `salt-ball-radii` and `salt-filled-radii`, which read each element's radius back from the drawn balls (`stats().drawn.radii`); mutants B2, B3, B4, B16.
+
+### BUG-031: the words for a drawing did not match what it shows (A2, A5, A17, A27)
+
+- **Problem:** any charge made a drawing "made of ions", so nitrobenzene and ozone were called salts. "Isomers" was said for any two records, including one molecule drawn twice. The built-in ozone and a typed "trioxygen" had different charges. An aromatic bond (order 4) was counted as a triple bond. Radicals were not mentioned.
+- **Root cause:** the notes looked at single atoms, not at the pieces of the drawing; the formula search did not ask for connectivity; the build's SDF reader skipped `M  CHG`.
+- **Fix:** `pieceFacts()` splits a drawing into pieces: "Made of ions" needs two charged pieces; formal charges inside a neutral piece, several neutral units, a metal drawn apart, and unpaired electrons (`M  RAD`) each get their own note. The formula search asks for `ConnectivitySMILES`; records with the same connectivity are merged, and "isomers" is said only for two or more single, uncharged molecules with different connectivity, otherwise "records with this composition". The build reads `M  CHG`, `M  ISO` and `M  RAD` as the page does. Order 4 counts as aromatic and draws one stick; an alternating ring gets a note that its electrons are shared evenly.
+- **Prevention:** unit tests A2, A5, A17, A27; layout states `nitrobenzene` and `formula-isomers` (the stand-in PubChem now answers C6H12O6 with PubChem's real 60 rows); mutants A6, B5, B6, B7, V5.
+
+### BUG-032: isotope labels and formula notation (A1, A10, A26)
+
+- **Problem:** heavy water drew as plain water with water's mass. `2H2O` compiled to H4O2. `D2O` and `T2O` were "not element symbols" with no help. `•`, `⋅` and `∙` were refused as hydrate dots, and fractional hydrates, hyphens and `^` got generic errors. `h2o` found nothing, and `26` did not open iron.
+- **Root cause:** `parseSDF()` ignored `M  ISO`; `parseFormula()` treated a leading number as a multiplier and knew only `·`, `.` and `*`.
+- **Fix:** `parseSDF()` reads isotope labels into the atom; the formula is written with the mass number (²H₂O), the molar mass uses it and says "about", and a note explains the label. A leading number is a count of molecules: one is drawn and the message says so, and that a number in front is never a mass number here. D and T get a message naming deuterium or tritium and a button for heavy water. All five dots work; fractions, hyphens and `^` get specific messages. A lower-case formula is offered as its capitalised reading ("Did you mean H2O?"), and a whole number from 1 to 118 opens that element.
+- **Prevention:** unit tests A1, A10, A26; layout states `heavy-water`, `formula-count`, `formula-lowercase`, `formula-deuterium`, `formula-hydrate-bullet`, `atomic-number`; mutants B9 to B11, B13, B14.
+
+### BUG-033: Hill order shown as if it were the formula (A11)
+
+- **Problem:** typing NaCl gave "compiles to ClNa"; built-in compounds showed CHNaO3 for baking soda and H2O4S for sulfuric acid.
+- **Root cause:** Hill order is the search key, and it was also the only order the page wrote.
+- **Fix:** a typed composition is shown as typed, with real subscripts. Built-in compounds carry a conventional formula in the library, checked against their atoms in the build. Other carbon-free binary compounds follow the Red Book 2005 element sequence (Table VI, IR-2.15.3.1; `tools/reference/element_sequence.json`); anything else in Hill order is labelled "Formula (Hill order)".
+- **Prevention:** unit test A11; layout messages now read "CH3OCH3: 9 atoms, 46.07 g/mol (C2H6O in Hill order)"; the check's drawn-versus-typed test (6b) parses the typed text itself, dots and brackets included; mutant B8.
+
+### BUG-034: element facts that were wrong or unlabelled (A14, A15, A16, A21 to A25)
+
+- **Problem:** "As found in nature" for what is the standard state; "Group" holding the category; the nucleus "100,000 times smaller"; eight wrong discovery years (F, Al, Si, Ca, Ru, No, Rf, Bh) and "Ancient" where it is not; melting points for arsenic and carbon, which sublime, and for helium, which freezes only under pressure; aluminium's melting point not the ITS-90 value; gas densities without units or conditions; PubChem's "(predicted)" shown as a value; palladium's colour 5 hex digits and erbium without one.
+- **Root cause:** PubChem's table was shown as it came, with labels written from memory.
+- **Fix:** "The pure element" (at room temperature and normal pressure); separate Category, Group (1 to 18, none for the f-block) and Period rows; "tens of thousands of times smaller"; discovery years from the Wikipedia timeline with "first isolated" where it differs, and "Known since ancient times" only where the timeline dates it before AD 500; phase notes quoted from LANL and Wikipedia (`tools/reference/phase_notes.json`): arsenic and carbon "turn to gas at", helium needs 25 atm, aluminium 933.473 K; a build assertion that no melting point is above a boiling point without a note. Gas densities in g/L, with "at 0 °C and normal pressure" only when the value matches M / 22.414 L within 2% (all 11 do). Rf to Mt are "Expected to be solid". Colours from Jmol, PubChem's zero-padded where Jmol has none, asserted `#RRGGBB`, and the viewer falls back to grey on anything else. The noble-gas view says the atoms are drawn far closer than in the gas.
+- **Prevention:** unit tests A14, A15, A16, A21 to A25.
+
+### BUG-035: charge digits and negative zero (found by change-set A)
+
+- **Problem:** `sup()` wrote plain digits for charges above 4 (`5⁺`), and `celsiusText()` printed "-0 °C" just below 273.15 K, with a hyphen for minus.
+- **Root cause:** `sup()` mapped only a few charges; the Celsius value was rounded after the sign was chosen.
+- **Fix:** `supDigits()` maps every digit to its superscript; `celsiusText()` rounds half away from zero, writes U+2212 for minus and never a negative zero.
+- **Prevention:** unit test A30; mutant B12.
+
 ## Verification (2026-12-04, ITER-004)
 
 All counts below were measured on 2026-12-04, after the last change of round 3.
@@ -228,3 +307,22 @@ All counts below were measured on 2026-12-04, after the last change of round 3.
 - **By eye:** every one of the 21 states at 1440 and 390 px in Seoul Y2K and Neon Usagi. Water, the formula states, the long-name lookup, iron at 3 cells and "not found" at 1440 and 390 px in Gingham Sticker and Holo Mochi. BUG-010's second fix, BUG-011 and BUG-012 came from this look. After round 2: the copper sulfate, C2H6O, C6H12O6 and oganesson states at 1440 and 390 px in Seoul Y2K and Neon Usagi.
 
 RSI: about 1 hours of wall time for the Opus rounds, 5 full check runs -> top loss: the mocked PubChem hid two real behaviours (a wrong drawing, mixture records) until a live test -> fix: fixtures are now saved real responses (tools/cache/formula-C3H8O.json, 2d-cid-24463.sdf) and MOL_INJECT_DEFECT=2 replays the wrong-drawing case.
+
+## Audit run log (2026-12-04)
+
+Pre-public audit, `docs/AUDIT-2026-12-04.md`. Agents and what they cost:
+
+| Run | Agent | Tokens | Wall time | Verified by |
+|---|---|---|---|---|
+| Audit A, science and data | fable-auditor | not recorded | about 20 min | Claude re-ran its checks by script |
+| Audit B, views and accessibility | fable-auditor | 233,718 | 22 min | Claude read the cited code; colour and contrast measurements not re-measured |
+| Audit C, tests and trust | fable-auditor | 209,332 | 22 min | Claude read the cited code; mutant survivals reproduced by `tools/mutants.py` |
+| Research, tools institutions use | Sonnet reader | not recorded | 18 min | 214 quotations checked by `research/check_quotes.py` |
+| Research, data standards and licences | Sonnet reader | 97,001 | 28 min | 326 quotations checked by the same script |
+| Fix set A (0.1.2) | Opus | 333,914 | about 1 h 45 min | Claude's own `tools/gates.sh` run, live PubChem, screenshots |
+| Fix set B (0.2.0) | Opus | 225,239 | about 1 h 20 min | Claude's own `tools/gates.sh` run, data spot-check by script, live PubChem, screenshots |
+
+Not covered by any run: a real screen reader, a real phone, Windows High Contrast themes, a printer.
+
+RSI (0.1.2): about 1 h 45 min of Opus plus a 19 min gate run -> top loss: the gates run 36 combinations one after another, and every change-set needs at least two passes -> fix: parallel workers in the layout check and the mutation gate, first task of change-set C, with proof that the results are identical.
+RSI (0.2.0): about 1 h 20 min of Opus plus a 27 min gate run (54 states per combination now) -> top loss: the same serial gates, now 27 to 30 min a pass -> fix: as above, queued first in change-set C. Second loss: the first CI run failed in 15 s on an unsupported runner image -> fix: runner pinned to ubuntu-24.04; CI then passed on Linux in 1 h 7 min.

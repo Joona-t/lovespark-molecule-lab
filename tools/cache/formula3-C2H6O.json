@@ -1,0 +1,486 @@
+{
+  "PropertyTable": {
+    "Properties": [
+      {
+        "CID": 702,
+        "ConnectivitySMILES": "CCO",
+        "Charge": 0,
+        "IsotopeAtomCount": 0,
+        "CovalentUnitCount": 1,
+        "Title": "Ethanol"
+      },
+      {
+        "CID": 8254,
+        "ConnectivitySMILES": "COC",
+        "Charge": 0,
+        "IsotopeAtomCount": 0,
+        "CovalentUnitCount": 1,
+        "Title": "Dimethyl Ether"
+      },
+      {
+        "CID": 102138,
+        "ConnectivitySMILES": "CCO",
+        "Charge": 0,
+        "IsotopeAtomCount": 6,
+        "CovalentUnitCount": 1,
+        "Title": "Ethyl alcohol-d6"
+      },
+      {
+        "CID": 123093,
+        "ConnectivitySMILES": "CCO",
+        "Charge": 0,
+        "IsotopeAtomCount": 1,
+        "CovalentUnitCount": 1,
+        "Title": "Ethyl [2]alcohol"
+      },
+      {
+        "CID": 137238,
+        "ConnectivitySMILES": "CCO",
+        "Charge": 0,
+        "IsotopeAtomCount": 2,
+        "CovalentUnitCount": 1,
+        "Title": "Ethan-1,1-d2-ol"
+      },
+      {
+        "CID": 519451,
+        "ConnectivitySMILES": "CCO",
+        "Charge": 0,
+        "IsotopeAtomCount": 3,
+        "CovalentUnitCount": 1,
+        "Title": "Ethanol-2,2,2-d3"
+      },
+      {
+        "CID": 12201684,
+        "ConnectivitySMILES": "CCO",
+        "Charge": 0,
+        "IsotopeAtomCount": 1,
+        "CovalentUnitCount": 1,
+        "Title": "Ethanol-1-13C"
+      },
+      {
+        "CID": 12201693,
+        "ConnectivitySMILES": "CCO",
+        "Charge": 0,
+        "IsotopeAtomCount": 5,
+        "CovalentUnitCount": 1,
+        "Title": "Ethanol-d5"
+      },
+      {
+        "CID": 154994,
+        "ConnectivitySMILES": "CCO",
+        "Charge": 0,
+        "IsotopeAtomCount": 1,
+        "CovalentUnitCount": 1,
+        "Title": "Ethanol-1-14C"
+      },
+      {
+        "CID": 6914126,
+        "ConnectivitySMILES": "COC",
+        "Charge": 0,
+        "IsotopeAtomCount": 6,
+        "CovalentUnitCount": 1,
+        "Title": "Dimethyl ether-d6"
+      },
+      {
+        "CID": 12201694,
+        "ConnectivitySMILES": "CCO",
+        "Charge": 0,
+        "IsotopeAtomCount": 2,
+        "CovalentUnitCount": 1,
+        "Title": "Ethanol-13C2"
+      },
+      {
+        "CID": 12201695,
+        "ConnectivitySMILES": "CCO",
+        "Charge": 0,
+        "IsotopeAtomCount": 1,
+        "CovalentUnitCount": 1,
+        "Title": "Ethanol-2-13C"
+      },
+      {
+        "CID": 58233034,
+        "ConnectivitySMILES": "CCO",
+        "Charge": 0,
+        "IsotopeAtomCount": 1,
+        "CovalentUnitCount": 1,
+        "Title": "Ethan(~17~O)ol"
+      },
+      {
+        "CID": 139571,
+        "ConnectivitySMILES": "COC",
+        "Charge": 0,
+        "IsotopeAtomCount": 3,
+        "CovalentUnitCount": 1,
+        "Title": "1,1,1-d3-Dimethyl ether"
+      },
+      {
+        "CID": 22066309,
+        "ConnectivitySMILES": "C=C.O",
+        "Charge": 0,
+        "IsotopeAtomCount": 0,
+        "CovalentUnitCount": 2,
+        "Title": "Ethene--water (1/1)"
+      },
+      {
+        "CID": 12258973,
+        "ConnectivitySMILES": "COC",
+        "Charge": 0,
+        "IsotopeAtomCount": 2,
+        "CovalentUnitCount": 1,
+        "Title": "Methyl ether-13C2"
+      },
+      {
+        "CID": 117064400,
+        "ConnectivitySMILES": "CCO",
+        "Charge": 0,
+        "IsotopeAtomCount": 7,
+        "CovalentUnitCount": 1,
+        "Title": "Ethanol-13C,d5"
+      },
+      {
+        "CID": 450528,
+        "ConnectivitySMILES": "CCO",
+        "Charge": 0,
+        "IsotopeAtomCount": 1,
+        "CovalentUnitCount": 1,
+        "Title": "(111C)ethanol"
+      },
+      {
+        "CID": 12201681,
+        "ConnectivitySMILES": "CCO",
+        "Charge": 0,
+        "IsotopeAtomCount": 1,
+        "CovalentUnitCount": 1,
+        "Title": "Schembl10135316"
+      },
+      {
+        "CID": 12201687,
+        "ConnectivitySMILES": "CCO",
+        "Charge": 0,
+        "IsotopeAtomCount": 1,
+        "CovalentUnitCount": 1,
+        "Title": "Ethyl-1-D1 alcohol"
+      },
+      {
+        "CID": 12201690,
+        "ConnectivitySMILES": "CCO",
+        "Charge": 0,
+        "IsotopeAtomCount": 2,
+        "CovalentUnitCount": 1,
+        "Title": "2,2-Dideuteroethanol"
+      },
+      {
+        "CID": 15714852,
+        "ConnectivitySMILES": "CCO",
+        "Charge": 0,
+        "IsotopeAtomCount": 4,
+        "CovalentUnitCount": 1,
+        "Title": "Tetradeuterioethanol"
+      },
+      {
+        "CID": 23262207,
+        "ConnectivitySMILES": "CCO",
+        "Charge": 0,
+        "IsotopeAtomCount": 1,
+        "CovalentUnitCount": 1,
+        "Title": "Ethyl-2-d1 Alcohol"
+      },
+      {
+        "CID": 23262232,
+        "ConnectivitySMILES": "CCO",
+        "Charge": 0,
+        "IsotopeAtomCount": 3,
+        "CovalentUnitCount": 1,
+        "Title": "Ethanol-d3"
+      },
+      {
+        "CID": 90980219,
+        "ConnectivitySMILES": "CCO",
+        "Charge": 0,
+        "IsotopeAtomCount": 1,
+        "CovalentUnitCount": 1,
+        "Title": "(s)-1-Deuterio-ethanol"
+      },
+      {
+        "CID": 91488508,
+        "ConnectivitySMILES": "COC",
+        "Charge": 0,
+        "IsotopeAtomCount": 2,
+        "CovalentUnitCount": 1,
+        "Title": "Deuteriomethyl ether"
+      },
+      {
+        "CID": 101919279,
+        "ConnectivitySMILES": "CCO",
+        "Charge": 0,
+        "IsotopeAtomCount": 1,
+        "CovalentUnitCount": 1,
+        "Title": "r-Deutero-1-ethanol"
+      },
+      {
+        "CID": 179261806,
+        "ConnectivitySMILES": "[CH2+]C[OH2+]",
+        "Charge": 2,
+        "IsotopeAtomCount": 0,
+        "CovalentUnitCount": 1,
+        "Title": "Ethyloxidanium"
+      },
+      {
+        "CID": 10285773,
+        "ConnectivitySMILES": "CCO",
+        "Charge": 0,
+        "IsotopeAtomCount": 1,
+        "CovalentUnitCount": 1,
+        "Title": "Ethanol-18O, 95 atom % 18O"
+      },
+      {
+        "CID": 12201679,
+        "ConnectivitySMILES": "CCO",
+        "Charge": 0,
+        "IsotopeAtomCount": 2,
+        "CovalentUnitCount": 1,
+        "Title": "Schembl30628818"
+      },
+      {
+        "CID": 12201685,
+        "ConnectivitySMILES": "CCO",
+        "Charge": 0,
+        "IsotopeAtomCount": 1,
+        "CovalentUnitCount": 1,
+        "Title": "Tritiooxyethane"
+      },
+      {
+        "CID": 12201686,
+        "ConnectivitySMILES": "CCO",
+        "Charge": 0,
+        "IsotopeAtomCount": 2,
+        "CovalentUnitCount": 1,
+        "Title": "Schembl1235495"
+      },
+      {
+        "CID": 12201698,
+        "ConnectivitySMILES": "CCO",
+        "Charge": 0,
+        "IsotopeAtomCount": 4,
+        "CovalentUnitCount": 1,
+        "Title": "1,1,1-Trideuterio-2-deuteriooxyethane"
+      },
+      {
+        "CID": 18655806,
+        "ConnectivitySMILES": "CCO",
+        "Charge": 0,
+        "IsotopeAtomCount": 6,
+        "CovalentUnitCount": 1,
+        "Title": "Schembl9407866"
+      },
+      {
+        "CID": 19827224,
+        "ConnectivitySMILES": "C.C=O",
+        "Charge": 0,
+        "IsotopeAtomCount": 0,
+        "CovalentUnitCount": 2,
+        "Title": "Schembl486811"
+      },
+      {
+        "CID": 23262246,
+        "ConnectivitySMILES": "CCO",
+        "Charge": 0,
+        "IsotopeAtomCount": 4,
+        "CovalentUnitCount": 1,
+        "Title": "Ethyl-1,2,2,2-d4 Alcohol"
+      },
+      {
+        "CID": 53639810,
+        "ConnectivitySMILES": "COC",
+        "Charge": 0,
+        "IsotopeAtomCount": 1,
+        "CovalentUnitCount": 1,
+        "Title": "Schembl10740095"
+      },
+      {
+        "CID": 54031105,
+        "ConnectivitySMILES": "CCO",
+        "Charge": 0,
+        "IsotopeAtomCount": 1,
+        "CovalentUnitCount": 1,
+        "Title": "Schembl1686144"
+      },
+      {
+        "CID": 58133317,
+        "ConnectivitySMILES": "COC",
+        "Charge": 0,
+        "IsotopeAtomCount": 2,
+        "CovalentUnitCount": 1,
+        "Title": "Schembl16355658"
+      },
+      {
+        "CID": 58150845,
+        "ConnectivitySMILES": "CCO",
+        "Charge": 0,
+        "IsotopeAtomCount": 4,
+        "CovalentUnitCount": 1,
+        "Title": "Schembl12880222"
+      },
+      {
+        "CID": 58159131,
+        "ConnectivitySMILES": "CCO",
+        "Charge": 0,
+        "IsotopeAtomCount": 2,
+        "CovalentUnitCount": 1,
+        "Title": "1-Deuterio-1-protioethanol"
+      },
+      {
+        "CID": 58750505,
+        "ConnectivitySMILES": "COC",
+        "Charge": 0,
+        "IsotopeAtomCount": 1,
+        "CovalentUnitCount": 1,
+        "Title": "(17O)methoxymethane"
+      },
+      {
+        "CID": 59096442,
+        "ConnectivitySMILES": "CCO",
+        "Charge": 0,
+        "IsotopeAtomCount": 1,
+        "CovalentUnitCount": 1,
+        "Title": "Protiooxyethane"
+      },
+      {
+        "CID": 59097177,
+        "ConnectivitySMILES": "CCO",
+        "Charge": 0,
+        "IsotopeAtomCount": 3,
+        "CovalentUnitCount": 1,
+        "Title": "1-Deuterio-1-deuteriooxy-2-tritioethane"
+      },
+      {
+        "CID": 59097189,
+        "ConnectivitySMILES": "COC",
+        "Charge": 0,
+        "IsotopeAtomCount": 2,
+        "CovalentUnitCount": 1,
+        "Title": "Deuteriomethoxy(tritio)methane"
+      },
+      {
+        "CID": 59990128,
+        "ConnectivitySMILES": "COC",
+        "Charge": 0,
+        "IsotopeAtomCount": 1,
+        "CovalentUnitCount": 1,
+        "Title": "Schembl16560393"
+      },
+      {
+        "CID": 60130942,
+        "ConnectivitySMILES": "C[CH-][OH2+]",
+        "Charge": 0,
+        "IsotopeAtomCount": 0,
+        "CovalentUnitCount": 1,
+        "Title": "Ethyloxidanium"
+      },
+      {
+        "CID": 88186682,
+        "ConnectivitySMILES": "CCO",
+        "Charge": 0,
+        "IsotopeAtomCount": 5,
+        "CovalentUnitCount": 1,
+        "Title": "Schembl5831379"
+      },
+      {
+        "CID": 122236651,
+        "ConnectivitySMILES": "CCO",
+        "Charge": 0,
+        "IsotopeAtomCount": 3,
+        "CovalentUnitCount": 1,
+        "Title": "Ethyl-1,1-d2 Alcohol-OD"
+      },
+      {
+        "CID": 123250604,
+        "ConnectivitySMILES": "COC",
+        "Charge": 0,
+        "IsotopeAtomCount": 1,
+        "CovalentUnitCount": 1,
+        "Title": "Schembl12190176"
+      },
+      {
+        "CID": 123637933,
+        "ConnectivitySMILES": "COC",
+        "Charge": 0,
+        "IsotopeAtomCount": 2,
+        "CovalentUnitCount": 1,
+        "Title": "Schembl16998540"
+      },
+      {
+        "CID": 159336914,
+        "ConnectivitySMILES": "CCO",
+        "Charge": 0,
+        "IsotopeAtomCount": 1,
+        "CovalentUnitCount": 1,
+        "Title": "(110C)ethanol"
+      },
+      {
+        "CID": 159336916,
+        "ConnectivitySMILES": "CCO",
+        "Charge": 0,
+        "IsotopeAtomCount": 1,
+        "CovalentUnitCount": 1,
+        "Title": "(115C)ethanol"
+      },
+      {
+        "CID": 159336917,
+        "ConnectivitySMILES": "CCO",
+        "Charge": 0,
+        "IsotopeAtomCount": 1,
+        "CovalentUnitCount": 1,
+        "Title": "(120C)ethanol"
+      },
+      {
+        "CID": 159444110,
+        "ConnectivitySMILES": "C.C=O",
+        "Charge": 0,
+        "IsotopeAtomCount": 2,
+        "CovalentUnitCount": 2,
+        "Title": "Deuterioformaldehyde;deuteriomethane"
+      },
+      {
+        "CID": 159444111,
+        "ConnectivitySMILES": "C.C=O",
+        "Charge": 0,
+        "IsotopeAtomCount": 1,
+        "CovalentUnitCount": 2,
+        "Title": "Methane;tritioformaldehyde"
+      },
+      {
+        "CID": 167712766,
+        "ConnectivitySMILES": "[HH].C.[C-]#[O+]",
+        "Charge": 0,
+        "IsotopeAtomCount": 0,
+        "CovalentUnitCount": 3,
+        "Title": "Carbon monoxide;methane;molecular hydrogen"
+      },
+      {
+        "CID": 173090156,
+        "ConnectivitySMILES": "[HH].C1CO1",
+        "Charge": 0,
+        "IsotopeAtomCount": 0,
+        "CovalentUnitCount": 2,
+        "Title": "Schembl3133643"
+      },
+      {
+        "CID": 173220398,
+        "ConnectivitySMILES": "[CH3+].[CH3+].[O-2]",
+        "Charge": 0,
+        "IsotopeAtomCount": 0,
+        "CovalentUnitCount": 3,
+        "Title": "Schembl6661588"
+      },
+      {
+        "CID": 173437763,
+        "ConnectivitySMILES": "[H+].CC[O-]",
+        "Charge": 0,
+        "IsotopeAtomCount": 1,
+        "CovalentUnitCount": 2,
+        "Title": "Schembl11344381"
+      }
+    ]
+  }
+}

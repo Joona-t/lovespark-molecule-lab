@@ -1,6 +1,16 @@
 {
  "about": "Every file in tools/cache: where it came from, its sha256 and the day it was retrieved. tools/build_data.py checks the hashes and takes the data stamp from these days.",
  "files": {
+  "2d-cid-10219726.sdf": {
+   "retrieved": "2026-12-04",
+   "sha256": "8ab359233001a119cf2781bb168db14286305cb2c5a11fdfc21bf891087fd1ca",
+   "url": "https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/cid/10219726/SDF?record_type=2d"
+  },
+  "2d-cid-145068.sdf": {
+   "retrieved": "2026-12-04",
+   "sha256": "daa587b0c24081154670c14dbaa637fd3f9314a9e1111aa5cf03b41d20a73c08",
+   "url": "https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/cid/145068/SDF?record_type=2d"
+  },
   "2d-cid-24463.sdf": {
    "note": "date of commit e0ced67, which added it; the fetch day itself was not recorded",
    "retrieved_on_or_before": "2026-12-04",
@@ -91,6 +101,16 @@
    "retrieved_on_or_before": "2026-12-04",
    "sha256": "e85f94957d7ac60751074b1a9f44484705345b4e657570dfe7ccbfee88b0bba0",
    "url": "https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/name/chlorine/SDF?record_type=3d"
+  },
+  "3d-cid-24602.sdf": {
+   "retrieved": "2026-12-04",
+   "sha256": "93577bf8f28b5c7a7fdec0975b1b1cbd13ed9e4df8d619f2b2e1e9d97d266f03",
+   "url": "https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/cid/24602/SDF?record_type=3d"
+  },
+  "3d-cid-7416.sdf": {
+   "retrieved": "2026-12-04",
+   "sha256": "49e26df33b5d901c26c9e8e0bafd7bc9fb6f29e7ec18b48768ee71b524499d0e",
+   "url": "https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/cid/7416/SDF?record_type=3d"
   },
   "3d-cid-8254.sdf": {
    "note": "date of commit e0ced67, which added it; the fetch day itself was not recorded",
@@ -267,12 +287,132 @@
    "sha256": "3899c89260d6d291d28170225930f5a08c55538f10ec6de553ba72b5b7e1ec3c",
    "url": "https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/name/water/SDF?record_type=3d"
   },
+  "cod-1562978.cif": {
+   "retrieved": "2026-12-04",
+   "sha256": "f833b1715feb082637ede770d753abd5450d68a66bf53f4a255d19d054090aa9",
+   "url": "http://qiserver.ugr.es/cod/1562978.cif"
+  },
+  "cod-2300370.cif": {
+   "retrieved": "2026-12-04",
+   "sha256": "d3359d635ed3f8c9dd5332c030e0a059471d28c5f4848c9b77f289118f45da0c",
+   "url": "http://qiserver.ugr.es/cod/2300370.cif"
+  },
+  "cod-4300180.cif": {
+   "retrieved": "2026-12-04",
+   "sha256": "7568398bc503fc2e8ac457f9e1881b44226b74fe6acb0c1e70d411a13eb2d881",
+   "url": "http://qiserver.ugr.es/cod/4300180.cif"
+  },
+  "cod-9000107.cif": {
+   "retrieved": "2026-12-04",
+   "sha256": "ef5cefee3408b89bc093e1df68c7fa7541a7a086bc29e899ba7b060bc14bc753",
+   "url": "http://qiserver.ugr.es/cod/9000107.cif"
+  },
+  "cod-9003112.cif": {
+   "retrieved": "2026-12-04",
+   "sha256": "a2c02b5127d795c781a6f955b7d3e1091e29a1109c486016abb6842046b49fb7",
+   "url": "http://qiserver.ugr.es/cod/9003112.cif"
+  },
+  "cod-9006456.cif": {
+   "retrieved": "2026-12-04",
+   "sha256": "c5c5d8d030b677a19b6f809d224bc476dacadbeabe16c18e7774b1a917d906eb",
+   "url": "http://qiserver.ugr.es/cod/9006456.cif"
+  },
+  "cod-9008525.cif": {
+   "retrieved": "2026-12-04",
+   "sha256": "2721d0787f7df938d8de9c6dcb3c0f9c80b63aca810fb363ae8c2936eaec67b1",
+   "url": "http://qiserver.ugr.es/cod/9008525.cif"
+  },
+  "cod-9008526.cif": {
+   "retrieved": "2026-12-04",
+   "sha256": "ad47278d67a77c73d9f7d1997b67c9bf5cfc47acd04261475a67bac725f9c1ea",
+   "url": "http://qiserver.ugr.es/cod/9008526.cif"
+  },
+  "cod-9008527.cif": {
+   "retrieved": "2026-12-04",
+   "sha256": "0d4feca898335e5e1b50a197222d1f266ff0171bee5defb49c08857c4f91bddd",
+   "url": "http://qiserver.ugr.es/cod/9008527.cif"
+  },
+  "cod-9008545.cif": {
+   "retrieved": "2026-12-04",
+   "sha256": "5b83399b80048f6547b838d9a2c0cbee39edaf72865cb3af0c8304f09880552a",
+   "url": "http://qiserver.ugr.es/cod/9008545.cif"
+  },
+  "cod-9008569.cif": {
+   "retrieved": "2026-12-04",
+   "sha256": "b4c5e422d0d9b4fd4aac6f1b6af57c3f416a7fa52fc304fc92078e2fa322ba78",
+   "url": "http://qiserver.ugr.es/cod/9008569.cif"
+  },
+  "cod-9008579.cif": {
+   "retrieved": "2026-12-04",
+   "sha256": "4e0f982fc04d3e497f241d8d5e422348ff3b4b17f404be5dd295c137ad21738d",
+   "url": "http://qiserver.ugr.es/cod/9008579.cif"
+  },
+  "cod-9008580.cif": {
+   "retrieved": "2026-12-04",
+   "sha256": "84dc99e8486a5aedeee39230f5329df4e932e9c4bc5e8c98f9501f81f5e5d0be",
+   "url": "http://qiserver.ugr.es/cod/9008580.cif"
+  },
+  "cod-9008650.cif": {
+   "retrieved": "2026-12-04",
+   "sha256": "84afba662005a8cdd1a9ded0b48ad69bf2d0f14e3ef184cf37b70020e47a84fb",
+   "url": "http://qiserver.ugr.es/cod/9008650.cif"
+  },
+  "cod-9008667.cif": {
+   "retrieved": "2026-12-04",
+   "sha256": "ff9903044f50de5f8cd487df101a9f9c5902c0d829bbf11bfe98ae5486506175",
+   "url": "http://qiserver.ugr.es/cod/9008667.cif"
+  },
+  "cod-9008789.cif": {
+   "retrieved": "2026-12-04",
+   "sha256": "c3193ecd7daca9ca791de17b5d652d3fb6798b702c65b6f5ef2971c0809043da",
+   "url": "http://qiserver.ugr.es/cod/9008789.cif"
+  },
+  "cod-9011997.cif": {
+   "retrieved": "2026-12-04",
+   "sha256": "fc43316d0cc970f009039e6b3581482931a1f95a28c6682e745478f603180ffe",
+   "url": "http://qiserver.ugr.es/cod/9011997.cif"
+  },
+  "cod-9012876.cif": {
+   "retrieved": "2026-12-04",
+   "sha256": "efadbe8cb367b9adee16901a9eee8048dea39065cb1df7bcf4d2d4817ab5a8f6",
+   "url": "http://qiserver.ugr.es/cod/9012876.cif"
+  },
   "formula-C3H8O.json": {
    "note": "date of commit 0babd9d, which added it; the fetch day itself was not recorded",
    "retrieved_on_or_before": "2026-12-04",
    "sha256": "6b06b4565847a58f0294814d61d7ffcf4dab298a1441e995be5099f5ce831ac6",
    "url": "https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/fastformula/C3H8O/property/Title,Charge,IsotopeAtomCount,CovalentUnitCount/JSON?MaxRecords=60",
    "used_by": "tests/chem.test.mjs (BUG-016)"
+  },
+  "formula3-C2H6O.json": {
+   "retrieved": "2026-12-04",
+   "sha256": "54000c5978943b784a390dd9bbf6eda6bf51c3bce1d9b8ca62178bff5eda97ef",
+   "url": "https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/fastformula/C2H6O/property/Title,Charge,IsotopeAtomCount,CovalentUnitCount,ConnectivitySMILES/JSON?MaxRecords=60"
+  },
+  "formula3-C6H12O6.json": {
+   "retrieved": "2026-12-04",
+   "sha256": "f41603bf8035685bc19fbe462a91b85e6dbc7795c230a325fccfd051fb727f7c",
+   "url": "https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/fastformula/C6H12O6/property/Title,Charge,IsotopeAtomCount,CovalentUnitCount,ConnectivitySMILES/JSON?MaxRecords=60"
+  },
+  "formula3-CCaO3.json": {
+   "retrieved": "2026-12-04",
+   "sha256": "2a2c4cbfb94f275ffc884e46d185706e10a9c5afef8cb5e3d458f60668480bd1",
+   "url": "https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/fastformula/CCaO3/property/Title,Charge,IsotopeAtomCount,CovalentUnitCount,ConnectivitySMILES/JSON?MaxRecords=60"
+  },
+  "formula3-H2O4S.json": {
+   "retrieved": "2026-12-04",
+   "sha256": "be40d893fec2c56b2e2706c0bf3e63d0fce260815e7305fbf47c2bea394bbadc",
+   "url": "https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/fastformula/H2O4S/property/Title,Charge,IsotopeAtomCount,CovalentUnitCount,ConnectivitySMILES/JSON?MaxRecords=60"
+  },
+  "formula3-O2Si.json": {
+   "retrieved": "2026-12-04",
+   "sha256": "5cc985e1dd04f3c5991e78552ad987ec830af85315657a1d9139fb668adab51f",
+   "url": "https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/fastformula/O2Si/property/Title,Charge,IsotopeAtomCount,CovalentUnitCount,ConnectivitySMILES/JSON?MaxRecords=60"
+  },
+  "formula3-O3.json": {
+   "retrieved": "2026-12-04",
+   "sha256": "e6992957eeed1316769f611715ad90557b3a9d337346523aa0c663994473dc5f",
+   "url": "https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/fastformula/O3/property/Title,Charge,IsotopeAtomCount,CovalentUnitCount,ConnectivitySMILES/JSON?MaxRecords=60"
   },
   "periodictable.json": {
    "note": "date of commit e0ced67, which added it; the fetch day itself was not recorded",

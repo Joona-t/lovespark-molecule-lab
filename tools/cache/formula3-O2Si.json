@@ -1,0 +1,70 @@
+{
+  "PropertyTable": {
+    "Properties": [
+      {
+        "CID": 24261,
+        "ConnectivitySMILES": "O=[Si]=O",
+        "Charge": 0,
+        "IsotopeAtomCount": 0,
+        "CovalentUnitCount": 1,
+        "Title": "Silica"
+      },
+      {
+        "CID": 22644374,
+        "ConnectivitySMILES": "[O-2].[O-2].[Si+4]",
+        "Charge": 0,
+        "IsotopeAtomCount": 0,
+        "CovalentUnitCount": 3,
+        "Title": "Silicon(IV) Oxide, AEROSIL(regR) 130"
+      },
+      {
+        "CID": 11521065,
+        "ConnectivitySMILES": "O=[Si]=O",
+        "Charge": 0,
+        "IsotopeAtomCount": 2,
+        "CovalentUnitCount": 1,
+        "Title": "Schembl1331190"
+      },
+      {
+        "CID": 159561309,
+        "ConnectivitySMILES": "O=O.[Si]",
+        "Charge": 0,
+        "IsotopeAtomCount": 0,
+        "CovalentUnitCount": 2,
+        "Title": "Schembl29729553"
+      },
+      {
+        "CID": 12895826,
+        "ConnectivitySMILES": "O1O[Si]1",
+        "Charge": 0,
+        "IsotopeAtomCount": 0,
+        "CovalentUnitCount": 1,
+        "Title": "CID 12895826"
+      },
+      {
+        "CID": 57417307,
+        "ConnectivitySMILES": "[O-][Si]=O",
+        "Charge": -1,
+        "IsotopeAtomCount": 0,
+        "CovalentUnitCount": 1,
+        "Title": "CID 57417307"
+      },
+      {
+        "CID": 179386498,
+        "ConnectivitySMILES": "O=[Si]=O",
+        "Charge": 0,
+        "IsotopeAtomCount": 1,
+        "CovalentUnitCount": 1,
+        "Title": "CID 179386498"
+      },
+      {
+        "CID": 179449739,
+        "ConnectivitySMILES": "O=[Si]=O",
+        "Charge": 0,
+        "IsotopeAtomCount": 1,
+        "CovalentUnitCount": 1,
+        "Title": "CID 179449739"
+      }
+    ]
+  }
+}

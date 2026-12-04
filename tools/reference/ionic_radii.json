@@ -1,0 +1,451 @@
+{
+ "ions": {
+  "Br-": {
+   "charge": -1,
+   "el": "Br",
+   "rows": [
+    {
+     "cn": "VI",
+     "crystal": 1.82,
+     "ionic": 1.96,
+     "key": "P",
+     "spin": ""
+    }
+   ],
+   "src": "shannon-Br"
+  },
+  "Cl-": {
+   "charge": -1,
+   "el": "Cl",
+   "rows": [
+    {
+     "cn": "VI",
+     "crystal": 1.67,
+     "ionic": 1.81,
+     "key": "P",
+     "spin": ""
+    }
+   ],
+   "src": "shannon-Cl"
+  },
+  "Cs+": {
+   "charge": 1,
+   "el": "Cs",
+   "rows": [
+    {
+     "cn": "VI",
+     "crystal": 1.81,
+     "ionic": 1.67,
+     "key": "",
+     "spin": ""
+    },
+    {
+     "cn": "VIII",
+     "crystal": 1.88,
+     "ionic": 1.74,
+     "key": "",
+     "spin": ""
+    },
+    {
+     "cn": "IX",
+     "crystal": 1.92,
+     "ionic": 1.78,
+     "key": "",
+     "spin": ""
+    },
+    {
+     "cn": "X",
+     "crystal": 1.95,
+     "ionic": 1.81,
+     "key": "",
+     "spin": ""
+    },
+    {
+     "cn": "XI",
+     "crystal": 1.99,
+     "ionic": 1.85,
+     "key": "",
+     "spin": ""
+    },
+    {
+     "cn": "XII",
+     "crystal": 2.02,
+     "ionic": 1.88,
+     "key": "",
+     "spin": ""
+    }
+   ],
+   "src": "shannon-Cs"
+  },
+  "F-": {
+   "charge": -1,
+   "el": "F",
+   "rows": [
+    {
+     "cn": "II",
+     "crystal": 1.145,
+     "ionic": 1.285,
+     "key": "",
+     "spin": ""
+    },
+    {
+     "cn": "III",
+     "crystal": 1.16,
+     "ionic": 1.3,
+     "key": "",
+     "spin": ""
+    },
+    {
+     "cn": "IV",
+     "crystal": 1.17,
+     "ionic": 1.31,
+     "key": "",
+     "spin": ""
+    },
+    {
+     "cn": "VI",
+     "crystal": 1.19,
+     "ionic": 1.33,
+     "key": "",
+     "spin": ""
+    }
+   ],
+   "src": "shannon-F"
+  },
+  "K+": {
+   "charge": 1,
+   "el": "K",
+   "rows": [
+    {
+     "cn": "IV",
+     "crystal": 1.51,
+     "ionic": 1.37,
+     "key": "",
+     "spin": ""
+    },
+    {
+     "cn": "VI",
+     "crystal": 1.52,
+     "ionic": 1.38,
+     "key": "",
+     "spin": ""
+    },
+    {
+     "cn": "VII",
+     "crystal": 1.6,
+     "ionic": 1.46,
+     "key": "",
+     "spin": ""
+    },
+    {
+     "cn": "VIII",
+     "crystal": 1.65,
+     "ionic": 1.51,
+     "key": "",
+     "spin": ""
+    },
+    {
+     "cn": "IX",
+     "crystal": 1.69,
+     "ionic": 1.55,
+     "key": "",
+     "spin": ""
+    },
+    {
+     "cn": "X",
+     "crystal": 1.73,
+     "ionic": 1.59,
+     "key": "",
+     "spin": ""
+    },
+    {
+     "cn": "XII",
+     "crystal": 1.78,
+     "ionic": 1.64,
+     "key": "",
+     "spin": ""
+    }
+   ],
+   "src": "shannon-K"
+  },
+  "Li+": {
+   "charge": 1,
+   "el": "Li",
+   "rows": [
+    {
+     "cn": "IV",
+     "crystal": 0.73,
+     "ionic": 0.59,
+     "key": "*",
+     "spin": ""
+    },
+    {
+     "cn": "VI",
+     "crystal": 0.9,
+     "ionic": 0.76,
+     "key": "*",
+     "spin": ""
+    },
+    {
+     "cn": "VIII",
+     "crystal": 1.06,
+     "ionic": 0.92,
+     "key": "C",
+     "spin": ""
+    }
+   ],
+   "src": "shannon-Li"
+  },
+  "Mg+2": {
+   "charge": 2,
+   "el": "Mg",
+   "rows": [
+    {
+     "cn": "IV",
+     "crystal": 0.71,
+     "ionic": 0.57,
+     "key": "",
+     "spin": ""
+    },
+    {
+     "cn": "V",
+     "crystal": 0.8,
+     "ionic": 0.66,
+     "key": "",
+     "spin": ""
+    },
+    {
+     "cn": "VI",
+     "crystal": 0.86,
+     "ionic": 0.72,
+     "key": "*",
+     "spin": ""
+    },
+    {
+     "cn": "VIII",
+     "crystal": 1.03,
+     "ionic": 0.89,
+     "key": "C",
+     "spin": ""
+    }
+   ],
+   "src": "shannon-Mg"
+  },
+  "Na+": {
+   "charge": 1,
+   "el": "Na",
+   "rows": [
+    {
+     "cn": "IV",
+     "crystal": 1.13,
+     "ionic": 0.99,
+     "key": "",
+     "spin": ""
+    },
+    {
+     "cn": "V",
+     "crystal": 1.14,
+     "ionic": 1.0,
+     "key": "",
+     "spin": ""
+    },
+    {
+     "cn": "VI",
+     "crystal": 1.16,
+     "ionic": 1.02,
+     "key": "",
+     "spin": ""
+    },
+    {
+     "cn": "VII",
+     "crystal": 1.26,
+     "ionic": 1.12,
+     "key": "",
+     "spin": ""
+    },
+    {
+     "cn": "VIII",
+     "crystal": 1.32,
+     "ionic": 1.18,
+     "key": "",
+     "spin": ""
+    },
+    {
+     "cn": "IX",
+     "crystal": 1.38,
+     "ionic": 1.24,
+     "key": "C",
+     "spin": ""
+    },
+    {
+     "cn": "XII",
+     "crystal": 1.53,
+     "ionic": 1.39,
+     "key": "",
+     "spin": ""
+    }
+   ],
+   "src": "shannon-Na"
+  },
+  "O-2": {
+   "charge": -2,
+   "el": "O",
+   "rows": [
+    {
+     "cn": "II",
+     "crystal": 1.21,
+     "ionic": 1.35,
+     "key": "",
+     "spin": ""
+    },
+    {
+     "cn": "III",
+     "crystal": 1.22,
+     "ionic": 1.36,
+     "key": "",
+     "spin": ""
+    },
+    {
+     "cn": "IV",
+     "crystal": 1.24,
+     "ionic": 1.38,
+     "key": "",
+     "spin": ""
+    },
+    {
+     "cn": "VI",
+     "crystal": 1.26,
+     "ionic": 1.4,
+     "key": "",
+     "spin": ""
+    },
+    {
+     "cn": "VIII",
+     "crystal": 1.28,
+     "ionic": 1.42,
+     "key": "",
+     "spin": ""
+    }
+   ],
+   "src": "shannon-O"
+  },
+  "S-2": {
+   "charge": -2,
+   "el": "S",
+   "rows": [
+    {
+     "cn": "VI",
+     "crystal": 1.7,
+     "ionic": 1.84,
+     "key": "P",
+     "spin": ""
+    }
+   ],
+   "src": "shannon-S"
+  },
+  "Zn+2": {
+   "charge": 2,
+   "el": "Zn",
+   "rows": [
+    {
+     "cn": "IV",
+     "crystal": 0.74,
+     "ionic": 0.6,
+     "key": "*",
+     "spin": ""
+    },
+    {
+     "cn": "V",
+     "crystal": 0.82,
+     "ionic": 0.68,
+     "key": "*",
+     "spin": ""
+    },
+    {
+     "cn": "VI",
+     "crystal": 0.88,
+     "ionic": 0.74,
+     "key": "R*",
+     "spin": ""
+    },
+    {
+     "cn": "VIII",
+     "crystal": 1.04,
+     "ionic": 0.9,
+     "key": "C",
+     "spin": ""
+    }
+   ],
+   "src": "shannon-Zn"
+  }
+ },
+ "note": "Every row Shannon gives for the ion; cn is the coordination number in Roman numerals, radii in angstrom",
+ "sources": {
+  "shannon-Br": {
+   "citation": "Shannon RD. Revised effective ionic radii and systematic studies of interatomic distances in halides and chalcogenides. Acta Cryst A 1976;32:751-767. doi:10.1107/S0567739476001551; values as given by the Database of Ionic Radii, Atomistic Simulation Group, Imperial College London",
+   "retrieved": "2026-12-04",
+   "sha256": "80f600a79035a1da47331506e810aa02746e255b7da0093f4fa82115b34dcc53",
+   "url": "http://abulafia.mt.ic.ac.uk/shannon/radius.php?Element=Br"
+  },
+  "shannon-Cl": {
+   "citation": "Shannon RD. Revised effective ionic radii and systematic studies of interatomic distances in halides and chalcogenides. Acta Cryst A 1976;32:751-767. doi:10.1107/S0567739476001551; values as given by the Database of Ionic Radii, Atomistic Simulation Group, Imperial College London",
+   "retrieved": "2026-12-04",
+   "sha256": "b799025845842025ad199d4f5b3ff750f6193333b6022fedd44e19c1adec3a30",
+   "url": "http://abulafia.mt.ic.ac.uk/shannon/radius.php?Element=Cl"
+  },
+  "shannon-Cs": {
+   "citation": "Shannon RD. Revised effective ionic radii and systematic studies of interatomic distances in halides and chalcogenides. Acta Cryst A 1976;32:751-767. doi:10.1107/S0567739476001551; values as given by the Database of Ionic Radii, Atomistic Simulation Group, Imperial College London",
+   "retrieved": "2026-12-04",
+   "sha256": "4840d062844497bada7298aca4a86026e2e09493bb7caee9776b73cd23390696",
+   "url": "http://abulafia.mt.ic.ac.uk/shannon/radius.php?Element=Cs"
+  },
+  "shannon-F": {
+   "citation": "Shannon RD. Revised effective ionic radii and systematic studies of interatomic distances in halides and chalcogenides. Acta Cryst A 1976;32:751-767. doi:10.1107/S0567739476001551; values as given by the Database of Ionic Radii, Atomistic Simulation Group, Imperial College London",
+   "retrieved": "2026-12-04",
+   "sha256": "27ba0fb366431a40375b37bf932d3a40ae7b8ea3ea0b719e1c83ca025fc9e132",
+   "url": "http://abulafia.mt.ic.ac.uk/shannon/radius.php?Element=F"
+  },
+  "shannon-K": {
+   "citation": "Shannon RD. Revised effective ionic radii and systematic studies of interatomic distances in halides and chalcogenides. Acta Cryst A 1976;32:751-767. doi:10.1107/S0567739476001551; values as given by the Database of Ionic Radii, Atomistic Simulation Group, Imperial College London",
+   "retrieved": "2026-12-04",
+   "sha256": "309b809d23181d4fa8aa410a81b4ef60ddd92064e76e4fe5f39cbcefff1c957e",
+   "url": "http://abulafia.mt.ic.ac.uk/shannon/radius.php?Element=K"
+  },
+  "shannon-Li": {
+   "citation": "Shannon RD. Revised effective ionic radii and systematic studies of interatomic distances in halides and chalcogenides. Acta Cryst A 1976;32:751-767. doi:10.1107/S0567739476001551; values as given by the Database of Ionic Radii, Atomistic Simulation Group, Imperial College London",
+   "retrieved": "2026-12-04",
+   "sha256": "098edb8e87bee504819bba7bbdfc05674d20b23822058ac2f71cf390d95bd52e",
+   "url": "http://abulafia.mt.ic.ac.uk/shannon/radius.php?Element=Li"
+  },
+  "shannon-Mg": {
+   "citation": "Shannon RD. Revised effective ionic radii and systematic studies of interatomic distances in halides and chalcogenides. Acta Cryst A 1976;32:751-767. doi:10.1107/S0567739476001551; values as given by the Database of Ionic Radii, Atomistic Simulation Group, Imperial College London",
+   "retrieved": "2026-12-04",
+   "sha256": "bb33ca5c616289f47a3a89b60295aaa646dacc1e0ab550d26588b543f2dd9009",
+   "url": "http://abulafia.mt.ic.ac.uk/shannon/radius.php?Element=Mg"
+  },
+  "shannon-Na": {
+   "citation": "Shannon RD. Revised effective ionic radii and systematic studies of interatomic distances in halides and chalcogenides. Acta Cryst A 1976;32:751-767. doi:10.1107/S0567739476001551; values as given by the Database of Ionic Radii, Atomistic Simulation Group, Imperial College London",
+   "retrieved": "2026-12-04",
+   "sha256": "b0ad6421264a65f9614fe0f804c2c4588dbe55cbaf1eb7bc3ba8154dd95ceab6",
+   "url": "http://abulafia.mt.ic.ac.uk/shannon/radius.php?Element=Na"
+  },
+  "shannon-O": {
+   "citation": "Shannon RD. Revised effective ionic radii and systematic studies of interatomic distances in halides and chalcogenides. Acta Cryst A 1976;32:751-767. doi:10.1107/S0567739476001551; values as given by the Database of Ionic Radii, Atomistic Simulation Group, Imperial College London",
+   "retrieved": "2026-12-04",
+   "sha256": "521cea7f913a620c79c1c0b1a85d51ea5b2a676ae2dac939a7d361c4bb14aecf",
+   "url": "http://abulafia.mt.ic.ac.uk/shannon/radius.php?Element=O"
+  },
+  "shannon-S": {
+   "citation": "Shannon RD. Revised effective ionic radii and systematic studies of interatomic distances in halides and chalcogenides. Acta Cryst A 1976;32:751-767. doi:10.1107/S0567739476001551; values as given by the Database of Ionic Radii, Atomistic Simulation Group, Imperial College London",
+   "retrieved": "2026-12-04",
+   "sha256": "c4011d43c9ad9b71ce2aa61abccb77473d5321c9a7b85f9223dff59bc04271c4",
+   "url": "http://abulafia.mt.ic.ac.uk/shannon/radius.php?Element=S"
+  },
+  "shannon-Zn": {
+   "citation": "Shannon RD. Revised effective ionic radii and systematic studies of interatomic distances in halides and chalcogenides. Acta Cryst A 1976;32:751-767. doi:10.1107/S0567739476001551; values as given by the Database of Ionic Radii, Atomistic Simulation Group, Imperial College London",
+   "retrieved": "2026-12-04",
+   "sha256": "3bc12ab138732cdcd98c3c8c30f0c86fe83b2b7c5a359e26703a09883bfc3c94",
+   "url": "http://abulafia.mt.ic.ac.uk/shannon/radius.php?Element=Zn"
+  }
+ }
+}

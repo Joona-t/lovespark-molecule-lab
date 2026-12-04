@@ -65,9 +65,11 @@ SCHEMA = int(re.search(r"export const SCHEMA = (\d+);", (ROOT / "src" / "store.j
 
 
 def atom_of(symbol):
-    """Protons and neutrons of an average atom, worked out here from the data, not read from the app."""
+    """Protons and neutrons of one real atom: the most common isotope, or the longest-lived for an element with no stable
+    one (data/elements.json "isotope", from CIAAW and NIST). Never a rounded average mass: there is no atom of mercury
+    with 121 neutrons in a 200.59 average (BUG-026)."""
     e = ELEMENTS[symbol]
-    return {"z": e["z"], "n": max(0, math.floor(e["mass"] + 0.5) - e["z"])}
+    return {"z": e["z"], "n": e["isotope"]["A"] - e["z"]}
 
 
 TUNE_FAST = ("eval", "() => { window.molLabTune = { timeoutMs: 400, retryMs: 50 }; }")   # short timeouts and waits for one state
@@ -93,10 +95,10 @@ STORED_KEYS = """() => new Promise(res => { const r = indexedDB.open('molecule-l
 # state name -> (address hash or None, steps to run, expected atoms drawn or None, what else must be true)
 STATES = [
     ("water", "", [], 3, {"sticks": 4}),
-    ("oganesson-atom", "#e=Og&v=atom", [], 118 + 177, {"atom": "Og"}),
+    ("oganesson-atom", "#e=Og&v=atom", [], 295, {"atom": "Og"}),
     ("iron-crystal-3", "#e=Fe&v=form", [("click", "#cells-more"), ("click", "#cells-more")], 91, {"fact": ("Melting point", "1811 K (1538 °C)")}),
     ("magnesium-filled", "#e=Mg&v=form", [("click", "#style-fill")], 17, {"sticks": 0}),
-    ("mercury-no-form", "#e=Hg&v=form", [("click", "#style-ball")], 80 + 121, {"atom": "Hg"}),
+    ("mercury-no-form", "#e=Hg&v=form", [("click", "#style-ball")], 80 + 122, {"atom": "Hg", "fact": ("Neutrons", "122 (most common isotope, mercury-202)")}),
     ("neon-gas-labels", "#e=Ne&v=form", [("click", "#labels")], 12, {"labels": 12}),
     ("table-salt", "#c=sodium+chloride", [("click", "#labels")], 27, {"same": 0, "labels": 27, "fact": ("Ions", "Na⁺ and Cl⁻")}),
     ("sucrose-all-chips", "#c=sucrose", [("click", "#more")], 45, {}),
@@ -107,12 +109,12 @@ STATES = [
     # compositions: typed, compiled, and every molecule with those atoms offered
     ("formula-isomers", None, [("search", "C2H6O")], 9, {"title": "ethanol", "same": 2, "msg": "C2H6O: 9 atoms, 46.07 g/mol. 2 matches.", "note": "isomers"}),
     ("formula-second-isomer", None, [("search", "CH3OCH3"), ("click", "#same-list li:nth-child(2) button")], 9,
-     {"title": "dimethyl ether", "same": 2, "msg": "CH3OCH3 compiles to C2H6O", "hash": "f=CH3OCH3&n=dimethyl+ether"}),
+     {"title": "dimethyl ether", "same": 2, "msg": "CH3OCH3: 9 atoms, 46.07 g/mol (C2H6O in Hill order)", "hash": "f=CH3OCH3&n=dimethyl+ether"}),
     ("formula-from-link", "#f=C2H6O&n=dimethyl+ether", [], 9, {"title": "dimethyl ether", "same": 2}),
     ("formula-salt", None, [("search", "NaCl")], 27, {"title": "sodium chloride", "same": 1, "msg": "One match"}),
     ("formula-many-long", None, [("search", "C6H12O6"), ("click", "#labels")], 24, {"title": "glucose", "same": 8, "msg": "First 8 matches", "labels": 24}),
     # PubChem's flat record for CID 24463 (tools/cache/2d-cid-24463.sdf): 21 atoms, Cu 1, H 10, O 9, S 1, every hydrogen drawn
-    ("formula-hydrate", None, [("search", "CuSO4·5H2O")], 21, {"title": "copper sulfate pentahydrate", "same": 1, "msg": "compiles to CuH10O9S: 21 atoms", "nonote": "isomers"}),
+    ("formula-hydrate", None, [("search", "CuSO4·5H2O")], 21, {"title": "copper sulfate pentahydrate", "same": 1, "msg": "CuSO4·5H2O: 21 atoms, 249.68 g/mol (CuH10O9S in Hill order)", "nonote": "isomers"}),
     ("formula-bad", None, [("search", "C2H6Qx")], None, {"msg": "does not compile as a formula: “Qx” is not an element symbol."}),
     ("formula-no-match", None, [("search", "Xe9")], None, {"msg": "no named, neutral compound"}),
     ("formula-offline", None, [("search", "C3H8O")], None, {"msg": "Could not reach PubChem"}),
@@ -158,23 +160,45 @@ STATES = [
     # 0.1.2: the built-in data cannot be loaded: a plain message, never "Loading…" for good
     ("data-blocked", None, [("block", "data/library.json"), ("reload",), ("unblock", "data/library.json")], None,
      {"down": True, "title": "Molecule Lab could not start", "msg": "could not be loaded"}),
+    # 0.2.0 (change-set B): science and data. Ions drawn at Shannon's radii, the smaller ion smaller (BUG-030)
+    ("salt-ball-radii", "#c=sodium+chloride", [("click", "#style-ball")], 27,
+     {"radii": {"Na": 0.51, "Cl": 0.905}, "fact": ("Ion sizes", "Na⁺ 1.02 Å, Cl⁻ 1.81 Å"), "desc": "14 sodium ions and 13 chloride ions"}),
+    ("salt-filled-radii", None, [("click", "#style-fill")], 27, {"radii": {"Na": 1.02, "Cl": 1.81}, "sticks": 0}),
+    # crystals from their COD records: quartz (every silicon with its 4 oxygens), graphite, selenium's chains, α-lanthanum
+    ("quartz", "#c=quartz", [("click", "#style-ball")], 24, {"note": "No molecules here"}),
+    ("graphite-carbon", "#e=C&v=form", [], 36, {"note": "graphite"}),
+    ("selenium-chains", "#e=Se&v=form", [], 14, {}),
+    ("lanthanum-dhcp", "#e=La&v=form", [], 14, {"fact": ("Crystal", "double hexagonal close-packed")}),
+    # isotope labels from the record (M  ISO), formal charges that are not ions (M  CHG)
+    ("heavy-water", None, [("search", "heavy water")], 3, {"title": "heavy water", "note": "An isotope label", "fact_has": ("Molar mass", "about 20")}),
+    ("nitrobenzene", None, [("search", "nitrobenzene")], 14, {"title": "nitrobenzene", "note": "Formal charges", "nonote": "Made of ions"}),
+    # formulas as people type them
+    ("formula-hydrate-bullet", None, [("search", "CuSO4•5H2O")], 21, {"title": "copper sulfate pentahydrate", "same": 1}),
+    ("formula-count", None, [("search", "2H2O")], 3, {"msg": "2 H2O means two molecules of H2O; showing one"}),
+    ("formula-lowercase", None, [("search", "h2o")], None, {"msg": "Did you mean H2O?"}),
+    ("formula-deuterium", None, [("search", "D2O")], None, {"msg": "deuterium (hydrogen-2)"}),
+    ("atomic-number", None, [("search", "26")], 26 + 30, {"atom": "Fe", "title_has": "ron"}),
 ]
 
 # what the stand-in PubChem answers for a formula search: real rows (2026-12-04) plus the junk the app has to filter out.
 # units is CovalentUnitCount: 1 for a single molecule; a mixture or a salt has more (BUG-016)
 # (looked up for CID 5234 and 24463; the isotope and charged rows next to them copy their parent's count, not looked up)
-ROW = lambda cid, title, charge=0, iso=0, units=1: {"CID": cid, "Title": title, "Charge": charge, "IsotopeAtomCount": iso, "CovalentUnitCount": units}
+ROW = lambda cid, title, conn, charge=0, iso=0, units=1: {"CID": cid, "Title": title, "ConnectivitySMILES": conn, "Charge": charge,
+                                                       "IsotopeAtomCount": iso, "CovalentUnitCount": units}
+# conn is PubChem's ConnectivitySMILES: records that share it are one molecule drawn in different ways (0.2.0, ITER-006)
 FORMULAS = {
     # "Ethene--water (1/1)" is a constructed row of the kind PubChem returns (real ones for C3H8O: tools/cache/formula-C3H8O.json)
-    "C2H6O": [ROW(702, "Ethanol"), ROW(900000001, "Ethene--water (1/1)", units=2), ROW(8254, "Dimethyl Ether"), ROW(11980, "Ethanol-d6", iso=6), ROW(2734, "Ethanolate", charge=-1), ROW(99999, "CID 99999"), ROW(88888, "SCHEMBL88888")],
-    "ClNa": [ROW(5234, "Sodium Chloride", units=2), ROW(23667643, "Sodium chloride na 22", iso=1, units=2)],
-    "C6H12O6": [ROW(5793, "D-Glucose"), ROW(2723872, "D-Fructose"), ROW(892, "An inositol"), ROW(439312, "D-Tagatose"), ROW(6036, "D-Galactose"),
-                ROW(439709, "beta-D-fructose"), ROW(24310, "Beta-D-Fructopyranose"), ROW(439353, "beta-D-Galactopyranose"), ROW(79025, "Alpha-D-Glucose"),
-                ROW(107526, "(2R,3S,4R,5R)-2,3,4,5,6-pentahydroxyhexanal"), ROW(64689, "Beta-D-Glucose"), ROW(1, "x" * 70)],
-    "CuH10O9S": [ROW(24463, "Copper sulfate pentahydrate", units=7), ROW(21711858, "Copper(1+);sulfate;pentahydrate", charge=-1, units=7)],
+    "C2H6O": [ROW(702, "Ethanol", "CCO"), ROW(900000001, "Ethene--water (1/1)", "C=C.O", units=2), ROW(8254, "Dimethyl Ether", "COC"),
+              ROW(11980, "Ethanol-d6", "CCO", iso=6), ROW(2734, "Ethanolate", "CC[O-]", charge=-1), ROW(99999, "CID 99999", "CCO"), ROW(88888, "SCHEMBL88888", "COC")],
+    "ClNa": [ROW(5234, "Sodium Chloride", "[Na+].[Cl-]", units=2), ROW(23667643, "Sodium chloride na 22", "[Na+].[Cl-]", iso=1, units=2)],
+    # PubChem's own answer, fetched 2026-12-04 (tools/cache/formula3-C6H12O6.json, in MANIFEST.json): 60 rows, galactose and
+    # glucose share a connectivity and are one entry
+    "C6H12O6": json.loads((ROOT / "tools" / "cache" / "formula3-C6H12O6.json").read_text())["PropertyTable"]["Properties"],
+    "CuH10O9S": [ROW(24463, "Copper sulfate pentahydrate", "O.O.O.O.O.[O-]S(=O)(=O)[O-].[Cu+2]", units=7),
+                 ROW(21711858, "Copper(1+);sulfate;pentahydrate", "O.O.O.O.O.[O-]S(=O)(=O)[O-].[Cu+]", charge=-1, units=7)],
     # constructed (not PubChem's rows): ethanethiol is answered with no drawing, the "wrongly drawn" record with the caffeine
     # drawing, and dimethyl sulfide with a constructed drawing (below)
-    "C2H6S": [ROW(6343, "Ethanethiol"), ROW(900000021, "Wrongly Drawn Sulfide"), ROW(1068, "Dimethyl Sulfide")],
+    "C2H6S": [ROW(6343, "Ethanethiol", "CCS"), ROW(900000021, "Wrongly Drawn Sulfide", "C(C)S"), ROW(1068, "Dimethyl Sulfide", "CSC")],
 }
 CACHE = ROOT / "tools" / "cache"
 CAFFEINE = lambda: (CACHE / "3d-caffeine.sdf").read_text()
@@ -191,7 +215,8 @@ def dimethyl_sulfide():
 
 
 CIDS = {"8254": lambda: (CACHE / "3d-cid-8254.sdf").read_text(), "900000021": CAFFEINE, "1068": dimethyl_sulfide}
-NAMES = {"amino": CAFFEINE, "alphaium": CAFFEINE, "betaium": CAFFEINE, "slowium": CAFFEINE, "busium": CAFFEINE, "sharium": CAFFEINE}
+NAMES = {"heavy%20water": lambda: (CACHE / "3d-cid-24602.sdf").read_text(), "nitrobenzene": lambda: (CACHE / "3d-cid-7416.sdf").read_text(),
+         "amino": CAFFEINE, "alphaium": CAFFEINE, "betaium": CAFFEINE, "slowium": CAFFEINE, "busium": CAFFEINE, "sharium": CAFFEINE}
 HOLD = {"slowium", "sharium"}          # answered only at a ("release", name) step
 HANG = {"hangium"}                     # never answered: the app has to time out
 BUSY = {"busium": 2}                   # answered "503 busy" this many times, then normally
@@ -301,12 +326,29 @@ JS = r"""(x) => {
       if (x.labels != null && d.labels !== x.labels) out.push(`3D scene shows ${d.labels} labels, expected ${x.labels}`);
     }
   }
-  // 6b. a molecule shown for a typed composition has that composition: the formula under its name matches the strip's (BUG-013)
-  const sameF = document.querySelector('#same:not([hidden]) .same-f');
-  if (sameF) {
-    const counts = t => { const n = {}; for (const [, el, k] of t.matchAll(/([A-Z][a-z]?)(\d*)/g)) n[el] = (n[el] || 0) + (+k || 1); return JSON.stringify(Object.entries(n).sort()); };
-    const shown = document.getElementById('formula').textContent;
-    if (counts(shown) !== counts(sameF.textContent)) out.push(`shows a molecule with the atoms ${shown} under "matches for ${sameF.textContent}"`);
+  // 6b. a molecule shown for a typed composition has that composition (BUG-013). Both sides are worked out here: the atoms
+  //     of the model the app drew, and this check's own reading of the text in the strip ("CuSO4·5H2O", "CH3OCH3", "(CH3)2O").
+  //     The header's formula is not used: since 0.2.0 it repeats the typed text, so comparing it with the strip proves nothing.
+  const sameF = document.querySelector('#same:not([hidden]) .same-f'), sel = window.molLab.state.sel;
+  if (sameF && sel?.model?.atoms) {
+    const key = n => JSON.stringify(Object.entries(n).filter(([, k]) => k).sort());
+    const group = t => {                                   // one formula with brackets: "(CH3)2O" -> {C: 2, H: 6, O: 1}
+      const stack = [{}];
+      for (const [, el, k, open, close, kk] of t.matchAll(/([A-Z][a-z]?)(\d*)|(\()|(\))(\d*)/g)) {
+        if (open) stack.push({});
+        else if (close) { const g = stack.pop(), top = stack[stack.length - 1]; for (const e in g) top[e] = (top[e] || 0) + g[e] * (+kk || 1); }
+        else { const top = stack[stack.length - 1]; top[el] = (top[el] || 0) + (+k || 1); }
+      }
+      return stack[0];
+    };
+    const typed = {};
+    for (const part of sameF.textContent.replace(/\s+/g, '').split(/[·.*•⋅∙]/)) {
+      const [, m, f] = part.match(/^(\d*)(.*)$/), g = group(f);
+      for (const e in g) typed[e] = (typed[e] || 0) + g[e] * (+m || 1);
+    }
+    const drawn = {};
+    for (const a of sel.model.atoms) drawn[a.el] = (drawn[a.el] || 0) + 1;
+    if (key(drawn) !== key(typed)) out.push(`shows a molecule with the atoms ${key(drawn)} under "matches for ${sameF.textContent}" (${key(typed)})`);
   }
   // 7. for the pixel contrast test: where each line of text is on the page, and the colour it is painted in
   const paint = [];
@@ -328,7 +370,7 @@ JS = r"""(x) => {
   const facts = [...document.querySelectorAll('#facts dt')].map(dt => [dt.textContent, dt.nextElementSibling?.textContent ?? '']);
   return { problems: [...new Set(out)], paint, stats: st, title: text('title'), msg: text('msg'),
     same: same.hidden ? 0 : same.querySelectorAll('.chip').length, pressed: same.querySelectorAll('.chip[aria-pressed="true"]').length, hash: location.hash.slice(1),
-    facts, notes: text('notes'), mine: [...document.querySelectorAll('#mine .chip')].filter(shown).map(b => b.textContent), forget: shown(document.getElementById('forget')) };
+    facts, notes: text('notes'), desc: text('desc'), mine: [...document.querySelectorAll('#mine .chip')].filter(shown).map(b => b.textContent), forget: shown(document.getElementById('forget')) };
 }"""
 
 
@@ -494,6 +536,19 @@ def check_want(tag, res, page, want):
         got = dict(res["facts"]).get(k)
         if got != v:
             out.append(f"Facts say {k}: {got!r}, expected {v!r}")
+    if "desc" in want and want["desc"] not in res["desc"]:
+        out.append(f"the description should say {want['desc']!r}: {res['desc'][:120]!r}")
+    if "title_has" in want and want["title_has"] not in res["title"]:
+        out.append(f"shows {res['title']!r}, expected a title with {want['title_has']!r}")
+    if "fact_has" in want:
+        k, v = want["fact_has"]
+        got = dict(res["facts"]).get(k) or ""
+        if v not in got:
+            out.append(f"Facts say {k}: {got!r}, expected it to contain {v!r}")
+    for el, r in want.get("radii", {}).items():                      # read back from the drawn balls, not from the data
+        got = ((res["stats"] or {}).get("drawn") or {}).get("radii", {}).get(el)
+        if got is None or abs(got - r) > 0.005:
+            out.append(f"{el} balls are drawn with radius {got}, expected {r}")
     if "note" in want and want["note"] not in res["notes"]:
         out.append(f"notes should mention {want['note']!r}")
     if "nonote" in want and want["nonote"] in res["notes"]:
