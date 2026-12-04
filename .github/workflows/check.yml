@@ -7,7 +7,7 @@ permissions:
   contents: read
 jobs:
   gates:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04   # pinned: Playwright 1.60 has no browser build for the newer image that ubuntu-latest now points to
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
