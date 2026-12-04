@@ -1,0 +1,201 @@
+// npm test   (node --test tests/*.test.mjs)
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { parseSDF, hillFormula, formulaText, molarMass, pieces, describe, buildLattice, dist, neutronsAverage, ballPoints, gasPoints, rescaleFlat, normalise, parseFormula, hillParts, plainCase } from '../src/chem.js';
+
+const root = new URL('..', import.meta.url);
+const load = f => JSON.parse(readFileSync(new URL(f, root)));
+const { elements } = load('data/elements.json');
+const library = load('data/library.json');
+const { lattices } = load('data/lattices.json');
+const by = Object.fromEntries(elements.map(e => [e.symbol, e]));
+const asModel = c => ({ atoms: c.atoms.map(([el, x, y, z]) => ({ el, x, y, z })), bonds: c.bonds.map(([a, b, order]) => ({ a, b, order })) });
+const close = (x, y, tol = 1e-6) => assert.ok(Math.abs(x - y) <= tol, `${x} is not within ${tol} of ${y}`);
+
+const WATER = readFileSync(new URL('tools/cache/3d-water.sdf', root), 'utf8');
+
+test('SDF: water parses to 3 atoms, 2 single bonds, CID 962', () => {
+  const m = parseSDF(WATER);
+  assert.equal(m.atoms.length, 3);
+  assert.deepEqual(m.atoms.map(a => a.el), ['O', 'H', 'H']);
+  assert.deepEqual(m.bonds, [{ a: 0, b: 1, order: 1 }, { a: 0, b: 2, order: 1 }]);
+  assert.equal(m.cid, 962);
+  assert.equal(m.dim, 3);
+  close(dist(m.atoms[0], m.atoms[1]), 0.97, 0.03);               // O-H is about 0.96 A
+});
+
+test('SDF: charges are read from M  CHG and a flat record is marked 2D', () => {
+  const sdf = ['5360545', '  -OEChem-', '', '  2  0  0     0  0  0  0  0  0999 V2000',
+    '    2.0000    0.0000    0.0000 Cl  0  0  0  0  0  0  0  0  0  0  0  0',
+    '    4.0000    0.0000    0.0000 Na  0  0  0  0  0  0  0  0  0  0  0  0',
+    'M  CHG  2   1  -1   2   1', 'M  END', '> <PUBCHEM_COMPOUND_CID>', '5234', '', '$$$$'].join('\n');
+  const m = parseSDF(sdf);
+  assert.deepEqual(m.atoms.map(a => a.q), [-1, 1]);
+  assert.equal(m.cid, 5234);
+  assert.equal(pieces(m), 2);
+});
+
+test('SDF: a V3000 file is refused, not misread', () => {
+  assert.throws(() => parseSDF('x\ny\n\n  0  0  0     0  0            999 V3000\n'), /unsupported/);
+});
+
+test('formula: Hill order and molar mass', () => {
+  const f = k => hillFormula(asModel(library.compounds[k]).atoms);
+  assert.equal(formulaText(f('water')), 'H2O');
+  assert.equal(formulaText(f('glucose')), 'C6H12O6');
+  assert.equal(formulaText(f('caffeine')), 'C8H10N4O2');
+  assert.equal(formulaText(f('sulfuric acid')), 'H2O4S');
+  assert.equal(formulaText(f('carbon dioxide')), 'CO2');
+  close(molarMass(f('water'), by), 18.015, 0.01);
+  close(molarMass(f('glucose'), by), 180.16, 0.02);
+  assert.equal(molarMass([{ el: 'Xx', n: 1 }], by), null);
+});
+
+test('describe: counts atoms and bond kinds', () => {
+  assert.equal(describe(asModel(library.compounds['carbon dioxide']), by), '3 atoms: 1 carbon, 2 oxygen. 2 bonds drawn (2 double).');
+  assert.equal(describe(asModel(library.compounds.nitrogen), by), '2 atoms: 2 nitrogen. 1 bond drawn (1 triple).');
+});
+
+test('library: every bundled compound has atoms with known elements and valid bonds', () => {
+  assert.ok(library.order.length >= 40);
+  for (const k of library.order) {
+    const c = library.compounds[k];
+    assert.ok(c.atoms.length >= 2, k);
+    for (const [el] of c.atoms) assert.ok(by[el], `${k}: unknown element ${el}`);
+    for (const [a, b, o] of c.bonds) assert.ok(a >= 0 && b < c.atoms.length && a !== b && o >= 1 && o <= 3, `${k}: bad bond`);
+    assert.equal(pieces(asModel(c)), 1, `${k} is in more than one piece`);
+  }
+});
+
+test('elements: 118, shells add up to the atomic number, every cell of the table used once', () => {
+  assert.equal(elements.length, 118);
+  const seen = new Set();
+  for (const e of elements) {
+    assert.equal(e.shells.reduce((s, n) => s + n, 0), e.z, e.symbol);
+    assert.ok(e.row >= 1 && e.row <= 10 && e.row !== 8 && e.col >= 1 && e.col <= 18, e.symbol);
+    seen.add(`${e.row},${e.col}`);
+    if (e.form.kind === 'molecule') assert.ok(library.compounds[e.form.key], `${e.symbol} points at a missing compound`);
+  }
+  assert.equal(seen.size, 118);
+  assert.deepEqual(by.Fe.shells, [2, 8, 14, 2]);
+  assert.deepEqual(by.Cu.shells, [2, 8, 18, 1]);
+  assert.deepEqual([by.H.col, by.He.col, by.B.col, by.La.row, by.Lu.col, by.Hf.col, by.Og.col], [1, 18, 13, 9, 17, 4, 18]);
+  assert.equal(neutronsAverage(by.H.mass, 1), 0);
+  assert.equal(neutronsAverage(by.C.mass, 6), 6);
+  assert.equal(neutronsAverage(by.Fe.mass, 26), 30);
+});
+
+test('lattices: atom counts in one cell', () => {
+  const count = (type, species = ['X']) => buildLattice({ type, a: 4, species }, 1).atoms.length;
+  assert.equal(count('sc'), 8);
+  assert.equal(count('bcc'), 9);
+  assert.equal(count('fcc'), 14);
+  assert.equal(count('diamond'), 18);
+  assert.equal(count('rocksalt', ['Na', 'Cl']), 27);
+  assert.equal(count('cscl', ['Cs', 'Cl']), 9);
+  assert.equal(count('zincblende', ['Zn', 'S']), 18);
+  assert.equal(buildLattice({ type: 'hcp', a: 3.21, cOverA: 1.624, species: ['Mg'] }, 1).atoms.length, 17);
+  assert.equal(buildLattice({ type: 'fcc', a: 4, species: ['X'] }, 2).atoms.length, 63);
+});
+
+test('lattices: every drawn bond is the nearest-neighbour distance, and neighbour counts are right', () => {
+  const degree = m => { const d = m.atoms.map(() => 0); for (const b of m.bonds) { d[b.a]++; d[b.b]++; } return d; };
+  const centre = m => m.atoms.findIndex(a => Math.hypot(a.x, a.y, a.z) < 1e-6);
+  const a = 4;
+  const cases = [['sc', a, null], ['bcc', (a * Math.sqrt(3)) / 2, 8], ['fcc', a / Math.SQRT2, null], ['diamond', (a * Math.sqrt(3)) / 4, null],
+    ['rocksalt', a / 2, 6], ['cscl', (a * Math.sqrt(3)) / 2, 8], ['zincblende', (a * Math.sqrt(3)) / 4, null]];
+  for (const [type, nn, centreDegree] of cases) {
+    const m = buildLattice({ type, a, species: ['A', 'B'] }, 1);
+    assert.ok(m.bonds.length > 0, type);
+    for (const b of m.bonds) close(dist(m.atoms[b.a], m.atoms[b.b]), nn, 1e-6);
+    close(m.nn, nn);
+    if (m.hetero) for (const b of m.bonds) assert.notEqual(m.atoms[b.a].el, m.atoms[b.b].el, `${type}: like ions bonded`);
+    if (centreDegree) assert.equal(degree(m)[centre(m)], centreDegree, `${type}: neighbours of the centre atom`);
+  }
+  // an atom deep inside a block has the full count: 12 in fcc, 4 in diamond
+  const fcc = buildLattice({ type: 'fcc', a, species: ['X'] }, 2);
+  assert.equal(degree(fcc)[centre(fcc)], 12);
+  const dia = buildLattice({ type: 'diamond', a, species: ['C'] }, 2);
+  assert.equal(Math.max(...degree(dia)), 4);
+  // ideal hcp: the middle atom of the bottom face touches 6 in its layer and 3 above
+  const hcp = buildLattice({ type: 'hcp', a: 3, species: ['X'] }, 1);
+  const d = degree(hcp), mid = hcp.atoms.findIndex(p => Math.hypot(p.x, p.z) < 1e-6 && p.y < 0);
+  assert.equal(d[mid], 9);
+  for (const b of hcp.bonds) close(dist(hcp.atoms[b.a], hcp.atoms[b.b]), 3, 1e-6);
+});
+
+test('lattices: the bundled salts build, and table salt has 13 of one ion and 14 of the other', () => {
+  for (const l of lattices) {
+    const m = buildLattice({ type: l.type, a: l.a, species: l.ions }, 1);
+    assert.ok(m.atoms.length >= 9 && m.bonds.length > 0, l.key);
+    for (const el of l.ions) assert.ok(by[el], `${l.key}: ${el}`);
+  }
+  const salt = lattices.find(l => l.key === 'sodium chloride');
+  const m = buildLattice({ type: salt.type, a: salt.a, species: salt.ions }, 1);
+  const n = el => m.atoms.filter(p => p.el === el).length;
+  assert.deepEqual([n('Na'), n('Cl')], [14, 13]);
+  close(m.nn, 2.82, 0.001);                                        // Na-Cl distance, half the cell edge
+});
+
+test('ballPoints and gasPoints: right counts, inside their volume, gas atoms apart', () => {
+  const b = ballPoints(56);
+  assert.equal(b.length, 56);
+  for (const p of b) assert.ok(Math.hypot(...p) <= 1 + 1e-9);
+  const g = gasPoints(12, 16, 5);
+  assert.equal(g.length, 12);
+  for (let i = 0; i < g.length; i++) for (let j = i + 1; j < g.length; j++) assert.ok(Math.hypot(g[i][0] - g[j][0], g[i][1] - g[j][1], g[i][2] - g[j][2]) >= 5);
+});
+
+test('rescaleFlat and normalise', () => {
+  const m = rescaleFlat({ atoms: [{ el: 'C', x: 0, y: 0, z: 0 }, { el: 'C', x: 0.5, y: 0, z: 0 }], bonds: [{ a: 0, b: 1, order: 1 }] });
+  close(dist(m.atoms[0], m.atoms[1]), 1.4);
+  assert.equal(normalise('  Table   Salt. '), 'table salt');
+});
+
+test('parseFormula: compiles compositions into atom counts', () => {
+  const known = new Set(elements.map(e => e.symbol));
+  const f = t => { const r = parseFormula(t, known); assert.ok(r.ok, `${t}: ${r.error}`); return formulaText(hillParts(r.counts)); };
+  assert.equal(f('H2O'), 'H2O');
+  assert.equal(f('C2H6O'), 'C2H6O');
+  assert.equal(f('CH3CH2OH'), 'C2H6O');
+  assert.equal(f('C6H12O6'), 'C6H12O6');
+  assert.equal(f('Ca(OH)2'), 'CaH2O2');
+  assert.equal(f('Fe2(SO4)3'), 'Fe2O12S3');
+  assert.equal(f('CuSO4·5H2O'), 'CuH10O9S');
+  assert.equal(f('CuSO4.5H2O'), 'CuH10O9S');
+  assert.equal(f('K4[Fe(CN)6]'), 'C6FeK4N6');
+  assert.equal(f(' h'.toUpperCase() + '₂O'), 'H2O');
+  assert.equal(f('CO'), 'CO');                                    // carbon monoxide, two elements
+  assert.equal(f('Co'), 'Co');                                    // cobalt, one element
+  assert.equal(f('NaCl'), 'ClNa');
+  assert.equal(parseFormula('C8H10N4O2', known).atoms, 24);
+});
+
+test('parseFormula: names and mistakes are refused with a reason and a position', () => {
+  const known = new Set(elements.map(e => e.symbol));
+  const bad = (t, re, at) => { const r = parseFormula(t, known); assert.equal(r.ok, false, t); assert.match(r.error, re, t); if (at != null) assert.equal(r.at, at, t); };
+  bad('water', /capital letter/, 0);
+  bad('Caffeine', /capital letter|not an element/);
+  bad('Iron', /capital letter/, 2);                             // Ir is iridium, so the stray letter is the o
+  bad('C2H6Qx', /“Qx” is not an element/, 4);
+  bad('H2O)', /closing bracket/, 3);
+  bad('Ca(OH2', /never closed/, 2);
+  bad('2', /element is missing/);
+  bad('H2O·', /follow the dot/);
+  bad('()', /empty/);
+  bad('NH4+', /Charges/, 3);
+  bad('H0', /out of range/, 1);
+  bad('', /Nothing typed/);
+});
+
+test('plainCase: PubChem titles in the plain lower case of the built-in names', () => {
+  const known = new Set(elements.map(e => e.symbol));
+  const cases = [['Dimethyl Ether', 'dimethyl ether'], ['D-Glucose', 'D-glucose'], ['Beta-D-Fructopyranose', 'beta-D-fructopyranose'],
+    ['An inositol', 'an inositol'], ['Iron(III) Oxide', 'iron(III) oxide'], ['TNT', 'TNT'], ['Copper sulfate pentahydrate', 'copper sulfate pentahydrate'],
+    ['(2R,3S,4R,5R)-2,3,4,5,6-pentahydroxyhexanal', '(2R,3S,4R,5R)-2,3,4,5,6-pentahydroxyhexanal'], ['McLafferty Salt', 'McLafferty salt'],
+    ['Co Complex', 'Co complex'], ['Sodium Chloride', 'sodium chloride'], ['', '']];
+  for (const [from, to] of cases) assert.equal(plainCase(from, known), to, from);
+  assert.equal(plainCase('An inositol'), 'An inositol');            // two-letter words are kept when no element symbols are given
+  assert.equal(plainCase('Dimethyl Ether'), 'dimethyl ether');
+});

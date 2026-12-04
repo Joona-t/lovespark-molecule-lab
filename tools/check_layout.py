@@ -1,0 +1,322 @@
+#!/usr/bin/env python3
+"""Layout and render check for Molecule Lab: every theme x font x screen size, in every state of the page.
+
+    python3.13 tools/check_layout.py                 # exit 1 on any problem
+    python3.13 tools/check_layout.py --shots DIR     # also save screenshots (light and dark, desktop and phone) to DIR
+    python3.13 tools/check_layout.py --quick         # one font, for a fast pass while editing
+    MOL_INJECT_DEFECT=1 python3.13 tools/check_layout.py --quick   # must FAIL: puts two real past defects back (BUG-001, BUG-004)
+
+It serves the repo itself on a free local port and answers PubChem requests from tools/cache, so it sends nothing out.
+
+Fails on: sideways page scroll; a box that scrolls inside itself (other than the periodic table's own scroller); text or
+a control running out of its card; text on text; a control smaller than 32 px; periodic-table text under 4.5:1 contrast;
+any text under WCAG AA contrast against the pixels actually painted behind it (4.5:1, or 3:1 for large text; measured on a
+screenshot, so glosses, gradients and overlays count); the 3D picture missing, touching the edge of its stage, or showing the wrong number of atoms; any page error.
+"""
+import functools, http.server, io, json, os, socketserver, statistics, sys, threading
+from pathlib import Path
+from PIL import Image
+from playwright.sync_api import sync_playwright
+
+ROOT = Path(__file__).resolve().parent.parent
+ARGS = sys.argv[1:]
+SHOTS = Path(ARGS[ARGS.index("--shots") + 1]) if "--shots" in ARGS else None
+QUICK = "--quick" in ARGS
+INJECT = os.environ.get("MOL_INJECT_DEFECT") == "1"
+THEMES = ["kr-seoul", "kr-gingham", "kr-holo", "kr-neon"]
+ONLY = [a.split("=", 1)[1] for a in ARGS if a.startswith("--theme=")]      # --theme=kr-neon, to work on one theme
+THEMES = [t for t in THEMES if not ONLY or t in ONLY]
+FONTS = [""] if QUICK else ["", "dyslexic", "atkinson"]         # "" is the theme's own font
+SIZES = [(1440, 900), (768, 1024), (390, 844)]
+LONG = "(2S)-2-amino-3-(4-hydroxyphenyl)propanoic acid with a very long name"
+# BUG-001 (2026-12-04): the built-in shelf had a fixed height and scrolled inside itself, cutting a row of chips in half.
+DEFECT_CSS = ".chips{ max-height:132px; overflow-y:auto }"
+# BUG-004 (2026-12-04): a gloss layer over each card washed out the text on the dark theme; only a pixel measurement sees it.
+DEFECT_HAZE = ".card::after{ content:''; position:absolute; inset:0; background:rgba(255,255,255,.42); pointer-events:none } .card{ position:relative }"
+
+# state name -> (address hash or None, steps to run, expected atoms drawn or None, what else must be true)
+STATES = [
+    ("water", "", [], 3, {}),
+    ("oganesson-atom", "#e=Og&v=atom", [], 118 + 177, {}),
+    ("iron-crystal-3", "#e=Fe&v=form", [("click", "#cells-more"), ("click", "#cells-more")], 91, {}),
+    ("magnesium-filled", "#e=Mg&v=form", [("click", "#style-fill")], 17, {}),
+    ("mercury-no-form", "#e=Hg&v=form", [("click", "#style-ball")], 80 + 121, {}),
+    ("neon-gas-labels", "#e=Ne&v=form", [("click", "#labels")], 12, {}),
+    ("table-salt", "#c=sodium+chloride", [("click", "#labels")], 27, {"same": 0}),
+    ("sucrose-all-chips", "#c=sucrose", [("click", "#more")], 45, {}),
+    ("long-name-lookup", None, [("click", "#more"), ("search", LONG)], 24, {"mine": True}),
+    ("flat-salt-lookup", None, [("search", "flatium chloride")], 2, {}),
+    ("not-found", None, [("search", "nothingium " * 6)], None, {"msg": "no compound called"}),
+    ("offline", None, [("search", "offlinium")], None, {"msg": "Could not reach PubChem"}),
+    # compositions: typed, compiled, and every molecule with those atoms offered
+    ("formula-isomers", None, [("search", "C2H6O")], 9, {"title": "ethanol", "same": 2, "msg": "C2H6O: 9 atoms, 46.07 g/mol. 2 matches."}),
+    ("formula-second-isomer", None, [("search", "CH3OCH3"), ("click", "#same-list li:nth-child(2) button")], 9,
+     {"title": "dimethyl ether", "same": 2, "msg": "CH3OCH3 compiles to C2H6O", "hash": "f=CH3OCH3&n=dimethyl+ether"}),
+    ("formula-from-link", "#f=C2H6O&n=dimethyl+ether", [], 9, {"title": "dimethyl ether", "same": 2}),
+    ("formula-salt", None, [("search", "NaCl")], 27, {"title": "sodium chloride", "same": 1, "msg": "One match"}),
+    ("formula-many-long", None, [("search", "C6H12O6"), ("click", "#labels")], 24, {"title": "glucose", "same": 8, "msg": "First 8 matches"}),
+    # PubChem's flat record for CID 24463 (tools/cache/2d-cid-24463.sdf): 21 atoms, Cu 1, H 10, O 9, S 1, every hydrogen drawn
+    ("formula-hydrate", None, [("search", "CuSO4·5H2O")], 21, {"title": "copper sulfate pentahydrate", "same": 1, "msg": "compiles to CuH10O9S: 21 atoms"}),
+    ("formula-bad", None, [("search", "C2H6Qx")], None, {"msg": "does not compile as a formula: “Qx” is not an element symbol."}),
+    ("formula-no-match", None, [("search", "Xe9")], None, {"msg": "no named, neutral compound"}),
+    ("formula-offline", None, [("search", "C3H8O")], None, {"msg": "Could not reach PubChem"}),
+]
+
+# what the stand-in PubChem answers for a formula search: real rows (2026-12-04) plus the junk the app has to filter out
+ROW = lambda cid, title, charge=0, iso=0: {"CID": cid, "Title": title, "Charge": charge, "IsotopeAtomCount": iso}
+FORMULAS = {
+    "C2H6O": [ROW(702, "Ethanol"), ROW(8254, "Dimethyl Ether"), ROW(11980, "Ethanol-d6", iso=6), ROW(2734, "Ethanolate", charge=-1), ROW(99999, "CID 99999"), ROW(88888, "SCHEMBL88888")],
+    "ClNa": [ROW(5234, "Sodium Chloride"), ROW(23667643, "Sodium chloride na 22", iso=1)],
+    "C6H12O6": [ROW(5793, "D-Glucose"), ROW(2723872, "D-Fructose"), ROW(892, "An inositol"), ROW(439312, "D-Tagatose"), ROW(6036, "D-Galactose"),
+                ROW(439709, "beta-D-fructose"), ROW(24310, "Beta-D-Fructopyranose"), ROW(439353, "beta-D-Galactopyranose"), ROW(79025, "Alpha-D-Glucose"),
+                ROW(107526, "(2R,3S,4R,5R)-2,3,4,5,6-pentahydroxyhexanal"), ROW(64689, "Beta-D-Glucose"), ROW(1, "x" * 70)],
+    "CuH10O9S": [ROW(24463, "Copper sulfate pentahydrate"), ROW(21711858, "Copper(1+);sulfate;pentahydrate", charge=-1)],
+}
+CIDS = {"8254": "3d-cid-8254.sdf"}
+
+FLAT_SDF = "\n".join(["5234", "  -OEChem-12032621212D", "", "  2  0  0     0  0  0  0  0  0999 V2000",
+                      "    2.0000    0.0000    0.0000 Cl  0  5  0  0  0  0  0  0  0  0  0  0",
+                      "    3.0000    0.0000    0.0000 Na  0  3  0  0  0  0  0  0  0  0  0  0",
+                      "M  CHG  2   1  -1   2   1", "M  END", "> <PUBCHEM_COMPOUND_CID>", "5234", "", "$$$$", ""])
+
+JS = r"""(expect) => {
+  const out = [], W = innerWidth, de = document.documentElement;
+  const shown = e => { if (!e.getClientRects().length) return false;
+    for (let a = e; a; a = a.parentElement) { const cs = getComputedStyle(a); if (cs.visibility === 'hidden' || cs.display === 'none' || +cs.opacity === 0) return false; } return true; };
+  const name = e => (e.id ? '#' + e.id : e.tagName.toLowerCase() + (typeof e.className === 'string' && e.className ? '.' + e.className.trim().split(/\s+/)[0] : '')) + ' ' + JSON.stringify((e.textContent || '').trim().replace(/\s+/g, ' ').slice(0, 30));
+  const inScroller = e => !!e.closest('[data-scroll-x]');
+
+  // 1. the page never scrolls sideways
+  if (Math.max(de.scrollWidth, document.body.scrollWidth) > W + 1) out.push(`page scrolls sideways (${Math.max(de.scrollWidth, document.body.scrollWidth)} in ${W})`);
+
+  // 2. nothing scrolls inside itself except the periodic table's scroller (a box that scrolls inside cuts its content)
+  for (const e of document.querySelectorAll('body *')) {
+    if (!shown(e) || e.matches('[data-scroll-x], select, input, canvas, option, datalist, .sr')) continue;
+    const cs = getComputedStyle(e), clipX = cs.overflowX !== 'visible', clipY = cs.overflowY !== 'visible';
+    if (clipY && e.scrollHeight > e.clientHeight + 1) out.push(`content cut off inside ${name(e)} (${e.scrollHeight} tall in ${e.clientHeight})`);
+    if (clipX && e.scrollWidth > e.clientWidth + 1) out.push(`content cut off sideways inside ${name(e)} (${e.scrollWidth} wide in ${e.clientWidth})`);
+  }
+
+  // 3. every piece of text and every control stays inside its card (or, in the table, inside the table)
+  const lines = [];                                        // one rectangle per line of text, for the text-on-text test
+  const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+    const p = n.parentElement;
+    if (!n.textContent.trim() || !shown(p) || p.closest('.sr, .skip, select, datalist, script, style')) continue;
+    const r = document.createRange(); r.selectNodeContents(n);
+    const fs = parseFloat(getComputedStyle(p).fontSize);
+    const box = p.closest('[data-scroll-x] .ptable, .card, .foot p, .top');
+    const b = box && box.getBoundingClientRect();
+    for (const q of r.getClientRects()) {
+      if (q.width < 1) continue;
+      if (b && (q.left < b.left - 1 || q.right > b.right + 1)) out.push(`text runs out of its box: ${name(p)} (${q.left | 0} to ${q.right | 0}, box ${b.left | 0} to ${b.right | 0})`);
+      if (!inScroller(p) && (q.left < -1 || q.right > W + 1)) out.push(`text off-screen: ${name(p)}`);
+      const mid = (q.top + q.bottom) / 2;                  // the em box, so tall line boxes (OpenDyslexic) do not count as touching
+      lines.push({ e: p, l: q.left, r: q.right, t: mid - fs * 0.42, b: mid + fs * 0.42, fs });
+    }
+  }
+  for (const e of document.querySelectorAll('button, input, select, a, canvas, .stage, .seg, .stepper')) {
+    if (!shown(e) || e.closest('.skip')) continue;
+    const q = e.getBoundingClientRect(), box = e.closest('[data-scroll-x] .ptable, .card, .foot p, .top'), b = box && box.getBoundingClientRect();
+    if (b && (q.left < b.left - 1 || q.right > b.right + 1)) out.push(`control runs out of its box: ${name(e)} (${q.left | 0} to ${q.right | 0}, box ${b.left | 0} to ${b.right | 0})`);
+    if (e.matches('button, input, select') && (q.height < 32 || q.width < 32)) out.push(`control too small to tap: ${name(e)} (${q.width | 0} x ${q.height | 0})`);
+  }
+
+  // 4. text on text
+  for (let i = 0; i < lines.length; i++) for (let j = i + 1; j < lines.length; j++) {
+    const a = lines[i], b = lines[j];
+    if (a.e === b.e || a.e.contains(b.e) || b.e.contains(a.e)) continue;
+    if (Math.min(a.r, b.r) - Math.max(a.l, b.l) > 2 && Math.min(a.b, b.b) - Math.max(a.t, b.t) > 2) out.push(`text on text: ${name(a.e)} / ${name(b.e)}`);
+  }
+
+  // 5. periodic table: number and symbol readable on every group colour (WCAG AA, 4.5:1)
+  const ctx = document.createElement('canvas').getContext('2d', { willReadFrequently: true });
+  const rgb = c => { ctx.clearRect(0, 0, 1, 1); ctx.fillStyle = '#000'; ctx.fillStyle = c; ctx.fillRect(0, 0, 1, 1); return [...ctx.getImageData(0, 0, 1, 1).data].slice(0, 3); };
+  const lum = c => { const [r, g, b] = c.map(v => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
+  const ratio = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); };
+  const seen = new Set();
+  for (const cell of document.querySelectorAll('.el')) {
+    if (seen.has(cell.dataset.cat)) continue; seen.add(cell.dataset.cat);
+    const bg = rgb(getComputedStyle(cell).backgroundColor);
+    for (const part of cell.children) { const k = ratio(rgb(getComputedStyle(part).color), bg); if (k < 4.5) out.push(`low contrast in the table: ${cell.dataset.cat} .${part.className} ${k.toFixed(2)}:1`); }
+  }
+  if (document.querySelectorAll('.el').length !== 118) out.push(`periodic table has ${document.querySelectorAll('.el').length} elements, not 118`);
+
+  // 6. the 3D picture is there, fits its stage, and shows what the page says it shows
+  const st = window.molLab.stats();
+  if (!st) out.push('3D viewer did not start');
+  else {
+    if (st.coverage < 0.008) out.push(`3D stage is empty (${(st.coverage * 100).toFixed(2)}% drawn)`);
+    if (st.touchesEdge) out.push('3D model touches the edge of its stage (cut off)');
+    if (expect != null && st.atoms !== expect) out.push(`3D model has ${st.atoms} atoms, expected ${expect}`);
+  }
+  // 6b. a molecule shown for a typed composition has that composition: the formula under its name matches the strip's (BUG-013)
+  const sameF = document.querySelector('#same:not([hidden]) .same-f');
+  if (sameF) {
+    const counts = t => { const n = {}; for (const [, el, k] of t.matchAll(/([A-Z][a-z]?)(\d*)/g)) n[el] = (n[el] || 0) + (+k || 1); return JSON.stringify(Object.entries(n).sort()); };
+    const shown = document.getElementById('formula').textContent;
+    if (counts(shown) !== counts(sameF.textContent)) out.push(`shows a molecule with the atoms ${shown} under "matches for ${sameF.textContent}"`);
+  }
+  // 7. for the pixel contrast test: where each line of text is on the page, and the colour it is painted in
+  const paint = [];
+  for (const ln of lines) {
+    const cs = getComputedStyle(ln.e), sc = ln.e.closest('[data-scroll-x]'), sb = sc && sc.getBoundingClientRect();
+    if (ln.e.closest(':disabled, .stage, [aria-hidden="true"]') || (sb && (ln.l < sb.left || ln.r > sb.right))) continue;
+    const fill = cs.webkitTextFillColor || cs.color;
+    ctx.clearRect(0, 0, 1, 1); ctx.fillStyle = fill; ctx.fillRect(0, 0, 1, 1);
+    if (ctx.getImageData(0, 0, 1, 1).data[3] < 250) continue;             // gradient-clipped display heading: its ink is not one colour
+    const big = ln.fs >= 24 || (ln.fs >= 18.66 && +cs.fontWeight >= 700);
+    paint.push({ x: ln.l + scrollX, y: ln.t + scrollY, w: ln.r - ln.l, h: ln.b - ln.t, ink: rgb(fill), need: big ? 3 : 4.5, who: name(ln.e) });
+  }
+  const stage = document.querySelector('.stage').getBoundingClientRect();
+  if (stage.width < 240 || stage.height < 240) out.push(`3D stage too small (${stage.width | 0} x ${stage.height | 0})`);
+  const cards = document.querySelectorAll('.card').length;
+  if (cards !== 4) out.push(`page has ${cards} cards, not 4 (is the check looking at the right boxes?)`);
+  const same = document.getElementById('same');
+  return { problems: [...new Set(out)], paint, stats: st, title: document.getElementById('title').textContent, msg: document.getElementById('msg').textContent,
+    same: same.hidden ? 0 : same.querySelectorAll('.chip').length, pressed: same.querySelectorAll('.chip[aria-pressed="true"]').length, hash: location.hash.slice(1) };
+}"""
+
+
+def serve():
+    class Quiet(http.server.SimpleHTTPRequestHandler):
+        def log_message(self, *a):
+            pass
+    socketserver.ThreadingTCPServer.request_queue_size = 128
+    srv = socketserver.ThreadingTCPServer(("127.0.0.1", 0), functools.partial(Quiet, directory=str(ROOT)))
+    srv.daemon_threads = True
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    return f"http://127.0.0.1:{srv.server_address[1]}/"
+
+
+def pubchem(route):
+    """Stand in for PubChem so the check is repeatable and nothing leaves this machine."""
+    url = route.request.url
+    cors = {"access-control-allow-origin": "*", "content-type": "chemical/x-mdl-sdfile"}
+    missing = lambda: route.fulfill(status=404, headers=cors, body="Status: 404")
+    if "offlinium" in url or "fastformula/C3H8O/" in url:
+        return route.abort()
+    if "/fastformula/" in url:
+        rows = FORMULAS.get(url.split("/fastformula/")[1].split("/")[0])
+        if not rows:
+            return missing()
+        return route.fulfill(status=200, headers={**cors, "content-type": "application/json"}, body=json.dumps({"PropertyTable": {"Properties": rows}}))
+    if "/cid/" in url:
+        cid = url.split("/cid/")[1].split("/")[0]
+        if cid == "24463":                                          # copper sulfate pentahydrate: no 3D record, its real flat one (BUG-013)
+            return missing() if "record_type=3d" in url else route.fulfill(status=200, headers=cors, body=(ROOT / "tools" / "cache" / "2d-cid-24463.sdf").read_text())
+        return route.fulfill(status=200, headers=cors, body=(ROOT / "tools" / "cache" / CIDS[cid]).read_text()) if cid in CIDS else missing()
+    if "flatium" in url:
+        return missing() if "record_type=3d" in url else route.fulfill(status=200, headers=cors, body=FLAT_SDF)
+    if "amino" in url:                                              # the long name
+        return route.fulfill(status=200, headers=cors, body=(ROOT / "tools" / "cache" / "3d-caffeine.sdf").read_text())
+    return missing()
+
+
+def lum(c):
+    r, g, b = [(v / 255 / 12.92) if v / 255 <= 0.03928 else ((v / 255 + 0.055) / 1.055) ** 2.4 for v in c[:3]]
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b
+
+
+def painted_contrast(page, paint):
+    """Contrast of each line of text against what is really painted behind it, measured on a screenshot.
+
+    Every pixel of the line's box is compared with the ink colour; the background is taken as the contrast that at least
+    a quarter of the box reaches. A median fails for heavy display type (Black Han Sans covers over half of its box, so
+    the median pixel is the ink itself); a quarter still holds there, and invisible text scores 1:1 either way.
+    """
+    img = Image.open(io.BytesIO(page.screenshot(full_page=True))).convert("RGB")
+    out = []
+    for t in paint:
+        box = (max(0, int(t["x"])), max(0, int(t["y"])), min(img.width, int(t["x"] + t["w"]) + 1), min(img.height, int(t["y"] + t["h"]) + 1))
+        if box[2] - box[0] < 2 or box[3] - box[1] < 2:
+            continue
+        raw, ink = img.crop(box).tobytes(), lum(t["ink"])
+        ratios = sorted((max(ink, v) + 0.05) / (min(ink, v) + 0.05) for v in (lum(raw[i:i + 3]) for i in range(0, len(raw), 3)))
+        ratio = ratios[int(len(ratios) * 0.75)]
+        if ratio < t["need"]:
+            out.append(f"low contrast: {t['who']} {ratio:.2f}:1 (needs {t['need']}:1; ink {tuple(t['ink'])} at {box[0]},{box[1]})")
+    return out
+
+
+def settle(page):
+    """The page has finished starting, two frames have been painted, and no transition is still part-way (BUG-006)."""
+    page.evaluate("""() => window.molLab.ready.then(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))))
+        .then(() => Promise.all(document.getAnimations().filter(a => a.effect && a.effect.getComputedTiming().endTime !== Infinity).map(a => a.finished.catch(() => {}))))""")
+
+
+def main():
+    base, problems, runs = serve(), [], 0
+    with sync_playwright() as p:
+        browser = p.chromium.launch(args=["--use-angle=metal", "--enable-gpu", "--ignore-gpu-blocklist"])
+        for theme in THEMES:
+            for font in FONTS:
+                for w, h in SIZES:
+                    ctx = browser.new_context(viewport={"width": w, "height": h}, reduced_motion="reduce")
+                    ctx.route("https://pubchem.ncbi.nlm.nih.gov/**", pubchem)
+                    ctx.add_init_script(f"try {{ localStorage.setItem('ml-theme', '{theme}'); localStorage.setItem('ml-font', '{font}'); }} catch (e) {{}}")
+                    page = ctx.new_page()
+                    errors = []
+                    page.on("pageerror", lambda e: errors.append(f"page error: {e}"))
+                    page.on("console", lambda m: errors.append(f"console error: {m.text}") if m.type == "error" and "ERR_FAILED" not in m.text and "404" not in m.text else None)
+                    for state, hash_, steps, expect, want in STATES:
+                        tag = f"{theme}/{font}/{w}x{h}/{state}"
+                        if hash_ is not None:
+                            page.goto(base + hash_)
+                            page.reload()
+                        settle(page)
+                        if INJECT:
+                            # through the CSSOM: the page's own security policy refuses injected <style> tags
+                            for rule in [DEFECT_CSS] + DEFECT_HAZE.replace("} ", "}|").split("|"):
+                                page.evaluate("css => { const s = [...document.styleSheets].find(s => s.href && s.href.endsWith('/styles.css')); s.insertRule(css, s.cssRules.length); }", rule)
+                        for kind, arg in steps:
+                            if kind == "click":
+                                if page.locator(arg).is_visible():
+                                    page.click(arg)
+                            else:
+                                page.fill("#q", arg)
+                                page.press("#q", "Enter")
+                                page.wait_for_function("() => !document.getElementById('msg').textContent.endsWith('…')")
+                            settle(page)
+                        page.evaluate("() => document.fonts.ready")
+                        res = page.evaluate(JS, expect)
+                        runs += 1
+                        for prob in res["problems"] + (painted_contrast(page, res["paint"]) if font == FONTS[0] else []):
+                            problems.append(f"{tag}: {prob}")
+                        if "msg" in want and want["msg"] not in res["msg"]:
+                            problems.append(f"{tag}: message should say {want['msg']!r}, says {res['msg']!r}")
+                        if "title" in want and res["title"] != want["title"]:
+                            problems.append(f"{tag}: shows {res['title']!r}, expected {want['title']!r}")
+                        if "same" in want and (res["same"] != want["same"] or (want["same"] and res["pressed"] != 1)):
+                            problems.append(f"{tag}: same-composition strip has {res['same']} molecules ({res['pressed']} marked as shown), expected {want['same']}")
+                        if "hash" in want and res["hash"] != want["hash"]:
+                            problems.append(f"{tag}: address is #{res['hash']}, expected #{want['hash']}")
+                        if want.get("mine") and not page.locator("#mine-shelf").is_visible():
+                            problems.append(f"{tag}: the lookup was not added to Your lookups")
+                        if SHOTS and font == FONTS[0] and (w, h) != (768, 1024):
+                            SHOTS.mkdir(parents=True, exist_ok=True)
+                            page.screenshot(path=str(SHOTS / f"{theme}-{w}-{state}.png"), full_page=True)
+                    for e in errors:
+                        problems.append(f"{theme}/{font}/{w}x{h}: {e}")
+                    ctx.close()
+        # motion: with reduced motion off, the electrons move and a structure turns
+        ctx = browser.new_context(viewport={"width": 1440, "height": 900})
+        page = ctx.new_page()
+        page.goto(base + "#e=C&v=atom"); settle(page); page.wait_for_timeout(600)
+        if not page.evaluate("() => window.molLab.viewer.phase > 0.1"):
+            problems.append("motion: electrons did not move with motion on")
+        page.goto(base + "#c=water"); page.reload(); settle(page); page.wait_for_timeout(600)
+        if not page.evaluate("() => Math.abs(window.molLab.viewer.root.rotation.y) > 0.05"):
+            problems.append("motion: the molecule did not turn with motion on")
+        ctx.close()
+        browser.close()
+    seen = sorted(set(problems))
+    for line in seen:
+        print("FAIL", line)
+    combos = len(THEMES) * len(FONTS) * len(SIZES)
+    print(f"{'LAYOUT FAIL' if seen else 'LAYOUT OK'}: {len(seen)} problems in {runs} page states ({combos} theme x font x size combinations, {len(STATES)} states each)")
+    sys.exit(1 if seen else 0)
+
+
+if __name__ == "__main__":
+    main()

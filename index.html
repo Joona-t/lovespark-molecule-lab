@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' https://pubchem.ncbi.nlm.nih.gov; img-src 'self' data: blob:; style-src 'self'; script-src 'self'; object-src 'none'; base-uri 'none'">
+<meta name="description" content="Molecule Lab: type a name or a composition and see the molecule in 3D, with a clickable periodic table. Free, no ads, no tracking.">
+<title>Molecule Lab · LoveSpark</title>
+<script src="src/boot.js"></script>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<canvas id="glyphField" aria-hidden="true"></canvas>
+<a class="skip" href="#view">Skip to the 3D viewer</a>
+
+<header class="top">
+  <div class="brand">
+    <img src="assets/mascot.png" alt="" width="58" height="58">
+    <div>
+      <p class="kicker">LoveSpark</p>
+      <h1>Molecule Lab</h1>
+    </div>
+  </div>
+  <div class="prefs">
+    <label class="pref"><span>Theme</span>
+      <select id="theme">
+        <option value="kr-seoul">Seoul Y2K</option><option value="kr-gingham">Gingham Sticker</option>
+        <option value="kr-holo">Holo Mochi</option><option value="kr-neon">Neon Usagi</option>
+      </select>
+    </label>
+    <label class="pref"><span>Font</span>
+      <select id="font">
+        <option value="">Theme font</option><option value="dyslexic">OpenDyslexic</option>
+        <option value="atkinson">Atkinson Hyperlegible</option>
+      </select>
+    </label>
+  </div>
+</header>
+
+<main class="wrap">
+  <section class="card find" aria-labelledby="find-h">
+    <h2 id="find-h" class="h-small">Type a composition or a name</h2>
+    <form id="search" class="search" autocomplete="off">
+      <label class="sr" for="q">A formula such as C2H6O, or the name of an element or compound</label>
+      <input id="q" name="q" type="search" list="known" placeholder="C2H6O, salt, iron" spellcheck="false" autocapitalize="off" autocorrect="off" maxlength="120">
+      <datalist id="known"></datalist>
+      <button class="btn" type="submit">Build it</button>
+    </form>
+    <p id="msg" class="msg" role="status" aria-live="polite"></p>
+    <div class="shelf">
+      <h3 class="shelf-h">Built in <button id="more" class="link" type="button" aria-expanded="false" aria-controls="picks">Show all</button></h3>
+      <ul id="picks" class="chips short" aria-label="Built-in compounds"></ul>
+    </div>
+    <div class="shelf" id="mine-shelf" hidden>
+      <h3 class="shelf-h">Your lookups <button id="forget" class="link" type="button">forget these</button></h3>
+      <ul id="mine" class="chips" aria-label="Compounds you looked up"></ul>
+    </div>
+  </section>
+
+  <section class="card lab" aria-labelledby="title">
+    <div class="lab-head">
+      <div class="lab-name">
+        <p id="kind" class="kicker"></p>
+        <h2 id="title" tabindex="-1">Loading…</h2>
+      </div>
+      <p id="formula" class="formula" aria-label="Formula"></p>
+    </div>
+    <div id="same" class="same" hidden>
+      <h3 id="same-h" class="shelf-h"></h3>
+      <ul id="same-list" class="chips" aria-labelledby="same-h"></ul>
+    </div>
+    <div id="views" class="seg" role="group" aria-label="What to show" hidden>
+      <button type="button" id="view-atom" aria-pressed="true">The atom</button>
+      <button type="button" id="view-form" aria-pressed="false">As found in nature</button>
+    </div>
+    <div id="stage" class="stage">
+      <canvas id="view" tabindex="0" role="img" aria-describedby="desc keys"></canvas>
+      <p id="nogl" class="nogl" hidden>This browser could not start 3D graphics. The description and facts below still work.</p>
+    </div>
+    <p id="keys" class="hint">Drag to turn, scroll or pinch to zoom. Keyboard: arrow keys turn, + and − zoom, 0 resets.</p>
+    <div class="tools" role="group" aria-label="Viewer controls">
+      <div id="styles" class="seg" role="group" aria-label="Drawing style">
+        <button type="button" id="style-ball" aria-pressed="true">Ball and stick</button>
+        <button type="button" id="style-fill" aria-pressed="false">Space filling</button>
+      </div>
+      <div id="cells" class="stepper" role="group" aria-label="Size of the crystal block" hidden>
+        <button type="button" id="cells-less" aria-label="Smaller block">−</button>
+        <output id="cells-n" aria-live="polite">1 cell</output>
+        <button type="button" id="cells-more" aria-label="Bigger block">+</button>
+      </div>
+      <button type="button" class="tog" id="labels" aria-pressed="false">Labels</button>
+      <button type="button" class="tog" id="motion" aria-pressed="true">Motion</button>
+      <button type="button" class="tog" id="reset">Reset view</button>
+    </div>
+    <ul id="legend" class="legend" aria-label="What the colours mean"></ul>
+    <p id="desc" class="desc"></p>
+  </section>
+
+  <section class="card facts" aria-labelledby="facts-h">
+    <h2 id="facts-h" class="h-small">Facts</h2>
+    <dl id="facts" class="dl"></dl>
+    <div id="notes" class="notes"></div>
+    <p id="source" class="source"></p>
+  </section>
+
+  <section class="card table" aria-labelledby="table-h">
+    <h2 id="table-h" class="h-small">Periodic table</h2>
+    <p class="hint">Pick an element to see its atom. Arrow keys move around the table.</p>
+    <p class="hint swipe">Swipe sideways to see the whole table.</p>
+    <div class="scroll-x" data-scroll-x tabindex="0" role="region" aria-label="Periodic table, scrolls sideways on small screens">
+      <div id="ptable" class="ptable" role="group" aria-label="Elements"></div>
+    </div>
+    <ul id="cats" class="cats" aria-label="Element groups"></ul>
+  </section>
+</main>
+
+<footer class="foot">
+  <p><strong>Private by design.</strong> Nothing is collected. Looking something up sends only the name or formula you typed to PubChem, the open chemistry database of the US National Institutes of Health. Lookups are kept in this browser so they work offline next time.</p>
+  <p>Element data and 3D shapes: PubChem. Crystal data: Ashcroft and Mermin via ASE. 3D drawing: three.js. Themes and glyph field: Glyph Grid Studio and LoveSpark. Made by Joona and Claude. Free, MIT licensed. <a href="CREDITS.md">Credits and sources</a></p>
+</footer>
+
+<script src="src/glyph-field.js" defer></script>
+<script type="module" src="src/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,97 @@
+# Molecule Lab
+
+Type a formula or a name and see the molecule in 3D.
+
+Molecule Lab is a free web page from the LoveSpark suite. You type a composition such as `C2H6O`, `Ca(OH)2` or `CuSO4·5H2O`. The lab compiles it to atom counts and shows every molecule made of exactly those atoms, in 3D. A clickable periodic table shows each element as an atom and as it is found in nature.
+
+No ads. No accounts. Nothing collected. MIT licensed.
+
+Made by Joona and Claude.
+
+## Open it
+
+The page has no build step. It needs a small local web server, because browsers do not load ES modules from `file://`.
+
+```sh
+./start.sh
+```
+
+Then open the address it prints: `http://127.0.0.1:8765/`. The server only listens on this computer. Stop it with Ctrl+C.
+
+## How typing works
+
+The lab tries these in order and stops at the first that fits:
+
+1. **An element.** An exact symbol (`Fe`, `Co`) or an element name (`iron`). Symbols are case sensitive: `Co` is cobalt, `CO` is carbon monoxide.
+2. **A composition.** Anything that compiles as a formula: `C2H6O`, `CH3OCH3`, `Ca(OH)2`, `CuSO4·5H2O`, subscript digits too. The lab adds up the atoms, writes them in Hill order and gathers every molecule with that composition: the built-in crystals and compounds first, then PubChem's formula search. The first match is shown; the others sit in a strip above the viewer. PubChem's names are written in the same plain lower case as the built-in ones (`dimethyl ether`, `D-glucose`, `iron(III) oxide`). A drawing whose atoms differ from the composition is never shown: the page says so instead. If a word made only of letters compiles but matches nothing (`BaCoN`), it is tried as a name next.
+3. **A crystal** by name (`table salt`, `magnesium oxide`).
+4. **A built-in compound** (`water`, `caffeine`).
+5. **An earlier lookup** kept in this browser.
+6. **A name on PubChem.** The lab asks PubChem for the compound's 3D shape. If PubChem has none, it uses the flat drawing.
+
+A formula that does not compile gets a plain message that says where it went wrong.
+
+## The three views
+
+- **The atom.** A Bohr model: protons and neutrons in the nucleus, electrons on rings, shell by shell. It is a teaching picture, and the page says so.
+- **As found in nature.** What the element is made of at room temperature: a metal crystal, a molecule such as O2 or S8, or single atoms of a noble gas. You can grow a crystal block to 3 cells wide.
+- **Molecules and crystals.** Compounds in ball and stick or space filling, with labels if you want them. Salts with lattice data are drawn as an ion crystal.
+
+Drag to turn, scroll or pinch to zoom. With the keyboard, the arrow keys turn, `+` and `−` zoom and `0` resets.
+
+## Themes and fonts
+
+Four themes, the LoveSpark Korean set from Glyph Grid Studio: Seoul Y2K (the default), Gingham Sticker, Holo Mochi and Neon Usagi (dark). A slow glyph field is drawn behind the page in every theme. It stands still if your system asks for reduced motion.
+
+Three font choices: the theme font (Black Han Sans headings with Lexend body text), OpenDyslexic and Atkinson Hyperlegible. Your choice of theme and font is kept in this browser.
+
+## Privacy
+
+- Nothing is collected. There is no analytics and no account.
+- A lookup sends only the typed name or formula to PubChem, the open chemistry database of the US National Institutes of Health. Nothing else leaves your computer.
+- Lookups are cached in this browser's IndexedDB, so they open offline next time. "Forget these" removes them.
+- The page's security policy only allows its own files and PubChem.
+
+## For developers
+
+Rebuild the data in `data/`:
+
+```sh
+python3 tools/build_data.py            # fetches from PubChem (about 60 requests, kept under 3 a second)
+python3 tools/build_data.py --offline  # rebuilds from tools/cache/ only, no network
+```
+
+Run the unit tests:
+
+```sh
+node --test tests/*.test.mjs
+```
+
+Run the layout check. It needs Python 3.13 with Playwright and Pillow. It serves the repo itself and answers PubChem requests from `tools/cache/`, so nothing leaves the machine.
+
+```sh
+python3.13 tools/check_layout.py               # every theme, font and screen size, in 21 page states
+python3.13 tools/check_layout.py --quick       # theme font only, for a fast pass
+python3.13 tools/check_layout.py --shots DIR   # also saves screenshots to DIR
+```
+
+It fails on sideways scroll, content cut off inside a box, text or controls running out of their card, text on text, small tap targets, low contrast measured on the painted pixels, and a 3D model that is missing, cut off or has the wrong number of atoms.
+
+To prove the check still catches real defects, run it with two past bugs put back. It must fail:
+
+```sh
+MOL_INJECT_DEFECT=1 python3.13 tools/check_layout.py --quick
+```
+
+## Honest limits
+
+- 42 of the 118 elements have no "as found in nature" view. For 28 of them the data has no crystal structure, 13 have a crystal type the lab does not draw yet, and mercury is a liquid. The atom view works for all 118.
+- Only 8 salts have lattice data (plus diamond). Other salts come from PubChem as a flat drawing laid in space, and the page says so.
+- The composition search offers at most 8 molecules for one composition. It only lists named, neutral compounds and leaves out isotope-labelled records.
+- Charges are not supported in formulas. Type the neutral composition.
+- The 3D shapes are computed conformers from PubChem, not measurements. Real molecules bend and vibrate.
+- The Bohr atom is a model. Real electrons form clouds, and the nucleus is drawn far too big.
+
+## Licence
+
+MIT. See `LICENSE`. Data, fonts and libraries keep their own terms: see `CREDITS.md`.
