@@ -2,7 +2,7 @@
 // Data flow: data/*.json (built by tools/build_data.py) -> lookup(what was typed) -> a selection -> the viewer and the facts panel.
 // A typed composition (C2H6O) is compiled to atom counts first, then every molecule with those counts is offered.
 import { Viewer, PARTICLE } from './viewer.js';
-import { parseSDF, rescaleFlat, hillFormula, formulaText, molarMass, pieces, describe, buildLattice, latticeLabel, neutronsAverage, normalise, parseFormula, hillParts, plainCase } from './chem.js';
+import { parseSDF, rescaleFlat, hillFormula, formulaText, molarMass, pieces, describe, buildLattice, latticeLabel, neutronsAverage, normalise, parseFormula, hillParts, pickCandidates } from './chem.js';
 import * as store from './store.js';
 
 const $ = id => document.getElementById(id);
@@ -125,22 +125,14 @@ async function compose(typed, parsed, focus, want) {
 
 /** One request to PubChem's formula search; isotope-labelled, charged and nameless records are left out. Kept for offline use. */
 async function sameFormula(hill) {
-  const saved = await store.get('f:' + hill);
+  const key = 'f2:' + hill;                                          // f2: lists leave out mixtures; older f: lists are ignored (BUG-016)
+  const saved = await store.get(key);
   if (saved) return saved.model;
-  const r = await fetch(`${PUG}fastformula/${encodeURIComponent(hill)}/property/Title,Charge,IsotopeAtomCount/JSON?MaxRecords=60`);
+  const r = await fetch(`${PUG}fastformula/${encodeURIComponent(hill)}/property/Title,Charge,IsotopeAtomCount,CovalentUnitCount/JSON?MaxRecords=60`);
   if (r.status === 404) return { list: [], more: false };
   if (!r.ok) throw new Error(`error ${r.status}`);
-  const rows = (await r.json()).PropertyTable?.Properties ?? [], list = [];
-  let more = false;
-  for (const p of rows) {
-    const t = p.Title || '';
-    if (p.Charge || p.IsotopeAtomCount || !t || t.length > 60 || /^(CID \d+|SCHEMBL\d+)$/i.test(t)) continue;
-    if (list.some(c => t.toLowerCase() === c.label.toLowerCase() || t.toLowerCase().startsWith(c.label.toLowerCase() + ','))) continue;   // "Water, sterile filtered"
-    if (list.length >= MAX_SAME) { more = true; break; }
-    list.push({ label: plainCase(t, S.known), cid: p.CID });                // "Dimethyl Ether" -> "dimethyl ether", like the built-ins
-  }
-  const found = { list, more };
-  if (list.length) await store.put('f:' + hill, hill, found);
+  const found = pickCandidates((await r.json()).PropertyTable?.Properties ?? [], MAX_SAME, S.known);
+  if (found.list.length) await store.put(key, hill, found);
   return found;
 }
 
@@ -441,7 +433,13 @@ function drawMine() {
 }
 
 function wire() {
-  $('search').addEventListener('submit', e => { e.preventDefault(); lookup($('q').value, true); });
+  // aria-busy while a typed search runs: screen readers and the layout check both wait for the answer, not a guess at it
+  let searching = 0;
+  $('search').addEventListener('submit', async e => {
+    e.preventDefault();
+    if (!searching++) $('search').setAttribute('aria-busy', 'true');
+    try { await lookup($('q').value, true); } finally { if (!--searching) $('search').removeAttribute('aria-busy'); }
+  });
   $('forget').addEventListener('click', async () => { await store.clear(); S.mine = []; drawMine(); say('Your lookups were removed from this browser.'); });
   $('view-atom').addEventListener('click', () => selectElement(S.sel.e, 'atom', false));
   $('view-form').addEventListener('click', () => selectElement(S.sel.e, 'form', false));

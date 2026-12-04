@@ -77,17 +77,20 @@ python3.13 tools/check_layout.py --shots DIR   # also saves screenshots to DIR
 
 It fails on sideways scroll, content cut off inside a box, text or controls running out of their card, text on text, small tap targets, low contrast measured on the painted pixels, and a 3D model that is missing, cut off or has the wrong number of atoms.
 
-To prove the check still catches real defects, run it with two past bugs put back. It must fail:
+To prove the check still catches real defects, run it with past bugs put back. Both runs must fail:
 
 ```sh
-MOL_INJECT_DEFECT=1 python3.13 tools/check_layout.py --quick
+MOL_INJECT_DEFECT=1 python3.13 tools/check_layout.py --quick   # a shelf that cuts chips in half, and a haze that washes out text
+MOL_INJECT_DEFECT=2 python3.13 tools/check_layout.py --quick   # PubChem answers copper sulfate with the sodium chloride drawing
 ```
+
+In the second run the app refuses the wrong drawing, so the copper sulfate state fails.
 
 ## Honest limits
 
 - 42 of the 118 elements have no "as found in nature" view. For 28 of them the data has no crystal structure, 13 have a crystal type the lab does not draw yet, and mercury is a liquid. The atom view works for all 118.
 - Only 8 salts have lattice data (plus diamond). Other salts come from PubChem as a flat drawing laid in space, and the page says so.
-- The composition search offers at most 8 molecules for one composition. It only lists named, neutral compounds and leaves out isotope-labelled records.
+- The composition search offers at most 8 molecules for one composition. It only lists named, neutral compounds and leaves out isotope-labelled records. Mixtures of separate molecules (PubChem lists "cyclopropane--water (1/1)" under C3H8O) are left out whenever a single molecule has the composition. Salts and hydrates, which are several units by nature, are kept.
 - Charges are not supported in formulas. Type the neutral composition.
 - The 3D shapes are computed conformers from PubChem, not measurements. Real molecules bend and vibrate.
 - The Bohr atom is a model. Real electrons form clouds, and the nucleus is drawn far too big.

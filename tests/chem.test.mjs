@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { parseSDF, hillFormula, formulaText, molarMass, pieces, describe, buildLattice, dist, neutronsAverage, ballPoints, gasPoints, rescaleFlat, normalise, parseFormula, hillParts, plainCase } from '../src/chem.js';
+import { parseSDF, hillFormula, formulaText, molarMass, pieces, describe, buildLattice, dist, neutronsAverage, ballPoints, gasPoints, rescaleFlat, normalise, parseFormula, hillParts, plainCase, pickCandidates } from '../src/chem.js';
 
 const root = new URL('..', import.meta.url);
 const load = f => JSON.parse(readFileSync(new URL(f, root)));
@@ -198,4 +198,32 @@ test('plainCase: PubChem titles in the plain lower case of the built-in names', 
   for (const [from, to] of cases) assert.equal(plainCase(from, known), to, from);
   assert.equal(plainCase('An inositol'), 'An inositol');            // two-letter words are kept when no element symbols are given
   assert.equal(plainCase('Dimethyl Ether'), 'dimethyl ether');
+});
+
+test('pickCandidates: the real C3H8O search keeps the three isomers and the one single species, not the mixtures (BUG-016)', () => {
+  const known = new Set(elements.map(e => e.symbol));
+  const rows = JSON.parse(readFileSync(new URL('../tools/cache/formula-C3H8O.json', import.meta.url))).PropertyTable.Properties;   // PubChem, 2026-12-04
+  assert.equal(rows.length, 60);
+  const { list, more } = pickCandidates(rows, 8, known);
+  assert.deepEqual(list.map(c => c.label), ['isopropanol', '1-propanol', 'methoxyethane', 'methanidyl(dimethyl)oxidanium']);
+  assert.deepEqual(list.map(c => c.cid), [3776, 1031, 10903, 101774109]);
+  assert.equal(more, false);
+  // without the unit rule the three mixtures were offered too: they are in the response, with 2 units each
+  for (const t of ['Cyclopropane--water (1/1)', 'Water propylene', 'Hydrogen acetone']) assert.equal(rows.find(r => r.Title === t).CovalentUnitCount, 2, t);
+});
+
+test('pickCandidates: multi-unit records are kept when nothing is a single molecule; the other filters and the cap', () => {
+  const row = (CID, Title, more = {}) => ({ CID, Title, Charge: 0, IsotopeAtomCount: 0, CovalentUnitCount: 1, ...more });
+  // salts and hydrates are several units by nature (PubChem 2026-12-04: CID 5234 has 2 units, CID 24463 has 7)
+  assert.deepEqual(pickCandidates([row(5234, 'Sodium Chloride', { CovalentUnitCount: 2 })], 8).list, [{ label: 'sodium chloride', cid: 5234 }]);
+  assert.deepEqual(pickCandidates([row(24463, 'Copper sulfate pentahydrate', { CovalentUnitCount: 7 }), row(2, 'Copper(1+);sulfate;pentahydrate', { Charge: -1, CovalentUnitCount: 7 })], 8).list,
+    [{ label: 'copper sulfate pentahydrate', cid: 24463 }]);
+  // no CovalentUnitCount counts as one unit, so a mixture next to it is dropped
+  assert.deepEqual(pickCandidates([{ CID: 1, Title: 'Ethanol' }, row(2, 'Ethene--water (1/1)', { CovalentUnitCount: 2 })], 8).list.map(c => c.label), ['ethanol']);
+  const junk = [row(1, 'Water'), row(2, 'Water, sterile filtered'), row(3, 'Heavy water', { IsotopeAtomCount: 2 }), row(4, 'Hydroxide', { Charge: -1 }),
+    row(5, 'CID 5'), row(6, 'SCHEMBL6'), row(7, ''), row(8, 'x'.repeat(61))];
+  assert.deepEqual(pickCandidates(junk, 8).list.map(c => c.cid), [1]);
+  const many = Array.from({ length: 10 }, (_, i) => row(i, `Isomer${'abcdefghij'[i]}`));
+  const capped = pickCandidates([row(99, 'Mix', { CovalentUnitCount: 2 }), ...many], 8);
+  assert.equal(capped.list.length, 8); assert.equal(capped.more, true); assert.equal(capped.list[0].cid, 0);   // the mixture never takes a place
 });

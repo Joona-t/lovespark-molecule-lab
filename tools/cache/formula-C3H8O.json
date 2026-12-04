@@ -1,0 +1,426 @@
+{
+  "PropertyTable": {
+    "Properties": [
+      {
+        "CID": 3776,
+        "Charge": 0,
+        "IsotopeAtomCount": 0,
+        "CovalentUnitCount": 1,
+        "Title": "Isopropanol"
+      },
+      {
+        "CID": 1031,
+        "Charge": 0,
+        "IsotopeAtomCount": 0,
+        "CovalentUnitCount": 1,
+        "Title": "1-Propanol"
+      },
+      {
+        "CID": 10903,
+        "Charge": 0,
+        "IsotopeAtomCount": 0,
+        "CovalentUnitCount": 1,
+        "Title": "Methoxyethane"
+      },
+      {
+        "CID": 2723972,
+        "Charge": 0,
+        "IsotopeAtomCount": 8,
+        "CovalentUnitCount": 1,
+        "Title": "(O,1,1,1,2,3,3,3-2H8)propan-2-ol"
+      },
+      {
+        "CID": 520960,
+        "Charge": 0,
+        "IsotopeAtomCount": 1,
+        "CovalentUnitCount": 1,
+        "Title": "Propan-2-[2H]ol"
+      },
+      {
+        "CID": 12201043,
+        "Charge": 0,
+        "IsotopeAtomCount": 1,
+        "CovalentUnitCount": 1,
+        "Title": "Monodeuteropropyl alcohol"
+      },
+      {
+        "CID": 12213344,
+        "Charge": 0,
+        "IsotopeAtomCount": 1,
+        "CovalentUnitCount": 1,
+        "Title": "2-Propan-2-d-ol"
+      },
+      {
+        "CID": 12213346,
+        "Charge": 0,
+        "IsotopeAtomCount": 6,
+        "CovalentUnitCount": 1,
+        "Title": "2-Propanol-1,1,1,3,3,3-d6"
+      },
+      {
+        "CID": 12201038,
+        "Charge": 0,
+        "IsotopeAtomCount": 2,
+        "CovalentUnitCount": 1,
+        "Title": "1-Propanol-1,1-d2"
+      },
+      {
+        "CID": 12213345,
+        "Charge": 0,
+        "IsotopeAtomCount": 3,
+        "CovalentUnitCount": 1,
+        "Title": "2-Propanol-1,1,1-d3"
+      },
+      {
+        "CID": 12213347,
+        "Charge": 0,
+        "IsotopeAtomCount": 7,
+        "CovalentUnitCount": 1,
+        "Title": "Isopropanol-d7"
+      },
+      {
+        "CID": 12201030,
+        "Charge": 0,
+        "IsotopeAtomCount": 2,
+        "CovalentUnitCount": 1,
+        "Title": "(2,2-~2~H_2_)Propan-1-ol"
+      },
+      {
+        "CID": 12201032,
+        "Charge": 0,
+        "IsotopeAtomCount": 7,
+        "CovalentUnitCount": 1,
+        "Title": "Propyl-d7 alcohol"
+      },
+      {
+        "CID": 12201039,
+        "Charge": 0,
+        "IsotopeAtomCount": 1,
+        "CovalentUnitCount": 1,
+        "Title": "1-Propanol-1-13C"
+      },
+      {
+        "CID": 12201040,
+        "Charge": 0,
+        "IsotopeAtomCount": 3,
+        "CovalentUnitCount": 1,
+        "Title": "1-Propanol-3,3,3-d3"
+      },
+      {
+        "CID": 16213337,
+        "Charge": 0,
+        "IsotopeAtomCount": 1,
+        "CovalentUnitCount": 1,
+        "Title": "2-Propanol-2-13C"
+      },
+      {
+        "CID": 16213475,
+        "Charge": 0,
+        "IsotopeAtomCount": 8,
+        "CovalentUnitCount": 1,
+        "Title": "1-Propanol-d8"
+      },
+      {
+        "CID": 71309146,
+        "Charge": 0,
+        "IsotopeAtomCount": 3,
+        "CovalentUnitCount": 1,
+        "Title": "(~13~C_3_)Propan-2-ol"
+      },
+      {
+        "CID": 71309419,
+        "Charge": 0,
+        "IsotopeAtomCount": 2,
+        "CovalentUnitCount": 1,
+        "Title": "(1,3-~13~C_2_)Propan-2-ol"
+      },
+      {
+        "CID": 71309548,
+        "Charge": 0,
+        "IsotopeAtomCount": 3,
+        "CovalentUnitCount": 1,
+        "Title": "(~13~C_3_)Propan-1-ol"
+      },
+      {
+        "CID": 71309655,
+        "Charge": 0,
+        "IsotopeAtomCount": 1,
+        "CovalentUnitCount": 1,
+        "Title": "Propan-2-(~17~O)ol"
+      },
+      {
+        "CID": 67645664,
+        "Charge": 0,
+        "IsotopeAtomCount": 0,
+        "CovalentUnitCount": 2,
+        "Title": "Cyclopropane--water (1/1)"
+      },
+      {
+        "CID": 12201037,
+        "Charge": 0,
+        "IsotopeAtomCount": 1,
+        "CovalentUnitCount": 1,
+        "Title": "1-Deuteriopropanol"
+      },
+      {
+        "CID": 140164,
+        "Charge": 0,
+        "IsotopeAtomCount": 3,
+        "CovalentUnitCount": 1,
+        "Title": "Ethane, methoxy-d3"
+      },
+      {
+        "CID": 12969351,
+        "Charge": 0,
+        "IsotopeAtomCount": 3,
+        "CovalentUnitCount": 1,
+        "Title": "Schembl30950308"
+      },
+      {
+        "CID": 22066310,
+        "Charge": 0,
+        "IsotopeAtomCount": 0,
+        "CovalentUnitCount": 2,
+        "Title": "Water propylene"
+      },
+      {
+        "CID": 53675984,
+        "Charge": 0,
+        "IsotopeAtomCount": 1,
+        "CovalentUnitCount": 1,
+        "Title": "(1s)-Mono-deuteriopropanol"
+      },
+      {
+        "CID": 102601483,
+        "Charge": 0,
+        "IsotopeAtomCount": 1,
+        "CovalentUnitCount": 1,
+        "Title": "n-Propyl-2-d1 Alcohol"
+      },
+      {
+        "CID": 129670055,
+        "Charge": 0,
+        "IsotopeAtomCount": 6,
+        "CovalentUnitCount": 1,
+        "Title": "Isopropanol-d6"
+      },
+      {
+        "CID": 450529,
+        "Charge": 0,
+        "IsotopeAtomCount": 1,
+        "CovalentUnitCount": 1,
+        "Title": "(111C)propan-1-ol"
+      },
+      {
+        "CID": 12213348,
+        "Charge": 0,
+        "IsotopeAtomCount": 1,
+        "CovalentUnitCount": 1,
+        "Title": "(2s)-1-Deuteropropan-2-ol"
+      },
+      {
+        "CID": 101636931,
+        "Charge": 0,
+        "IsotopeAtomCount": 1,
+        "CovalentUnitCount": 1,
+        "Title": "(1R)-1-deuteriopropan-1-ol"
+      },
+      {
+        "CID": 12201031,
+        "Charge": 0,
+        "IsotopeAtomCount": 1,
+        "CovalentUnitCount": 1,
+        "Title": "propyl-1-14C alcohol"
+      },
+      {
+        "CID": 11115975,
+        "Charge": 0,
+        "IsotopeAtomCount": 1,
+        "CovalentUnitCount": 1,
+        "Title": "Schembl1686137"
+      },
+      {
+        "CID": 12201035,
+        "Charge": 0,
+        "IsotopeAtomCount": 2,
+        "CovalentUnitCount": 1,
+        "Title": "Schembl29785827"
+      },
+      {
+        "CID": 12213351,
+        "Charge": 0,
+        "IsotopeAtomCount": 1,
+        "CovalentUnitCount": 1,
+        "Title": "Isopropanol, [2-14C]"
+      },
+      {
+        "CID": 18999986,
+        "Charge": 0,
+        "IsotopeAtomCount": 0,
+        "CovalentUnitCount": 2,
+        "Title": "Schembl83787"
+      },
+      {
+        "CID": 19417897,
+        "Charge": 0,
+        "IsotopeAtomCount": 0,
+        "CovalentUnitCount": 2,
+        "Title": "Schembl2675068"
+      },
+      {
+        "CID": 21242758,
+        "Charge": 0,
+        "IsotopeAtomCount": 0,
+        "CovalentUnitCount": 2,
+        "Title": "Schembl10549397"
+      },
+      {
+        "CID": 21257745,
+        "Charge": 0,
+        "IsotopeAtomCount": 0,
+        "CovalentUnitCount": 2,
+        "Title": "Schembl2125809"
+      },
+      {
+        "CID": 21609659,
+        "Charge": 0,
+        "IsotopeAtomCount": 6,
+        "CovalentUnitCount": 1,
+        "Title": "Schembl30780171"
+      },
+      {
+        "CID": 53675983,
+        "Charge": 0,
+        "IsotopeAtomCount": 1,
+        "CovalentUnitCount": 1,
+        "Title": "Schembl1686133"
+      },
+      {
+        "CID": 53675985,
+        "Charge": 0,
+        "IsotopeAtomCount": 1,
+        "CovalentUnitCount": 1,
+        "Title": "1-Propan-3-d-ol"
+      },
+      {
+        "CID": 53925367,
+        "Charge": 0,
+        "IsotopeAtomCount": 1,
+        "CovalentUnitCount": 1,
+        "Title": "Schembl29037964"
+      },
+      {
+        "CID": 54335565,
+        "Charge": 0,
+        "IsotopeAtomCount": 1,
+        "CovalentUnitCount": 1,
+        "Title": "Schembl10736053"
+      },
+      {
+        "CID": 56845858,
+        "Charge": 0,
+        "IsotopeAtomCount": 5,
+        "CovalentUnitCount": 1,
+        "Title": "n-Propyl-1,1,3,3,3-d5 Alcohol"
+      },
+      {
+        "CID": 58066917,
+        "Charge": 0,
+        "IsotopeAtomCount": 4,
+        "CovalentUnitCount": 1,
+        "Title": "n-Propyl-1,1,2,2-d4 Alcohol"
+      },
+      {
+        "CID": 58150844,
+        "Charge": 0,
+        "IsotopeAtomCount": 4,
+        "CovalentUnitCount": 1,
+        "Title": "Schembl12880227"
+      },
+      {
+        "CID": 58233036,
+        "Charge": 0,
+        "IsotopeAtomCount": 1,
+        "CovalentUnitCount": 1,
+        "Title": "Schembl12727867"
+      },
+      {
+        "CID": 59073479,
+        "Charge": 0,
+        "IsotopeAtomCount": 2,
+        "CovalentUnitCount": 1,
+        "Title": "[Deuterio(tritio)methoxy]ethane"
+      },
+      {
+        "CID": 59102861,
+        "Charge": 0,
+        "IsotopeAtomCount": 1,
+        "CovalentUnitCount": 1,
+        "Title": "Schembl8532719"
+      },
+      {
+        "CID": 59575954,
+        "Charge": 0,
+        "IsotopeAtomCount": 2,
+        "CovalentUnitCount": 1,
+        "Title": "Schembl18347082"
+      },
+      {
+        "CID": 59779197,
+        "Charge": 0,
+        "IsotopeAtomCount": 1,
+        "CovalentUnitCount": 1,
+        "Title": "1-Tritiooxypropane"
+      },
+      {
+        "CID": 59782632,
+        "Charge": 0,
+        "IsotopeAtomCount": 1,
+        "CovalentUnitCount": 1,
+        "Title": "Schembl14091441"
+      },
+      {
+        "CID": 59970762,
+        "Charge": 0,
+        "IsotopeAtomCount": 1,
+        "CovalentUnitCount": 1,
+        "Title": "Schembl13057515"
+      },
+      {
+        "CID": 86660805,
+        "Charge": 0,
+        "IsotopeAtomCount": 0,
+        "CovalentUnitCount": 2,
+        "Title": "Hydrogen acetone"
+      },
+      {
+        "CID": 90767722,
+        "Charge": 0,
+        "IsotopeAtomCount": 1,
+        "CovalentUnitCount": 1,
+        "Title": "Schembl5668107"
+      },
+      {
+        "CID": 101774109,
+        "Charge": 0,
+        "IsotopeAtomCount": 0,
+        "CovalentUnitCount": 1,
+        "Title": "Methanidyl(dimethyl)oxidanium"
+      },
+      {
+        "CID": 102602326,
+        "Charge": 0,
+        "IsotopeAtomCount": 5,
+        "CovalentUnitCount": 1,
+        "Title": "n-Propyl-2,2,3,3,3-d5 Alcohol"
+      },
+      {
+        "CID": 129710406,
+        "Charge": 0,
+        "IsotopeAtomCount": 5,
+        "CovalentUnitCount": 1,
+        "Title": "Schembl29432832"
+      }
+    ]
+  }
+}

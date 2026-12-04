@@ -5,6 +5,8 @@
     python3.13 tools/check_layout.py --shots DIR     # also save screenshots (light and dark, desktop and phone) to DIR
     python3.13 tools/check_layout.py --quick         # one font, for a fast pass while editing
     MOL_INJECT_DEFECT=1 python3.13 tools/check_layout.py --quick   # must FAIL: puts two real past defects back (BUG-001, BUG-004)
+    MOL_INJECT_DEFECT=2 python3.13 tools/check_layout.py --quick   # must FAIL: PubChem answers copper sulfate with the sodium
+                                                                    # chloride drawing; the app refuses it, so formula-hydrate fails (BUG-013)
 
 It serves the repo itself on a free local port and answers PubChem requests from tools/cache, so it sends nothing out.
 
@@ -23,6 +25,7 @@ ARGS = sys.argv[1:]
 SHOTS = Path(ARGS[ARGS.index("--shots") + 1]) if "--shots" in ARGS else None
 QUICK = "--quick" in ARGS
 INJECT = os.environ.get("MOL_INJECT_DEFECT") == "1"
+WRONG_DRAWING = os.environ.get("MOL_INJECT_DEFECT") == "2"
 THEMES = ["kr-seoul", "kr-gingham", "kr-holo", "kr-neon"]
 ONLY = [a.split("=", 1)[1] for a in ARGS if a.startswith("--theme=")]      # --theme=kr-neon, to work on one theme
 THEMES = [t for t in THEMES if not ONLY or t in ONLY]
@@ -62,15 +65,18 @@ STATES = [
     ("formula-offline", None, [("search", "C3H8O")], None, {"msg": "Could not reach PubChem"}),
 ]
 
-# what the stand-in PubChem answers for a formula search: real rows (2026-12-04) plus the junk the app has to filter out
-ROW = lambda cid, title, charge=0, iso=0: {"CID": cid, "Title": title, "Charge": charge, "IsotopeAtomCount": iso}
+# what the stand-in PubChem answers for a formula search: real rows (2026-12-04) plus the junk the app has to filter out.
+# units is CovalentUnitCount: 1 for a single molecule; a mixture or a salt has more (BUG-016)
+# (looked up for CID 5234 and 24463; the isotope and charged rows next to them copy their parent's count, not looked up)
+ROW = lambda cid, title, charge=0, iso=0, units=1: {"CID": cid, "Title": title, "Charge": charge, "IsotopeAtomCount": iso, "CovalentUnitCount": units}
 FORMULAS = {
-    "C2H6O": [ROW(702, "Ethanol"), ROW(8254, "Dimethyl Ether"), ROW(11980, "Ethanol-d6", iso=6), ROW(2734, "Ethanolate", charge=-1), ROW(99999, "CID 99999"), ROW(88888, "SCHEMBL88888")],
-    "ClNa": [ROW(5234, "Sodium Chloride"), ROW(23667643, "Sodium chloride na 22", iso=1)],
+    # "Ethene--water (1/1)" is a constructed row of the kind PubChem returns (real ones for C3H8O: tools/cache/formula-C3H8O.json)
+    "C2H6O": [ROW(702, "Ethanol"), ROW(900000001, "Ethene--water (1/1)", units=2), ROW(8254, "Dimethyl Ether"), ROW(11980, "Ethanol-d6", iso=6), ROW(2734, "Ethanolate", charge=-1), ROW(99999, "CID 99999"), ROW(88888, "SCHEMBL88888")],
+    "ClNa": [ROW(5234, "Sodium Chloride", units=2), ROW(23667643, "Sodium chloride na 22", iso=1, units=2)],
     "C6H12O6": [ROW(5793, "D-Glucose"), ROW(2723872, "D-Fructose"), ROW(892, "An inositol"), ROW(439312, "D-Tagatose"), ROW(6036, "D-Galactose"),
                 ROW(439709, "beta-D-fructose"), ROW(24310, "Beta-D-Fructopyranose"), ROW(439353, "beta-D-Galactopyranose"), ROW(79025, "Alpha-D-Glucose"),
                 ROW(107526, "(2R,3S,4R,5R)-2,3,4,5,6-pentahydroxyhexanal"), ROW(64689, "Beta-D-Glucose"), ROW(1, "x" * 70)],
-    "CuH10O9S": [ROW(24463, "Copper sulfate pentahydrate"), ROW(21711858, "Copper(1+);sulfate;pentahydrate", charge=-1)],
+    "CuH10O9S": [ROW(24463, "Copper sulfate pentahydrate", units=7), ROW(21711858, "Copper(1+);sulfate;pentahydrate", charge=-1, units=7)],
 }
 CIDS = {"8254": "3d-cid-8254.sdf"}
 
@@ -204,7 +210,8 @@ def pubchem(route):
     if "/cid/" in url:
         cid = url.split("/cid/")[1].split("/")[0]
         if cid == "24463":                                          # copper sulfate pentahydrate: no 3D record, its real flat one (BUG-013)
-            return missing() if "record_type=3d" in url else route.fulfill(status=200, headers=cors, body=(ROOT / "tools" / "cache" / "2d-cid-24463.sdf").read_text())
+            flat = FLAT_SDF if WRONG_DRAWING else (ROOT / "tools" / "cache" / "2d-cid-24463.sdf").read_text()
+            return missing() if "record_type=3d" in url else route.fulfill(status=200, headers=cors, body=flat)
         return route.fulfill(status=200, headers=cors, body=(ROOT / "tools" / "cache" / CIDS[cid]).read_text()) if cid in CIDS else missing()
     if "flatium" in url:
         return missing() if "record_type=3d" in url else route.fulfill(status=200, headers=cors, body=FLAT_SDF)
@@ -276,7 +283,9 @@ def main():
                             else:
                                 page.fill("#q", arg)
                                 page.press("#q", "Enter")
-                                page.wait_for_function("() => !document.getElementById('msg').textContent.endsWith('…')")
+                                # the search form is aria-busy until the answer is on screen. Waiting for the message alone raced:
+                                # a name lookup reads the browser's store before it says anything, so the old message passed (BUG-017)
+                                page.wait_for_function("() => !document.getElementById('search').hasAttribute('aria-busy') && !document.getElementById('msg').textContent.endsWith('…')")
                             settle(page)
                         page.evaluate("() => document.fonts.ready")
                         res = page.evaluate(JS, expect)

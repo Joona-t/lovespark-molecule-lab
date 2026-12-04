@@ -39,7 +39,7 @@ export async function put(key, name, model) {
 /** Compound names as typed, newest first. */
 export async function names() {
   const rows = (await run('readonly', s => s.getAll())) || [...memory.values()];
-  return rows.filter(r => !r.key.startsWith('f:')).sort((a, b) => b.saved - a.saved).map(r => r.name);   // f: rows are formula search results
+  return rows.filter(r => !/^f\d*:/.test(r.key)).sort((a, b) => b.saved - a.saved).map(r => r.name);   // f:, f2: rows are formula search results
 }
 
 export async function clear() { memory.clear(); await run('readwrite', s => s.clear()); }

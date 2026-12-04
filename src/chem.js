@@ -185,6 +185,29 @@ export function gasPoints(count, box = 16, gap = 5) {
 export const plainCase = (title, known = null) =>
   title.replace(/[A-Za-z]+/g, w => (/^[A-Z][a-z]{2,}$/.test(w) || (known && /^[A-Z][a-z]$/.test(w) && !known.has(w)) ? w.toLowerCase() : w));
 
+/**
+ * PubChem formula-search rows ({ CID, Title, Charge, IsotopeAtomCount, CovalentUnitCount }) to at most max candidates
+ * { label, cid }, in PubChem's order, plus more: true when some were left out by the cap.
+ * Left out: charged, isotope-labelled, nameless, over-long (> 60) and code-named (CID 123, SCHEMBL123) records; a
+ * title that repeats an earlier one ("Water, sterile filtered" after "Water"); and mixtures of separate molecules
+ * ("Cyclopropane--water (1/1)") whenever at least one record is a single molecule. With no single molecule at all
+ * (salts like ClNa, hydrates like CuH10O9S) the multi-unit records are kept. No CovalentUnitCount counts as one unit (BUG-016).
+ */
+export function pickCandidates(rows, max, known = null) {
+  const named = rows.filter(p => { const t = p.Title || ''; return !p.Charge && !p.IsotopeAtomCount && t && t.length <= 60 && !/^(CID \d+|SCHEMBL\d+)$/i.test(t); });
+  const units = p => p.CovalentUnitCount ?? 1;
+  const pool = named.some(p => units(p) === 1) ? named.filter(p => units(p) === 1) : named;
+  const list = [];
+  let more = false;
+  for (const p of pool) {
+    const t = p.Title.toLowerCase();
+    if (list.some(c => t === c.label.toLowerCase() || t.startsWith(c.label.toLowerCase() + ','))) continue;
+    if (list.length >= max) { more = true; break; }
+    list.push({ label: plainCase(p.Title, known), cid: p.CID });
+  }
+  return { list, more };
+}
+
 /** Names a person might type, reduced to one form: lower case, single spaces, no trailing dot. */
 export const normalise = s => s.toLowerCase().replace(/\s+/g, ' ').trim().replace(/[.]+$/, '').trim();
 
