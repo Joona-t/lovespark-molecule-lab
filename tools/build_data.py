@@ -1,8 +1,13 @@
 #!/usr/bin/env python3
 """Build data/elements.json, data/library.json and data/lattices.json from their sources.
 
-    python3 tools/build_data.py            # fetch from PubChem (about 60 requests, 0.35 s apart) and write data/
+    python3 tools/build_data.py            # fetch what tools/cache/ lacks from PubChem (0.35 s apart) and write data/
     python3 tools/build_data.py --offline  # rebuild from tools/cache/ only (no network)
+
+Every cached file is listed in tools/cache/MANIFEST.json with its source URL, its sha256 and the day it was retrieved.
+A cached file whose sha256 differs from the manifest stops the build. The "built" stamp in data/*.json is the latest
+retrieval day of the files this build read, so the same cache always gives byte-identical data, on any day, in any
+time zone.
 
 Sources (see CREDITS.md):
   elements   PubChem periodic table, https://pubchem.ncbi.nlm.nih.gov/rest/pug/periodictable/JSON
@@ -12,11 +17,12 @@ Sources (see CREDITS.md):
 
 Only the standard library is used. PubChem asks for at most 5 requests a second; this script stays under 3.
 """
-import json, re, sys, time, urllib.parse, urllib.request
+import hashlib, json, re, sys, time, urllib.parse, urllib.request
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 CACHE = ROOT / "tools" / "cache"
+MANIFEST = CACHE / "MANIFEST.json"
 DATA = ROOT / "data"
 OFFLINE = "--offline" in sys.argv
 PUG = "https://pubchem.ncbi.nlm.nih.gov/rest/pug"
@@ -66,10 +72,32 @@ LATTICES = [
 NOBLE = {"He": 2, "Ne": 10, "Ar": 18, "Kr": 36, "Xe": 54, "Rn": 86}
 
 
+def load_manifest():
+    return json.loads(MANIFEST.read_text()) if MANIFEST.exists() else {"files": {}}
+
+
+def sha256(path):
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def retrieved(entry):
+    """The day a cached file was fetched: exact for files fetched by this script, an upper bound for older ones."""
+    return entry.get("retrieved") or entry["retrieved_on_or_before"]
+
+
+USED = []                                                         # retrieval days of the cached files this build read
+
+
 def get(url, cache_name):
     """Fetch url, keeping a copy in tools/cache so a rebuild needs no network. Returns text, or None on HTTP 404."""
     f = CACHE / cache_name
     if f.exists():
+        entry = MANIFEST_DATA["files"].get(cache_name)
+        if entry is None:
+            sys.exit(f"{cache_name} is in tools/cache but not in MANIFEST.json: add its URL, sha256 and retrieval day")
+        if entry["sha256"] != sha256(f):
+            sys.exit(f"{cache_name} does not match its sha256 in MANIFEST.json: it changed after it was retrieved")
+        USED.append(retrieved(entry))
         t = f.read_text()
         return None if t == "404" else t
     if OFFLINE:
@@ -85,6 +113,10 @@ def get(url, cache_name):
         t = None
     CACHE.mkdir(parents=True, exist_ok=True)
     f.write_text(t if t is not None else "404")
+    day = time.strftime("%Y-%m-%d", time.gmtime())                  # UTC: the same day wherever the build runs
+    MANIFEST_DATA["files"][cache_name] = {"url": url, "sha256": sha256(f), "retrieved": day}
+    MANIFEST.write_text(json.dumps(MANIFEST_DATA, indent=1, sort_keys=True) + "\n")
+    USED.append(day)
     return t
 
 
@@ -224,13 +256,14 @@ def build_library():
 
 
 ELEMENT_CONFIG = {}
+MANIFEST_DATA = load_manifest()
 ASE = json.loads((ROOT / "tools" / "ase_reference_states.json").read_text())
 
 if __name__ == "__main__":
     library, missing = build_library()
     elements = build_elements(library)
     DATA.mkdir(exist_ok=True)
-    stamp = time.strftime("%Y-%m-%d")
+    stamp = max(USED)                                               # from the manifest, never today's date
     (DATA / "elements.json").write_text(json.dumps({"source": "PubChem periodic table; crystal forms from ASE reference_states (Ashcroft & Mermin)", "built": stamp, "elements": elements}, separators=(",", ":")))
     (DATA / "library.json").write_text(json.dumps({"source": "PubChem computed 3D conformers (PUG REST)", "built": stamp, "order": [k for k, _ in LIBRARY if k in library], "compounds": library}, separators=(",", ":")))
     (DATA / "lattices.json").write_text(json.dumps({"source": "Wikipedia: Lattice constant (table of lattice constants at 300 K)", "built": stamp, "lattices": LATTICES}, separators=(",", ":")))

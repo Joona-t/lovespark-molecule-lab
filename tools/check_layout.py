@@ -4,18 +4,31 @@
     python3.13 tools/check_layout.py                 # exit 1 on any problem
     python3.13 tools/check_layout.py --shots DIR     # also save screenshots (light and dark, desktop and phone) to DIR
     python3.13 tools/check_layout.py --quick         # one font, for a fast pass while editing
-    MOL_INJECT_DEFECT=1 python3.13 tools/check_layout.py --quick   # must FAIL: puts two real past defects back (BUG-001, BUG-004)
-    MOL_INJECT_DEFECT=2 python3.13 tools/check_layout.py --quick   # must FAIL: PubChem answers copper sulfate with the sodium
-                                                                    # chloride drawing; the app refuses it, so formula-hydrate fails (BUG-013)
+    python3.13 tools/check_layout.py --smoke         # one theme, one font, one size, every state (the mutation gate's run)
+    python3.13 tools/check_layout.py --fail-fast     # stop at the first state with a problem
+    MOL_INJECT_DEFECT=1 python3.13 tools/check_layout.py --quick   # puts two real past defects back (BUG-001, BUG-004)
+    MOL_INJECT_DEFECT=2 python3.13 tools/check_layout.py --quick   # puts BUG-013 back: the app's drawn-versus-typed guard is
+                                                                    # removed from the served copy of src/app.js, and PubChem
+                                                                    # answers copper sulfate with the sodium chloride drawing
+
+An injected run passes (exit 0, "INJECT n OK") only when the check reports the kinds of problem that defect must cause:
+run 1 "content cut off inside" and "low contrast"; run 2 "shows a molecule with the atoms". Otherwise it prints
+"INJECT n BROKEN" and exits 1: the check has gone blind to that defect.
 
 It serves the repo itself on a free local port and answers PubChem requests from tools/cache, so it sends nothing out.
 
 Fails on: sideways page scroll; a box that scrolls inside itself (other than the periodic table's own scroller); text or
 a control running out of its card; text on text; a control smaller than 32 px; periodic-table text under 4.5:1 contrast;
 any text under WCAG AA contrast against the pixels actually painted behind it (4.5:1, or 3:1 for large text; measured on a
-screenshot, so glosses, gradients and overlays count); the 3D picture missing, touching the edge of its stage, or showing the wrong number of atoms; any page error.
+screenshot, so glosses, gradients and overlays count); the 3D picture missing or touching the edge of its stage; any page
+error; and a 3D scene that does not draw what the page says it shows. The scene is counted from what is drawn, not from
+the model: spheres = atoms; in the atom view protons = Z and electrons = Z (from data/elements.json), nucleons = Z +
+neutrons; sticks = 2 x the sum of bond orders (capped at 3) in ball and stick, none in space filling; with Labels on, one
+label per atom. Each state also checks what it is about: the message, the title, the strip of matches, the address, facts,
+notes, "Your lookups" and how many requests reached the stand-in PubChem.
 """
-import functools, http.server, io, json, os, socketserver, statistics, sys, threading
+import functools, http.server, io, json, math, os, re, socketserver, statistics, sys, threading
+from collections import Counter
 from pathlib import Path
 from PIL import Image
 from playwright.sync_api import sync_playwright
@@ -24,45 +37,127 @@ ROOT = Path(__file__).resolve().parent.parent
 ARGS = sys.argv[1:]
 SHOTS = Path(ARGS[ARGS.index("--shots") + 1]) if "--shots" in ARGS else None
 QUICK = "--quick" in ARGS
-INJECT = os.environ.get("MOL_INJECT_DEFECT") == "1"
-WRONG_DRAWING = os.environ.get("MOL_INJECT_DEFECT") == "2"
-THEMES = ["kr-seoul", "kr-gingham", "kr-holo", "kr-neon"]
+SMOKE = "--smoke" in ARGS
+FAIL_FAST = "--fail-fast" in ARGS
+INJECT_KIND = os.environ.get("MOL_INJECT_DEFECT", "")
+INJECT = INJECT_KIND == "1"
+WRONG_DRAWING = INJECT_KIND == "2"
+THEMES = ["kr-seoul"] if SMOKE else ["kr-seoul", "kr-gingham", "kr-holo", "kr-neon"]
 ONLY = [a.split("=", 1)[1] for a in ARGS if a.startswith("--theme=")]      # --theme=kr-neon, to work on one theme
 THEMES = [t for t in THEMES if not ONLY or t in ONLY]
-FONTS = [""] if QUICK else ["", "dyslexic", "atkinson"]         # "" is the theme's own font
-SIZES = [(1440, 900), (768, 1024), (390, 844)]
+FONTS = [""] if QUICK or SMOKE else ["", "dyslexic", "atkinson"]         # "" is the theme's own font
+SIZES = [(1440, 900)] if SMOKE else [(1440, 900), (768, 1024), (390, 844)]
+# the GPU path: Metal on macOS; elsewhere (CI on Linux) the software renderer
+ANGLE = ["--use-angle=metal"] if sys.platform == "darwin" else ["--use-angle=swiftshader", "--enable-unsafe-swiftshader"]
 LONG = "(2S)-2-amino-3-(4-hydroxyphenyl)propanoic acid with a very long name"
 # BUG-001 (2026-12-04): the built-in shelf had a fixed height and scrolled inside itself, cutting a row of chips in half.
 DEFECT_CSS = ".chips{ max-height:132px; overflow-y:auto }"
 # BUG-004 (2026-12-04): a gloss layer over each card washed out the text on the dark theme; only a pixel measurement sees it.
 DEFECT_HAZE = ".card::after{ content:''; position:absolute; inset:0; background:rgba(255,255,255,.42); pointer-events:none } .card{ position:relative }"
+# BUG-013 (2026-12-04): the app showed a drawing whose atoms differ from the typed composition. Run 2 removes this guard
+# from the served copy of src/app.js (never from the file), so only the check's own drawn-versus-typed assertion stands.
+GUARD = "if (drawn !== C.hill)"
+# what each injected run must report, by the start of the problem text
+MUST_REPORT = {"1": ["content cut off inside", "low contrast"], "2": ["shows a molecule with the atoms"]}
+
+ELEMENTS = {e["symbol"]: e for e in json.loads((ROOT / "data" / "elements.json").read_text())["elements"]}
+SCHEMA = int(re.search(r"export const SCHEMA = (\d+);", (ROOT / "src" / "store.js").read_text()).group(1))
+
+
+def atom_of(symbol):
+    """Protons and neutrons of an average atom, worked out here from the data, not read from the app."""
+    e = ELEMENTS[symbol]
+    return {"z": e["z"], "n": max(0, math.floor(e["mass"] + 0.5) - e["z"])}
+
+
+TUNE_FAST = ("eval", "() => { window.molLabTune = { timeoutMs: 400, retryMs: 50 }; }")   # short timeouts and waits for one state
+TUNE_OFF = ("eval", "() => { delete window.molLabTune; }")
+IDLE = "() => !document.getElementById('search').hasAttribute('aria-busy') && !document.getElementById('msg').textContent.endsWith('…')"
+# rows written by an older version (no schema) and a current row whose model cannot be drawn; the app must drop both
+SEED = """([schema]) => new Promise((res, rej) => {
+  const r = indexedDB.open('molecule-lab', 1);
+  r.onupgradeneeded = () => r.result.createObjectStore('compounds', { keyPath: 'key' });
+  r.onerror = () => rej(r.error);
+  r.onsuccess = () => {
+    const d = r.result, tx = d.transaction('compounds', 'readwrite'), s = tx.objectStore('compounds');
+    s.put({ key: 'stale row', name: 'stale row', model: { atoms: [{ el: 'O', x: 0, y: 0, z: 0 }], bonds: [] }, saved: Date.now() });
+    s.put({ key: 'f:H2O', name: 'H2O', model: { list: [], more: false }, saved: Date.now() });
+    s.put({ key: 'brokenium', name: 'brokenium', model: { atoms: [], bonds: [] }, saved: Date.now(), v: schema });
+    tx.oncomplete = () => { d.close(); res(); }; tx.onerror = () => rej(tx.error);
+  };
+})"""
+
+STORED_KEYS = """() => new Promise(res => { const r = indexedDB.open('molecule-lab', 1); r.onerror = () => res(null);
+  r.onsuccess = () => { const d = r.result, q = d.transaction('compounds').objectStore('compounds').getAllKeys(); q.onsuccess = () => { d.close(); res(q.result); }; }; })"""
 
 # state name -> (address hash or None, steps to run, expected atoms drawn or None, what else must be true)
 STATES = [
-    ("water", "", [], 3, {}),
-    ("oganesson-atom", "#e=Og&v=atom", [], 118 + 177, {}),
-    ("iron-crystal-3", "#e=Fe&v=form", [("click", "#cells-more"), ("click", "#cells-more")], 91, {}),
-    ("magnesium-filled", "#e=Mg&v=form", [("click", "#style-fill")], 17, {}),
-    ("mercury-no-form", "#e=Hg&v=form", [("click", "#style-ball")], 80 + 121, {}),
-    ("neon-gas-labels", "#e=Ne&v=form", [("click", "#labels")], 12, {}),
-    ("table-salt", "#c=sodium+chloride", [("click", "#labels")], 27, {"same": 0}),
+    ("water", "", [], 3, {"sticks": 4}),
+    ("oganesson-atom", "#e=Og&v=atom", [], 118 + 177, {"atom": "Og"}),
+    ("iron-crystal-3", "#e=Fe&v=form", [("click", "#cells-more"), ("click", "#cells-more")], 91, {"fact": ("Melting point", "1811 K (1538 °C)")}),
+    ("magnesium-filled", "#e=Mg&v=form", [("click", "#style-fill")], 17, {"sticks": 0}),
+    ("mercury-no-form", "#e=Hg&v=form", [("click", "#style-ball")], 80 + 121, {"atom": "Hg"}),
+    ("neon-gas-labels", "#e=Ne&v=form", [("click", "#labels")], 12, {"labels": 12}),
+    ("table-salt", "#c=sodium+chloride", [("click", "#labels")], 27, {"same": 0, "labels": 27, "fact": ("Ions", "Na⁺ and Cl⁻")}),
     ("sucrose-all-chips", "#c=sucrose", [("click", "#more")], 45, {}),
     ("long-name-lookup", None, [("click", "#more"), ("search", LONG)], 24, {"mine": True}),
-    ("flat-salt-lookup", None, [("search", "flatium chloride")], 2, {}),
+    ("flat-salt-lookup", None, [("search", "flatium chloride")], 2, {"fact": ("Charges", "Cl⁻, Na⁺")}),
     ("not-found", None, [("search", "nothingium " * 6)], None, {"msg": "no compound called"}),
     ("offline", None, [("search", "offlinium")], None, {"msg": "Could not reach PubChem"}),
     # compositions: typed, compiled, and every molecule with those atoms offered
-    ("formula-isomers", None, [("search", "C2H6O")], 9, {"title": "ethanol", "same": 2, "msg": "C2H6O: 9 atoms, 46.07 g/mol. 2 matches."}),
+    ("formula-isomers", None, [("search", "C2H6O")], 9, {"title": "ethanol", "same": 2, "msg": "C2H6O: 9 atoms, 46.07 g/mol. 2 matches.", "note": "isomers"}),
     ("formula-second-isomer", None, [("search", "CH3OCH3"), ("click", "#same-list li:nth-child(2) button")], 9,
      {"title": "dimethyl ether", "same": 2, "msg": "CH3OCH3 compiles to C2H6O", "hash": "f=CH3OCH3&n=dimethyl+ether"}),
     ("formula-from-link", "#f=C2H6O&n=dimethyl+ether", [], 9, {"title": "dimethyl ether", "same": 2}),
     ("formula-salt", None, [("search", "NaCl")], 27, {"title": "sodium chloride", "same": 1, "msg": "One match"}),
-    ("formula-many-long", None, [("search", "C6H12O6"), ("click", "#labels")], 24, {"title": "glucose", "same": 8, "msg": "First 8 matches"}),
+    ("formula-many-long", None, [("search", "C6H12O6"), ("click", "#labels")], 24, {"title": "glucose", "same": 8, "msg": "First 8 matches", "labels": 24}),
     # PubChem's flat record for CID 24463 (tools/cache/2d-cid-24463.sdf): 21 atoms, Cu 1, H 10, O 9, S 1, every hydrogen drawn
-    ("formula-hydrate", None, [("search", "CuSO4·5H2O")], 21, {"title": "copper sulfate pentahydrate", "same": 1, "msg": "compiles to CuH10O9S: 21 atoms"}),
+    ("formula-hydrate", None, [("search", "CuSO4·5H2O")], 21, {"title": "copper sulfate pentahydrate", "same": 1, "msg": "compiles to CuH10O9S: 21 atoms", "nonote": "isomers"}),
     ("formula-bad", None, [("search", "C2H6Qx")], None, {"msg": "does not compile as a formula: “Qx” is not an element symbol."}),
     ("formula-no-match", None, [("search", "Xe9")], None, {"msg": "no named, neutral compound"}),
     ("formula-offline", None, [("search", "C3H8O")], None, {"msg": "Could not reach PubChem"}),
+    # 0.1.2: the scene is counted, not the model; a double bond, both styles, labels on a molecule, the lightest atom
+    ("co2-double-bonds", "#c=carbon+dioxide", [], 3, {"sticks": 8}),
+    ("caffeine-filled", "#c=caffeine", [("click", "#style-fill")], 24, {"sticks": 0}),
+    ("caffeine-labels", None, [("click", "#style-ball"), ("click", "#labels")], 24, {"labels": 24}),
+    ("hydrogen-atom", "#e=H&v=atom", [], 1, {"atom": "H"}),
+    # 0.1.2: PubChem's first match has no drawing and its second a drawing of other atoms (caffeine): the third is shown,
+    # the message names both, and the wrong drawing never appears (BUG-013 in the normal run; BUG-021)
+    ("formula-refused", None, [("search", "C2H6S")], 9,
+     {"title": "dimethyl sulfide", "same": 3, "msg": ["PubChem has no drawing for ethanethiol.", "has the atoms C8H10N4O2, not C2H6S, so it is not shown."]}),
+    ("formula-refused-click", None, [("click", "#same-list li:nth-child(2) button")], 9,
+     {"title": "dimethyl sulfide", "same": 3, "msg": "so it is not shown"}),
+    # 0.1.2: a formula search is kept for offline use (BUG-016's f2: rows)
+    ("formula-offline-again", None, [("net", "off"), ("search", "C2H6O"), ("net", "on")], 9, {"title": "ethanol", "same": 2, "nomsg": "Could not reach"}),
+    # 0.1.2: an answer that arrives after a newer search is dropped
+    ("stale-answer", None, [("type", "slowium"), ("held", "slowium"), ("type", "water"), ("wait", "() => document.getElementById('title').textContent === 'water'"),
+                            ("release", "slowium"), ("idle",)], 3, {"title": "water", "hash": "c=water"}),
+    ("two-lookups", None, [("search", "alphaium"), ("search", "betaium")], 24, {"mine_first": ["betaium", "alphaium"]}),
+    # 0.1.2: a busy PubChem (503) is asked again; one that never answers times out; identical requests are shared
+    ("retry-503", None, [TUNE_FAST, ("search", "busium"), TUNE_OFF], 24, {"title": "busium", "requests": {"busium": 3}}),
+    ("timeout", None, [TUNE_FAST, ("search", "hangium"), TUNE_OFF], None, {"msg": "Could not reach PubChem", "requests": {"hangium": 3}}),
+    # each Enter waits until its lookup has asked PubChem: a lookup overtaken while it still reads the store never asks at all
+    ("shared-requests", None, [("eval", "() => { window.molLab.net.calls = 0; }"),
+                               ("type", "sharium"), ("wait", "() => window.molLab.net.calls === 1"), ("type", "sharium"), ("wait", "() => window.molLab.net.calls === 2"),
+                               ("type", "sharium"), ("wait", "() => window.molLab.net.calls === 3"), ("held", "sharium"), ("release", "sharium"), ("idle",)], 24,
+     {"title": "sharium", "requests": {"sharium": 1}}),
+    # 0.1.2: rows of an older schema are dropped when the store opens; a stored model that fails its check is dropped when read
+    ("stored-rows", None, [("seed",), ("reload",), ("search", "brokenium")], None,
+     {"msg": "no compound called “brokenium”", "mine_not": ["stale row", "brokenium", "H2O"], "stored_not": ["stale row", "f:H2O", "brokenium"]}),
+    # 0.1.2: names of Object's own members find nothing and break nothing
+    ("proto-typed", None, [("search", "constructor"), ("search", "toString"), ("search", "__proto__"), ("search", "hasOwnProperty"), ("search", "valueOf")], None,
+     {"msg": "no compound called “valueOf”"}),
+    ("proto-element-link", "#e=constructor", [], 3, {"title": "water", "msg": "not an element symbol"}),
+    ("proto-compound-link", "#c=__proto__", [], 3, {"title": "water", "msg": "no compound called “__proto__”"}),
+    # 0.1.2: a first link that finds nothing shows water and keeps its message
+    ("bad-first-link", "#f=Xe9", [], 3, {"title": "water", "msg": "no named, neutral compound"}),
+    # 0.1.2: the skip link (#view) does not replace what is shown
+    ("skip-link", "#c=caffeine", [("press", ".skip", "Enter")], 24, {"title": "caffeine"}),
+    # 0.1.2: with only formula searches kept, "Your lookups" and its forget control still show
+    ("forget-formula-only", None, [("click", "#forget"), ("search", "C2H6O")], 9, {"title": "ethanol", "forget_visible": True, "mine_first": []}),
+    # 0.1.2: the built-in data cannot be loaded: a plain message, never "Loading…" for good
+    ("data-blocked", None, [("block", "data/library.json"), ("reload",), ("unblock", "data/library.json")], None,
+     {"down": True, "title": "Molecule Lab could not start", "msg": "could not be loaded"}),
 ]
 
 # what the stand-in PubChem answers for a formula search: real rows (2026-12-04) plus the junk the app has to filter out.
@@ -77,15 +172,38 @@ FORMULAS = {
                 ROW(439709, "beta-D-fructose"), ROW(24310, "Beta-D-Fructopyranose"), ROW(439353, "beta-D-Galactopyranose"), ROW(79025, "Alpha-D-Glucose"),
                 ROW(107526, "(2R,3S,4R,5R)-2,3,4,5,6-pentahydroxyhexanal"), ROW(64689, "Beta-D-Glucose"), ROW(1, "x" * 70)],
     "CuH10O9S": [ROW(24463, "Copper sulfate pentahydrate", units=7), ROW(21711858, "Copper(1+);sulfate;pentahydrate", charge=-1, units=7)],
+    # constructed (not PubChem's rows): ethanethiol is answered with no drawing, the "wrongly drawn" record with the caffeine
+    # drawing, and dimethyl sulfide with a constructed drawing (below)
+    "C2H6S": [ROW(6343, "Ethanethiol"), ROW(900000021, "Wrongly Drawn Sulfide"), ROW(1068, "Dimethyl Sulfide")],
 }
-CIDS = {"8254": "3d-cid-8254.sdf"}
+CACHE = ROOT / "tools" / "cache"
+CAFFEINE = lambda: (CACHE / "3d-caffeine.sdf").read_text()
+
+
+def dimethyl_sulfide():
+    """Constructed, not a PubChem record: the dimethyl ether record (CID 8254) with its one oxygen made sulfur (C2H6S)."""
+    lines = (CACHE / "3d-cid-8254.sdf").read_text().split("\n")
+    n = int(lines[3][:3])
+    oxygens = [i for i in range(4, 4 + n) if lines[i][31:34] == "O  "]
+    assert len(oxygens) == 1, oxygens
+    lines[oxygens[0]] = lines[oxygens[0]][:31] + "S  " + lines[oxygens[0]][34:]
+    return "\n".join(lines).replace("<PUBCHEM_COMPOUND_CID>\n8254", "<PUBCHEM_COMPOUND_CID>\n1068")
+
+
+CIDS = {"8254": lambda: (CACHE / "3d-cid-8254.sdf").read_text(), "900000021": CAFFEINE, "1068": dimethyl_sulfide}
+NAMES = {"amino": CAFFEINE, "alphaium": CAFFEINE, "betaium": CAFFEINE, "slowium": CAFFEINE, "busium": CAFFEINE, "sharium": CAFFEINE}
+HOLD = {"slowium", "sharium"}          # answered only at a ("release", name) step
+HANG = {"hangium"}                     # never answered: the app has to time out
+BUSY = {"busium": 2}                   # answered "503 busy" this many times, then normally
+NET = {"off": False}
+SEEN, HELD, HUNG = Counter(), {}, []
 
 FLAT_SDF = "\n".join(["5234", "  -OEChem-12032621212D", "", "  2  0  0     0  0  0  0  0  0999 V2000",
                       "    2.0000    0.0000    0.0000 Cl  0  5  0  0  0  0  0  0  0  0  0  0",
                       "    3.0000    0.0000    0.0000 Na  0  3  0  0  0  0  0  0  0  0  0  0",
                       "M  CHG  2   1  -1   2   1", "M  END", "> <PUBCHEM_COMPOUND_CID>", "5234", "", "$$$$", ""])
 
-JS = r"""(expect) => {
+JS = r"""(x) => {
   const out = [], W = innerWidth, de = document.documentElement;
   const shown = e => { if (!e.getClientRects().length) return false;
     for (let a = e; a; a = a.parentElement) { const cs = getComputedStyle(a); if (cs.visibility === 'hidden' || cs.display === 'none' || +cs.opacity === 0) return false; } return true; };
@@ -146,15 +264,42 @@ JS = r"""(expect) => {
     const bg = rgb(getComputedStyle(cell).backgroundColor);
     for (const part of cell.children) { const k = ratio(rgb(getComputedStyle(part).color), bg); if (k < 4.5) out.push(`low contrast in the table: ${cell.dataset.cat} .${part.className} ${k.toFixed(2)}:1`); }
   }
-  if (document.querySelectorAll('.el').length !== 118) out.push(`periodic table has ${document.querySelectorAll('.el').length} elements, not 118`);
+  const cells = document.querySelectorAll('.el').length;
+  if (x.down ? cells !== 0 : cells !== 118) out.push(`periodic table has ${cells} elements, not ${x.down ? '0 (the data did not load)' : 118}`);
 
-  // 6. the 3D picture is there, fits its stage, and shows what the page says it shows
+  // 6. the 3D picture is there, fits its stage, and draws what the page says it shows. Counts come from the scene (drawn),
+  //    and are compared with the model (what the app asked for), with what this check expects, and with the page's own
+  //    buttons (style, labels).
   const st = window.molLab.stats();
-  if (!st) out.push('3D viewer did not start');
+  const pressed = id => { const b = document.getElementById(id); return !!b && shown(b) && b.getAttribute('aria-pressed') === 'true'; };
+  if (x.down) {
+    if (st && st.drawn.spheres) out.push(`3D stage draws ${st.drawn.spheres} spheres although the data did not load`);
+  } else if (!st) out.push('3D viewer did not start');
   else {
+    const d = st.drawn, m = st.model;
     if (st.coverage < 0.008) out.push(`3D stage is empty (${(st.coverage * 100).toFixed(2)}% drawn)`);
     if (st.touchesEdge) out.push('3D model touches the edge of its stage (cut off)');
-    if (expect != null && st.atoms !== expect) out.push(`3D model has ${st.atoms} atoms, expected ${expect}`);
+    if (m.kind === 'atom') {
+      if (x.atoms != null && d.nucleons !== x.atoms) out.push(`3D nucleus has ${d.nucleons} particles, expected ${x.atoms}`);
+      if (d.nucleons !== m.z + m.neutrons) out.push(`3D nucleus has ${d.nucleons} particles, the model has ${m.z} + ${m.neutrons}`);
+      if (d.protons !== m.z || d.neutrons !== m.neutrons) out.push(`3D nucleus has ${d.protons} protons and ${d.neutrons} neutrons, the model has ${m.z} and ${m.neutrons}`);
+      if (d.electrons !== m.electrons) out.push(`3D atom has ${d.electrons} electrons, the model has ${m.electrons}`);
+      if (x.atom && (d.protons !== x.atom.z || d.electrons !== x.atom.z || d.neutrons !== x.atom.n))
+        out.push(`3D atom has ${d.protons} protons, ${d.neutrons} neutrons, ${d.electrons} electrons; expected ${x.atom.z}, ${x.atom.n}, ${x.atom.z}`);
+      if (d.spheres !== d.nucleons + d.electrons || d.sticks || d.labels) out.push(`3D atom draws ${d.spheres} spheres, ${d.sticks} sticks, ${d.labels} labels`);
+    } else {
+      if (d.spheres !== d.atoms) out.push(`3D scene has ${d.spheres} spheres but ${d.atoms} atoms`);
+      if (d.atoms !== m.atoms) out.push(`3D scene draws ${d.atoms} atoms, the model has ${m.atoms}`);
+      if (x.atoms != null && d.atoms !== x.atoms) out.push(`3D scene draws ${d.atoms} atoms, expected ${x.atoms}`);
+      const fill = m.kind === 'structure' && pressed('style-fill');
+      if (d.style !== (fill ? 'fill' : 'ball')) out.push(`3D scene is drawn as ${d.style}, the page says ${fill ? 'space filling' : 'ball and stick'}`);
+      const sticks = m.kind === 'structure' && !fill ? 2 * m.orderSum : 0;
+      if (d.sticks !== sticks) out.push(`3D scene draws ${d.sticks} sticks, expected ${sticks} (${fill ? 'space filling' : `2 x ${m.orderSum} bond orders`})`);
+      if (x.sticks != null && d.sticks !== x.sticks) out.push(`3D scene draws ${d.sticks} sticks, expected ${x.sticks}`);
+      const labels = pressed('labels') && d.atoms <= 400 ? d.atoms : 0;
+      if (d.labels !== labels) out.push(`3D scene shows ${d.labels} labels, expected ${labels} (Labels ${pressed('labels') ? 'on' : 'off'})`);
+      if (x.labels != null && d.labels !== x.labels) out.push(`3D scene shows ${d.labels} labels, expected ${x.labels}`);
+    }
   }
   // 6b. a molecule shown for a typed composition has that composition: the formula under its name matches the strip's (BUG-013)
   const sameF = document.querySelector('#same:not([hidden]) .same-f');
@@ -179,8 +324,11 @@ JS = r"""(expect) => {
   const cards = document.querySelectorAll('.card').length;
   if (cards !== 4) out.push(`page has ${cards} cards, not 4 (is the check looking at the right boxes?)`);
   const same = document.getElementById('same');
-  return { problems: [...new Set(out)], paint, stats: st, title: document.getElementById('title').textContent, msg: document.getElementById('msg').textContent,
-    same: same.hidden ? 0 : same.querySelectorAll('.chip').length, pressed: same.querySelectorAll('.chip[aria-pressed="true"]').length, hash: location.hash.slice(1) };
+  const text = id => document.getElementById(id).textContent;
+  const facts = [...document.querySelectorAll('#facts dt')].map(dt => [dt.textContent, dt.nextElementSibling?.textContent ?? '']);
+  return { problems: [...new Set(out)], paint, stats: st, title: text('title'), msg: text('msg'),
+    same: same.hidden ? 0 : same.querySelectorAll('.chip').length, pressed: same.querySelectorAll('.chip[aria-pressed="true"]').length, hash: location.hash.slice(1),
+    facts, notes: text('notes'), mine: [...document.querySelectorAll('#mine .chip')].filter(shown).map(b => b.textContent), forget: shown(document.getElementById('forget')) };
 }"""
 
 
@@ -195,28 +343,49 @@ def serve():
     return f"http://127.0.0.1:{srv.server_address[1]}/"
 
 
+CORS = {"access-control-allow-origin": "*", "content-type": "chemical/x-mdl-sdfile"}
+
+
 def pubchem(route):
     """Stand in for PubChem so the check is repeatable and nothing leaves this machine."""
     url = route.request.url
-    cors = {"access-control-allow-origin": "*", "content-type": "chemical/x-mdl-sdfile"}
-    missing = lambda: route.fulfill(status=404, headers=cors, body="Status: 404")
-    if "offlinium" in url or "fastformula/C3H8O/" in url:
+    for k in [*HOLD, *HANG, *BUSY]:
+        if k in url:
+            SEEN[k] += 1
+    if NET["off"] or "offlinium" in url or "fastformula/C3H8O/" in url:
         return route.abort()
+    if any(k in url for k in HANG):
+        HUNG.append(route)                                          # never answered (aborted when the page closes)
+        return
+    for k in HOLD:
+        if k in url:
+            HELD.setdefault(k, []).append(route)
+            return
+    for k, n in BUSY.items():
+        if k in url and SEEN[k] <= n:
+            return route.fulfill(status=503, headers=CORS, body="Status: 503")
+    answer(route)
+
+
+def answer(route):
+    url = route.request.url
+    missing = lambda: route.fulfill(status=404, headers=CORS, body="Status: 404")
     if "/fastformula/" in url:
         rows = FORMULAS.get(url.split("/fastformula/")[1].split("/")[0])
         if not rows:
             return missing()
-        return route.fulfill(status=200, headers={**cors, "content-type": "application/json"}, body=json.dumps({"PropertyTable": {"Properties": rows}}))
+        return route.fulfill(status=200, headers={**CORS, "content-type": "application/json"}, body=json.dumps({"PropertyTable": {"Properties": rows}}))
     if "/cid/" in url:
         cid = url.split("/cid/")[1].split("/")[0]
         if cid == "24463":                                          # copper sulfate pentahydrate: no 3D record, its real flat one (BUG-013)
-            flat = FLAT_SDF if WRONG_DRAWING else (ROOT / "tools" / "cache" / "2d-cid-24463.sdf").read_text()
-            return missing() if "record_type=3d" in url else route.fulfill(status=200, headers=cors, body=flat)
-        return route.fulfill(status=200, headers=cors, body=(ROOT / "tools" / "cache" / CIDS[cid]).read_text()) if cid in CIDS else missing()
+            flat = FLAT_SDF if WRONG_DRAWING else (CACHE / "2d-cid-24463.sdf").read_text()
+            return missing() if "record_type=3d" in url else route.fulfill(status=200, headers=CORS, body=flat)
+        return route.fulfill(status=200, headers=CORS, body=CIDS[cid]()) if cid in CIDS else missing()
     if "flatium" in url:
-        return missing() if "record_type=3d" in url else route.fulfill(status=200, headers=cors, body=FLAT_SDF)
-    if "amino" in url:                                              # the long name
-        return route.fulfill(status=200, headers=cors, body=(ROOT / "tools" / "cache" / "3d-caffeine.sdf").read_text())
+        return missing() if "record_type=3d" in url else route.fulfill(status=200, headers=CORS, body=FLAT_SDF)
+    for k, body in NAMES.items():
+        if f"/name/{k}" in url or (k == "amino" and k in url):     # "amino": the long name
+            return missing() if "record_type=2d" in url else route.fulfill(status=200, headers=CORS, body=body())
     return missing()
 
 
@@ -252,78 +421,211 @@ def settle(page):
         .then(() => Promise.all(document.getAnimations().filter(a => a.effect && a.effect.getComputedTiming().endTime !== Infinity).map(a => a.finished.catch(() => {}))))""")
 
 
+
+def wait_held(page, key):
+    """Until the stand-in PubChem holds a request for key (events are delivered while Playwright waits)."""
+    for _ in range(200):
+        if HELD.get(key):
+            return
+        page.wait_for_timeout(25)
+    raise TimeoutError(f"no request for {key} reached the stand-in PubChem")
+
+
+def run_step(page, base, step):
+    kind, arg = step[0], (step[1] if len(step) > 1 else None)
+    if kind == "click":
+        if page.locator(arg).is_visible():
+            page.click(arg)
+    elif kind in ("search", "type"):
+        page.fill("#q", arg)
+        page.press("#q", "Enter")
+        if kind == "search":
+            # the search form is aria-busy until the answer is on screen. Waiting for the message alone raced:
+            # a name lookup reads the browser's store before it says anything, so the old message passed (BUG-017)
+            page.wait_for_function(IDLE)
+    elif kind == "idle":
+        page.wait_for_function(IDLE)
+    elif kind == "wait":
+        page.wait_for_function(arg)
+    elif kind == "held":
+        wait_held(page, arg)
+    elif kind == "release":
+        for r in HELD.pop(arg, []):
+            answer(r)
+    elif kind == "net":
+        NET["off"] = arg == "off"
+    elif kind == "eval":
+        page.evaluate(arg)
+    elif kind == "seed":
+        page.evaluate(SEED, [SCHEMA])
+    elif kind == "reload":
+        page.reload()
+    elif kind == "press":
+        page.focus(arg)
+        page.keyboard.press(step[2])
+    elif kind == "block":
+        page.route(base + arg, lambda r: r.abort())
+    elif kind == "unblock":
+        page.unroute(base + arg)
+    else:
+        raise ValueError(f"unknown step {kind}")
+    if kind not in ("held", "net", "type", "wait", "eval", "seed"):
+        settle(page)
+
+
+def check_want(tag, res, page, want):
+    out = []
+    msgs = want.get("msg", [])
+    for m in [msgs] if isinstance(msgs, str) else msgs:
+        if m not in res["msg"]:
+            out.append(f"message should say {m!r}, says {res['msg']!r}")
+    if "nomsg" in want and want["nomsg"] in res["msg"]:
+        out.append(f"message should not say {want['nomsg']!r}, says {res['msg']!r}")
+    if "title" in want and res["title"] != want["title"]:
+        out.append(f"shows {res['title']!r}, expected {want['title']!r}")
+    if "same" in want and (res["same"] != want["same"] or (want["same"] and res["pressed"] != 1)):
+        out.append(f"same-composition strip has {res['same']} molecules ({res['pressed']} marked as shown), expected {want['same']}")
+    if "hash" in want and res["hash"] != want["hash"]:
+        out.append(f"address is #{res['hash']}, expected #{want['hash']}")
+    if want.get("mine") and not page.locator("#mine-shelf").is_visible():
+        out.append("the lookup was not added to Your lookups")
+    if "fact" in want:
+        k, v = want["fact"]
+        got = dict(res["facts"]).get(k)
+        if got != v:
+            out.append(f"Facts say {k}: {got!r}, expected {v!r}")
+    if "note" in want and want["note"] not in res["notes"]:
+        out.append(f"notes should mention {want['note']!r}")
+    if "nonote" in want and want["nonote"] in res["notes"]:
+        out.append(f"notes should not mention {want['nonote']!r}: {res['notes'][:120]!r}")
+    if "mine_first" in want:                                         # [] means no names at all
+        first = want["mine_first"]
+        if (res["mine"][:len(first)] if first else res["mine"]) != first:
+            out.append(f"Your lookups start {res['mine'][:3]}, expected {first or 'none'}")
+    for name in want.get("mine_not", []):
+        if name in res["mine"]:
+            out.append(f"Your lookups should not list {name!r}")
+    if want.get("forget_visible") and not res["forget"]:
+        out.append("the forget control is hidden although lookups are kept")
+    if "stored_not" in want:                                         # read straight from IndexedDB, not through the app
+        keys = page.evaluate(STORED_KEYS) or []
+        for k in want["stored_not"]:
+            if k in keys:
+                out.append(f"the browser's store still holds the row {k!r}")
+    for k, n in want.get("requests", {}).items():
+        if SEEN[k] != n:
+            out.append(f"{SEEN[k]} requests for {k} reached PubChem, expected {n}")
+    return [f"{tag}: {p}" for p in out]
+
+
+def expectations(expect, want):
+    x = {"atoms": expect, "down": bool(want.get("down"))}
+    for k in ("sticks", "labels"):
+        if k in want:
+            x[k] = want[k]
+    if "atom" in want:
+        x["atom"] = atom_of(want["atom"])
+    return x
+
+
 def main():
     base, problems, runs = serve(), [], 0
+    app_js = (ROOT / "src" / "app.js").read_text()
+    if WRONG_DRAWING and app_js.count(GUARD) != 1:
+        print(f"INJECT 2 BROKEN: the guard {GUARD!r} is in src/app.js {app_js.count(GUARD)} times, not once; update GUARD")
+        sys.exit(1)
+    unguarded = app_js.replace(GUARD, "if (false)")
+    stop = False
     with sync_playwright() as p:
-        browser = p.chromium.launch(args=["--use-angle=metal", "--enable-gpu", "--ignore-gpu-blocklist"])
+        browser = p.chromium.launch(args=[*ANGLE, "--enable-gpu", "--ignore-gpu-blocklist"])
         for theme in THEMES:
             for font in FONTS:
                 for w, h in SIZES:
+                    if stop:
+                        break
                     ctx = browser.new_context(viewport={"width": w, "height": h}, reduced_motion="reduce")
+                    ctx.set_default_timeout(15000)
                     ctx.route("https://pubchem.ncbi.nlm.nih.gov/**", pubchem)
+                    if WRONG_DRAWING:
+                        ctx.route(base + "src/app.js", lambda r: r.fulfill(status=200, headers={"content-type": "text/javascript"}, body=unguarded))
                     ctx.add_init_script(f"try {{ localStorage.setItem('ml-theme', '{theme}'); localStorage.setItem('ml-font', '{font}'); }} catch (e) {{}}")
                     page = ctx.new_page()
                     errors = []
                     page.on("pageerror", lambda e: errors.append(f"page error: {e}"))
-                    page.on("console", lambda m: errors.append(f"console error: {m.text}") if m.type == "error" and "ERR_FAILED" not in m.text and "404" not in m.text else None)
+                    # the browser logs every 404 and 503 the stand-in PubChem gives, and every request it refuses: expected
+                    page.on("console", lambda m: errors.append(f"console error: {m.text}") if m.type == "error" and "ERR_FAILED" not in m.text and "404" not in m.text and "status of 503" not in m.text else None)
+                    NET["off"] = False
+                    HELD.clear()
                     for state, hash_, steps, expect, want in STATES:
                         tag = f"{theme}/{font}/{w}x{h}/{state}"
-                        if hash_ is not None:
-                            page.goto(base + hash_)
-                            page.reload()
-                        settle(page)
-                        if INJECT:
-                            # through the CSSOM: the page's own security policy refuses injected <style> tags
-                            for rule in [DEFECT_CSS] + DEFECT_HAZE.replace("} ", "}|").split("|"):
-                                page.evaluate("css => { const s = [...document.styleSheets].find(s => s.href && s.href.endsWith('/styles.css')); s.insertRule(css, s.cssRules.length); }", rule)
-                        for kind, arg in steps:
-                            if kind == "click":
-                                if page.locator(arg).is_visible():
-                                    page.click(arg)
-                            else:
-                                page.fill("#q", arg)
-                                page.press("#q", "Enter")
-                                # the search form is aria-busy until the answer is on screen. Waiting for the message alone raced:
-                                # a name lookup reads the browser's store before it says anything, so the old message passed (BUG-017)
-                                page.wait_for_function("() => !document.getElementById('search').hasAttribute('aria-busy') && !document.getElementById('msg').textContent.endsWith('…')")
+                        SEEN.clear()
+                        before = len(problems)
+                        at = None
+                        try:
+                            if hash_ is not None:
+                                page.goto(base + hash_)
+                                page.reload()
                             settle(page)
-                        page.evaluate("() => document.fonts.ready")
-                        res = page.evaluate(JS, expect)
-                        runs += 1
-                        for prob in res["problems"] + (painted_contrast(page, res["paint"]) if font == FONTS[0] else []):
-                            problems.append(f"{tag}: {prob}")
-                        if "msg" in want and want["msg"] not in res["msg"]:
-                            problems.append(f"{tag}: message should say {want['msg']!r}, says {res['msg']!r}")
-                        if "title" in want and res["title"] != want["title"]:
-                            problems.append(f"{tag}: shows {res['title']!r}, expected {want['title']!r}")
-                        if "same" in want and (res["same"] != want["same"] or (want["same"] and res["pressed"] != 1)):
-                            problems.append(f"{tag}: same-composition strip has {res['same']} molecules ({res['pressed']} marked as shown), expected {want['same']}")
-                        if "hash" in want and res["hash"] != want["hash"]:
-                            problems.append(f"{tag}: address is #{res['hash']}, expected #{want['hash']}")
-                        if want.get("mine") and not page.locator("#mine-shelf").is_visible():
-                            problems.append(f"{tag}: the lookup was not added to Your lookups")
-                        if SHOTS and font == FONTS[0] and (w, h) != (768, 1024):
-                            SHOTS.mkdir(parents=True, exist_ok=True)
-                            page.screenshot(path=str(SHOTS / f"{theme}-{w}-{state}.png"), full_page=True)
-                    for e in errors:
-                        problems.append(f"{theme}/{font}/{w}x{h}: {e}")
+                            if INJECT:
+                                # through the CSSOM: the page's own security policy refuses injected <style> tags
+                                for rule in [DEFECT_CSS] + DEFECT_HAZE.replace("} ", "}|").split("|"):
+                                    page.evaluate("css => { const s = [...document.styleSheets].find(s => s.href && s.href.endsWith('/styles.css')); s.insertRule(css, s.cssRules.length); }", rule)
+                            for at, step in enumerate(steps):
+                                run_step(page, base, step)
+                            page.evaluate("() => document.fonts.ready")
+                            res = page.evaluate(JS, expectations(expect, want))
+                        except Exception as e:                       # a wait that never ends is a failure of this state, not of the check
+                            where = f" at step {at + 1} {steps[at][:2]}" if at is not None else ""
+                            problems.append(f"{tag}: the state did not finish{where}: {str(e).splitlines()[0]}")
+                            NET["off"] = False
+                            try:
+                                page.evaluate("() => { delete window.molLabTune; }")
+                            except Exception:
+                                pass
+                        else:
+                            runs += 1
+                            for prob in res["problems"] + (painted_contrast(page, res["paint"]) if font == FONTS[0] else []):
+                                problems.append(f"{tag}: {prob}")
+                            problems.extend(check_want(tag, res, page, want))
+                            if SHOTS and font == FONTS[0] and (w, h) != (768, 1024):
+                                SHOTS.mkdir(parents=True, exist_ok=True)
+                                page.screenshot(path=str(SHOTS / f"{theme}-{w}-{state}.png"), full_page=True)
+                        problems.extend(f"{tag}: {e}" for e in errors)
+                        errors.clear()
+                        if FAIL_FAST and len(problems) > before:
+                            stop = True
+                            break
+                    for r in HUNG + [r for rs in HELD.values() for r in rs]:
+                        try:
+                            r.abort()
+                        except Exception:
+                            pass                                    # the page gave up on it already
+                    HUNG.clear(); HELD.clear()
                     ctx.close()
         # motion: with reduced motion off, the electrons move and a structure turns
-        ctx = browser.new_context(viewport={"width": 1440, "height": 900})
-        page = ctx.new_page()
-        page.goto(base + "#e=C&v=atom"); settle(page); page.wait_for_timeout(600)
-        if not page.evaluate("() => window.molLab.viewer.phase > 0.1"):
-            problems.append("motion: electrons did not move with motion on")
-        page.goto(base + "#c=water"); page.reload(); settle(page); page.wait_for_timeout(600)
-        if not page.evaluate("() => Math.abs(window.molLab.viewer.root.rotation.y) > 0.05"):
-            problems.append("motion: the molecule did not turn with motion on")
-        ctx.close()
+        if not stop:
+            ctx = browser.new_context(viewport={"width": 1440, "height": 900})
+            page = ctx.new_page()
+            page.goto(base + "#e=C&v=atom"); settle(page); page.wait_for_timeout(600)
+            if not page.evaluate("() => window.molLab.viewer.phase > 0.1"):
+                problems.append("motion: electrons did not move with motion on")
+            page.goto(base + "#c=water"); page.reload(); settle(page); page.wait_for_timeout(600)
+            if not page.evaluate("() => Math.abs(window.molLab.viewer.root.rotation.y) > 0.05"):
+                problems.append("motion: the molecule did not turn with motion on")
+            ctx.close()
         browser.close()
     seen = sorted(set(problems))
     for line in seen:
         print("FAIL", line)
     combos = len(THEMES) * len(FONTS) * len(SIZES)
-    print(f"{'LAYOUT FAIL' if seen else 'LAYOUT OK'}: {len(seen)} problems in {runs} page states ({combos} theme x font x size combinations, {len(STATES)} states each)")
+    print(f"{'LAYOUT FAIL' if seen else 'LAYOUT OK'}: {len(seen)} problems in {runs} page states ({combos} theme x font x size combinations, {len(STATES)} states each)"
+          + (" (stopped at the first failing state)" if stop else ""))
+    if INJECT_KIND in MUST_REPORT:
+        kinds = {k: sum(1 for line in seen if line.split(": ", 1)[-1].startswith(k) or f": {k}" in line) for k in MUST_REPORT[INJECT_KIND]}
+        ok = all(kinds.values())
+        print(f"INJECT {INJECT_KIND} {'OK: failed as expected' if ok else 'BROKEN: the check did not report it'} "
+              f"({len(seen)} problems: " + ", ".join(f"{n} {k!r}" for k, n in kinds.items()) + ")")
+        sys.exit(0 if ok else 1)
     sys.exit(1 if seen else 0)
 
 

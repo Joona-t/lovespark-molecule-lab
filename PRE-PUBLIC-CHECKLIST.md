@@ -25,9 +25,8 @@ Last updated 2026-12-04.
 
 ## Checks
 
-- [ ] `node --test tests/*.test.mjs`: all green.
-- [ ] `python3.13 tools/check_layout.py`: ends `LAYOUT OK: 0 problems`.
-- [ ] `MOL_INJECT_DEFECT=1 python3.13 tools/check_layout.py --quick`: exits 1 with both a "content cut off inside" line and "low contrast" lines.
+- [ ] `tools/gates.sh`: ends `GATES OK: 8 of 8 passed`. It runs the unit tests, the offline rebuild diff, the vendor checksums, the local-path search, the full layout check (`LAYOUT OK: 0 problems`), both injected-defect runs (`INJECT 1 OK`, `INJECT 2 OK`) and the mutation gate (`MUTANTS OK`).
+- [ ] The same gates pass in CI (`.github/workflows/check.yml`) on the first push.
 - [ ] Look at the screenshots from `--shots` in a light theme and in Neon Usagi, at 1440 and 390 px.
 - [ ] Open the page with `./start.sh` in Chrome, Firefox and Safari. Try `C2H6O`, `Ca(OH)2`, `CuSO4·5H2O`, `caffeine`, `iron`, and a typo.
 - [ ] Try it with the network off: built-ins and earlier lookups still work.

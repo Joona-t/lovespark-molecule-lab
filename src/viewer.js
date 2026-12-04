@@ -59,8 +59,10 @@ export class Viewer {
     if (refit) { this.root.rotation.set(0, 0, 0); this.fit(); } else this.fit(true);   // a style change resizes the model: keep the angle, re-frame it
   }
 
-  spheres(list) {
+  /** part names what the instances are, for stats(): 'atoms', 'nucleons' or 'electrons'. */
+  spheres(list, part) {
     const mesh = new THREE.InstancedMesh(this.sphere, this.solid, list.length);
+    mesh.userData.part = part;
     list.forEach((s, i) => {
       mesh.setMatrixAt(i, tmpM.compose(new THREE.Vector3(s.x, s.y, s.z), tmpQ.identity(), tmpS.setScalar(s.r)));
       mesh.setColorAt(i, tmpC.set(s.color));
@@ -73,6 +75,7 @@ export class Viewer {
   sticks(list) {
     if (!list.length) return;
     const mesh = new THREE.InstancedMesh(this.cylinder, this.solid, list.length), d = new THREE.Vector3(), mid = new THREE.Vector3();
+    mesh.userData.part = 'sticks';
     list.forEach((s, i) => {
       d.subVectors(s.q, s.p); const len = d.length();
       tmpQ.setFromUnitVectors(UP, d.normalize()); mid.addVectors(s.p, s.q).multiplyScalar(0.5);
@@ -86,6 +89,7 @@ export class Viewer {
   buildStructure(m) {
     const { colorOf, radiusOf } = this.look, crystal = m.nn != null;
     const ball = this.style === 'ball' || m.hetero;                // equal touching spheres would misdraw a salt, so salts stay ball-and-stick
+    this.drawnStyle = ball ? 'ball' : 'fill';
     const centre = new THREE.Vector3();
     if (!crystal) { for (const a of m.atoms) centre.add(new THREE.Vector3(a.x, a.y, a.z)); centre.multiplyScalar(1 / m.atoms.length); }
     const pos = m.atoms.map(a => new THREE.Vector3(a.x, a.y, a.z).sub(centre));
@@ -95,7 +99,7 @@ export class Viewer {
       return crystal ? Math.min(clamp(vdw * 0.27, 0.3, 0.62), m.nn * 0.27) : clamp(vdw * 0.27, 0.27, 0.6);
     };
     const balls = m.atoms.map((a, i) => ({ x: pos[i].x, y: pos[i].y, z: pos[i].z, r: rOf(a), color: colorOf(a.el), el: a.el }));
-    this.spheres(balls);
+    this.spheres(balls, 'atoms');
     if (ball) {
       const near = m.atoms.map(() => []);
       for (const b of m.bonds) { near[b.a].push(b.b); near[b.b].push(b.a); }
@@ -135,7 +139,8 @@ export class Viewer {
     this.spheres(pts.map((p, i) => {
       const proton = Math.floor(((i + 1) * m.z) / total) > Math.floor((i * m.z) / total);   // protons spread evenly through the ball
       return { x: p[0] * (R - s * 0.6), y: p[1] * (R - s * 0.6), z: p[2] * (R - s * 0.6), r: s, color: proton ? PARTICLE.proton : PARTICLE.neutron };
-    }));
+    }), 'nucleons');
+    this.drawnStyle = null;
     const ringMat = new THREE.MeshBasicMaterial({ color: RING, transparent: true, opacity: 0.34 });
     this.electrons = { shells: [], mesh: null };
     let count = 0;
@@ -146,7 +151,7 @@ export class Viewer {
       this.electrons.shells.push({ r, n, start: count, speed: 0.55 / (i + 1), offset: i * 0.7 });
       count += n;
     });
-    this.electrons.mesh = this.spheres(Array.from({ length: count }, () => ({ x: 0, y: 0, z: 0, r: 0.15, color: PARTICLE.electron })));
+    this.electrons.mesh = this.spheres(Array.from({ length: count }, () => ({ x: 0, y: 0, z: 0, r: 0.15, color: PARTICLE.electron })), 'electrons');
     this.placeElectrons();
     return 1.7 + 1.05 * (m.shells.length - 1) + 0.3;
   }
@@ -163,7 +168,8 @@ export class Viewer {
   buildGas(m) {
     const r = ((this.look.radiusOf(m.el) ?? 190) / 100) * 0.6, pts = gasPoints(m.count, 17, 5.5);
     const balls = pts.map(p => ({ x: p[0], y: p[1], z: p[2], r, color: this.look.colorOf(m.el), el: m.el }));
-    this.spheres(balls);
+    this.spheres(balls, 'atoms');
+    this.drawnStyle = 'ball';
     if (this.labels) this.addLabels(balls);
     return Math.max(...balls.map(s => Math.hypot(s.x, s.y, s.z) + s.r));
   }
@@ -247,16 +253,40 @@ export class Viewer {
     this.renderer.render(this.scene, this.camera);
   }
 
-  /** For the automated checks: what is drawn, and how much of the stage it covers (0 to 1). */
+  /**
+   * For the automated checks. drawn: what is in the scene now, counted from the objects under this.root (instance
+   * counts and instance colours, label sprites), never from the model. model: what the model asks for, so a check can
+   * compare the two. Also how much of the stage is lit (0 to 1) and whether the picture touches its edge.
+   */
   stats() {
     this.render();
     const gl = this.renderer.getContext(), w = gl.drawingBufferWidth, h = gl.drawingBufferHeight, px = new Uint8Array(w * h * 4);
     gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, px);
     let lit = 0, minX = w, maxX = -1, minY = h, maxY = -1;
     for (let y = 0; y < h; y += 2) for (let x = 0; x < w; x += 2) if (px[(y * w + x) * 4 + 3] > 8) { lit++; if (x < minX) minX = x; if (x > maxX) maxX = x; if (y < minY) minY = y; if (y > maxY) maxY = y; }
+    const drawn = { spheres: 0, atoms: 0, nucleons: 0, protons: 0, neutrons: 0, electrons: 0, sticks: 0, labels: 0, style: this.drawnStyle ?? null };
+    const same = (a, i, c) => Math.abs(a[i * 3] - c.r) < 1e-4 && Math.abs(a[i * 3 + 1] - c.g) < 1e-4 && Math.abs(a[i * 3 + 2] - c.b) < 1e-4;
+    const proton = new THREE.Color(PARTICLE.proton), neutron = new THREE.Color(PARTICLE.neutron);
+    this.root.traverse(o => {
+      if (o.isSprite) { drawn.labels++; return; }
+      if (!o.isInstancedMesh) return;
+      const part = o.userData.part;
+      if (part === 'sticks') { drawn.sticks += o.count; return; }
+      drawn.spheres += o.count;
+      if (part === 'atoms') drawn.atoms += o.count;
+      else if (part === 'electrons') drawn.electrons += o.count;
+      else if (part === 'nucleons') {
+        drawn.nucleons += o.count;
+        const c = o.instanceColor?.array;
+        for (let i = 0; c && i < o.count; i++) { if (same(c, i, proton)) drawn.protons++; else if (same(c, i, neutron)) drawn.neutrons++; }
+      }
+    });
     const m = this.model || {};
-    return { kind: m.kind, atoms: m.atoms?.length ?? (m.kind === 'atom' ? m.z + m.neutrons : m.count), bonds: m.bonds?.length ?? 0,
-      electrons: m.kind === 'atom' ? m.shells.reduce((s, n) => s + n, 0) : 0, coverage: lit / ((w * h) / 4),
-      touchesEdge: lit > 0 && (minX <= 1 || minY <= 1 || maxX >= w - 3 || maxY >= h - 3), labels: this.labelSprites?.length || 0, style: this.style };
+    const model = { kind: m.kind ?? null, atoms: m.atoms?.length ?? (m.kind === 'gas' ? m.count : 0), bonds: m.bonds?.length ?? 0,
+      orderSum: (m.bonds || []).reduce((s, b) => s + clamp(b.order || 1, 1, 3), 0),
+      z: m.kind === 'atom' ? m.z : null, neutrons: m.kind === 'atom' ? m.neutrons : null,
+      electrons: m.kind === 'atom' ? m.shells.reduce((s, n) => s + n, 0) : 0, labelsAsked: !!this.labels, styleAsked: this.style };
+    return { kind: m.kind, drawn, model, coverage: lit / ((w * h) / 4),
+      touchesEdge: lit > 0 && (minX <= 1 || minY <= 1 || maxX >= w - 3 || maxY >= h - 3) };
   }
 }

@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { parseSDF, hillFormula, formulaText, molarMass, pieces, describe, buildLattice, dist, neutronsAverage, ballPoints, gasPoints, rescaleFlat, normalise, parseFormula, hillParts, plainCase, pickCandidates } from '../src/chem.js';
+import { parseSDF, hillFormula, formulaText, molarMass, pieces, describe, buildLattice, dist, neutronsAverage, ballPoints, gasPoints, rescaleFlat, normalise, parseFormula, hillParts, plainCase, pickCandidates, checkModel, checkCandidates, BadRecord, sup, celsiusText, configParts, FORMULA_LIMITS } from '../src/chem.js';
 
 const root = new URL('..', import.meta.url);
 const load = f => JSON.parse(readFileSync(new URL(f, root)));
@@ -10,13 +10,14 @@ const { elements } = load('data/elements.json');
 const library = load('data/library.json');
 const { lattices } = load('data/lattices.json');
 const by = Object.fromEntries(elements.map(e => [e.symbol, e]));
+const KNOWN = new Set(elements.map(e => e.symbol));
 const asModel = c => ({ atoms: c.atoms.map(([el, x, y, z]) => ({ el, x, y, z })), bonds: c.bonds.map(([a, b, order]) => ({ a, b, order })) });
 const close = (x, y, tol = 1e-6) => assert.ok(Math.abs(x - y) <= tol, `${x} is not within ${tol} of ${y}`);
 
 const WATER = readFileSync(new URL('tools/cache/3d-water.sdf', root), 'utf8');
 
 test('SDF: water parses to 3 atoms, 2 single bonds, CID 962', () => {
-  const m = parseSDF(WATER);
+  const m = parseSDF(WATER, KNOWN);
   assert.equal(m.atoms.length, 3);
   assert.deepEqual(m.atoms.map(a => a.el), ['O', 'H', 'H']);
   assert.deepEqual(m.bonds, [{ a: 0, b: 1, order: 1 }, { a: 0, b: 2, order: 1 }]);
@@ -30,14 +31,14 @@ test('SDF: charges are read from M  CHG and a flat record is marked 2D', () => {
     '    2.0000    0.0000    0.0000 Cl  0  0  0  0  0  0  0  0  0  0  0  0',
     '    4.0000    0.0000    0.0000 Na  0  0  0  0  0  0  0  0  0  0  0  0',
     'M  CHG  2   1  -1   2   1', 'M  END', '> <PUBCHEM_COMPOUND_CID>', '5234', '', '$$$$'].join('\n');
-  const m = parseSDF(sdf);
+  const m = parseSDF(sdf, KNOWN);
   assert.deepEqual(m.atoms.map(a => a.q), [-1, 1]);
   assert.equal(m.cid, 5234);
   assert.equal(pieces(m), 2);
 });
 
 test('SDF: a V3000 file is refused, not misread', () => {
-  assert.throws(() => parseSDF('x\ny\n\n  0  0  0     0  0            999 V3000\n'), /unsupported/);
+  assert.throws(() => parseSDF('x\ny\n\n  0  0  0     0  0            999 V3000\n', KNOWN), /unsupported/);
 });
 
 test('formula: Hill order and molar mass', () => {
@@ -223,7 +224,77 @@ test('pickCandidates: multi-unit records are kept when nothing is a single molec
   const junk = [row(1, 'Water'), row(2, 'Water, sterile filtered'), row(3, 'Heavy water', { IsotopeAtomCount: 2 }), row(4, 'Hydroxide', { Charge: -1 }),
     row(5, 'CID 5'), row(6, 'SCHEMBL6'), row(7, ''), row(8, 'x'.repeat(61))];
   assert.deepEqual(pickCandidates(junk, 8).list.map(c => c.cid), [1]);
-  const many = Array.from({ length: 10 }, (_, i) => row(i, `Isomer${'abcdefghij'[i]}`));
+  const many = Array.from({ length: 10 }, (_, i) => row(i + 1, `Isomer${'abcdefghij'[i]}`));
   const capped = pickCandidates([row(99, 'Mix', { CovalentUnitCount: 2 }), ...many], 8);
-  assert.equal(capped.list.length, 8); assert.equal(capped.more, true); assert.equal(capped.list[0].cid, 0);   // the mixture never takes a place
+  assert.equal(capped.list.length, 8); assert.equal(capped.more, true); assert.equal(capped.list[0].cid, 1);   // the mixture never takes a place
+});
+
+// ---------------------------------------------------------------- 0.1.2: never trust a network answer, limits, page text
+const sdfOf = (atomLines, bondLines = [], counts = null) => ['1', '  -OEChem-', '',
+  counts ?? `${String(atomLines.length).padStart(3)}${String(bondLines.length).padStart(3)}  0     0  0  0  0  0  0999 V2000`,
+  ...atomLines, ...bondLines, 'M  END', '$$$$'].join('\n');
+const atomLine = (x, el) => `${x.padStart(10)}    0.0000    0.0000 ${el.padEnd(3)} 0  0  0  0  0  0  0  0  0  0  0  0`;
+
+test('SDF: records that cannot be drawn as they say are refused with BadRecord', () => {
+  const ok = sdfOf([atomLine('0.0000', 'O'), atomLine('0.9600', 'H')], ['  1  2  1  0  0  0  0']);
+  assert.equal(parseSDF(ok, KNOWN).atoms.length, 2);
+  const refused = [
+    ['no atoms', sdfOf([])],
+    ['a coordinate that is not a number', sdfOf([atomLine('0.0000', 'O'), atomLine('NaN', 'H')], ['  1  2  1  0  0  0  0'])],
+    ['a blank coordinate', sdfOf([atomLine('0.0000', 'O'), atomLine('', 'H')], ['  1  2  1  0  0  0  0'])],
+    ['a bond to atom 3 of 2', sdfOf([atomLine('0.0000', 'O'), atomLine('0.9600', 'H')], ['  1  3  1  0  0  0  0'])],
+    ['a bond from an atom to itself', sdfOf([atomLine('0.0000', 'O'), atomLine('0.9600', 'H')], ['  2  2  1  0  0  0  0'])],
+    ['an element not in the table', sdfOf([atomLine('0.0000', 'Xx'), atomLine('0.9600', 'H')], ['  1  2  1  0  0  0  0'])],
+    ['a record cut short', sdfOf([atomLine('0.0000', 'O')], [], '  5  0  0     0  0  0  0  0  0999 V2000')],
+  ];
+  for (const [why, text] of refused) assert.throws(() => parseSDF(text, KNOWN), BadRecord, why);
+  assert.throws(() => parseSDF(ok), TypeError, 'the known symbols are required');
+});
+
+test('checkModel and checkCandidates: what comes back out of the store is checked again', () => {
+  const water = { atoms: [{ el: 'O', x: 0, y: 0, z: 0 }, { el: 'H', x: 1, y: 0, z: 0 }], bonds: [{ a: 0, b: 1, order: 1 }] };
+  assert.equal(checkModel(water, KNOWN), water);
+  for (const bad of [null, {}, { atoms: [], bonds: [] }, { atoms: [{ el: 'constructor', x: 0, y: 0, z: 0 }], bonds: [] },
+    { atoms: [{ el: 'O', x: 0, y: Infinity, z: 0 }], bonds: [] }, { ...water, bonds: [{ a: 0, b: 1, order: 1.5 }] }, { ...water, bonds: [{ a: 0, b: 2, order: 1 }] }])
+    assert.throws(() => checkModel(bad, KNOWN), BadRecord, JSON.stringify(bad));
+  assert.deepEqual(checkCandidates({ list: [{ label: 'ethanol', cid: 702 }], more: false }).list.length, 1);
+  for (const bad of [null, { list: [] }, { list: [{ label: '', cid: 1 }], more: false }, { list: [{ label: 'x', cid: '../702' }], more: false }])
+    assert.throws(() => checkCandidates(bad), BadRecord, JSON.stringify(bad));
+});
+
+test('pickCandidates: a record without a whole-number CID never reaches a PubChem address', () => {
+  const rows = [{ CID: '1/../2', Title: 'Odd' }, { CID: 2.5, Title: 'Half' }, null, { CID: 3, Title: 'Fine' }];
+  assert.deepEqual(pickCandidates(rows, 8).list, [{ label: 'fine', cid: 3 }]);
+});
+
+test('lookups by typed text find only real entries, never Object members', () => {
+  for (const k of ['constructor', 'toString', '__proto__', 'hasOwnProperty', 'valueOf']) {
+    assert.equal(molarMass([{ el: k, n: 1 }], by), null, k);
+    assert.equal(parseFormula(k, KNOWN).ok, false, k);
+  }
+  assert.match(describe({ atoms: [{ el: 'constructor' }], bonds: [] }, by), /1 constructor/);
+});
+
+test('parseFormula: limits on length, bracket depth and atom count, each with a plain reason', () => {
+  const r = t => parseFormula(t, KNOWN);
+  assert.equal(FORMULA_LIMITS.chars, 200);
+  assert.equal(r('H'.repeat(200)).ok, true);
+  assert.match(r('H'.repeat(201)).error, /longer than 200 characters/);
+  assert.match(r('('.repeat(20000)).error, /longer than 200/);
+  assert.equal(r('((((((((((H))))))))))').ok, true);                 // 10 deep
+  assert.match(r('(((((((((((H)))))))))))').error, /more than 10 deep/);   // 11 deep
+  assert.match(r('((((C9999)9999)9999)9999)9999').error, /more than 10,000 atoms/);
+  assert.match(r('C9999H9999').error, /more than 10,000 atoms/);       // the total, not one element
+  assert.equal(r('C5000H5000').atoms, 10000);
+  assert.match(r('C10000').error, /out of range/);
+});
+
+test('page text: ion charges, Celsius and electron configurations', () => {
+  assert.equal(sup(1), '⁺'); assert.equal(sup(-1), '⁻'); assert.equal(sup(-2), '²⁻'); assert.equal(sup(3), '³⁺');
+  assert.equal(celsiusText(1811), '1811 K (1538 °C)');               // iron melts at 1811 K
+  assert.equal(celsiusText(273.15), '273.15 K (0 °C)');
+  assert.equal(celsiusText(null), '—');
+  assert.deepEqual(configParts('[Ar]4s2 3d6'), [{ text: '[Ar] ' }, { text: '4s', sup: '2' }, { text: ' ' }, { text: '3d', sup: '6' }]);
+  assert.deepEqual(configParts('1s1'), [{ text: '1s', sup: '1' }]);
+  assert.deepEqual(configParts('[Rn]5f14 6d10 7s2 7p6 (predicted)').filter(p => p.sup).map(p => p.text + p.sup), ['5f14', '6d10', '7s2', '7p6']);
 });

@@ -2,7 +2,7 @@
 // Data flow: data/*.json (built by tools/build_data.py) -> lookup(what was typed) -> a selection -> the viewer and the facts panel.
 // A typed composition (C2H6O) is compiled to atom counts first, then every molecule with those counts is offered.
 import { Viewer, PARTICLE } from './viewer.js';
-import { parseSDF, rescaleFlat, hillFormula, formulaText, molarMass, pieces, describe, buildLattice, latticeLabel, neutronsAverage, normalise, parseFormula, hillParts, pickCandidates } from './chem.js';
+import { parseSDF, rescaleFlat, hillFormula, formulaText, molarMass, pieces, describe, buildLattice, latticeLabel, neutronsAverage, normalise, parseFormula, hillParts, pickCandidates, checkModel, checkCandidates, sup, celsiusText, configParts } from './chem.js';
 import * as store from './store.js';
 
 const $ = id => document.getElementById(id);
@@ -16,44 +16,111 @@ const PUG = 'https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/';
 const MAX_SAME = 8;                                                 // molecules offered for one composition
 const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-const S = { elements: [], by: {}, byName: {}, known: new Set(), library: null, lattices: [], sel: null, comp: null, turn: 0, style: 'ball', labels: false, motion: !reduced, cells: 1, mine: [] };
+// by, byName and compounds have no prototype: a typed "constructor" or "__proto__" finds nothing, not Object's members
+const S = { elements: [], by: Object.create(null), byName: Object.create(null), compounds: Object.create(null), known: new Set(), library: null, lattices: [], sel: null, comp: null, turn: 0, style: 'ball', labels: false, motion: !reduced, cells: 1, mine: [], kept: 0 };
 let viewer = null;
 
 // ------------------------------------------------------------------ start
 const ready = (async function start() {
-  const [e, lib, lat] = await Promise.all(['data/elements.json', 'data/library.json', 'data/lattices.json'].map(u => fetch(u).then(r => r.json())));
-  S.elements = e.elements; S.library = lib; S.lattices = lat.lattices;
-  for (const x of S.elements) { S.by[x.symbol] = x; S.byName[x.name.toLowerCase()] = x; S.known.add(x.symbol); }
-  // every built-in gets its composition in Hill order, so a typed formula can find it without the network
-  for (const c of Object.values(S.library.compounds)) c.hill = formulaText(hillFormula(c.atoms.map(a => ({ el: a[0] }))));
-  for (const l of S.lattices) l.hill = formulaText(hillParts(parseFormula(l.formula, S.known).counts));
+  try {
+    const [e, lib, lat] = await Promise.all(['data/elements.json', 'data/library.json', 'data/lattices.json'].map(u => fetch(u).then(r => { if (!r.ok) throw new Error(`${u}: ${r.status}`); return r.json(); })));
+    S.elements = e.elements; S.library = lib; S.lattices = lat.lattices;
+    for (const x of S.elements) { S.by[x.symbol] = x; S.byName[x.name.toLowerCase()] = x; S.known.add(x.symbol); }
+    for (const [k, c] of Object.entries(lib.compounds)) S.compounds[k] = c;
+    // every built-in gets its composition in Hill order, so a typed formula can find it without the network
+    for (const c of Object.values(S.compounds)) c.hill = formulaText(hillFormula(c.atoms.map(a => ({ el: a[0] }))));
+    for (const l of S.lattices) l.hill = formulaText(hillParts(parseFormula(l.formula, S.known).counts));
+  } catch (err) {
+    console.warn('Molecule Lab could not load its data:', err);
+    $('title').textContent = 'Molecule Lab could not start';
+    say('The lab’s data could not be loaded, so nothing can be shown. Check the connection and reload the page.', 'bad');
+    return;
+  }
   try {
     viewer = new Viewer($('stage'), { colorOf: s => S.by[s]?.color || '#b0a0b8', radiusOf: s => S.by[s]?.radius ?? null },
       { motion: S.motion, onMotion: on => { S.motion = on; syncTools(); } });
   } catch (err) { $('nogl').hidden = false; $('view').hidden = true; console.warn('3D unavailable:', err); }
   buildTable(); buildPicks(); wire();
-  S.mine = await store.names(); drawMine();
+  await refreshMine();
+  window.addEventListener('hashchange', () => route());           // before the first route: a link that fails can still be followed by a good one
   await route();
-  window.addEventListener('hashchange', route);
 })();
-window.molLab = { ready, state: S, stats: () => viewer?.stats(), get viewer() { return viewer; } };
+window.molLab = { ready, state: S, stats: () => viewer?.stats(), get viewer() { return viewer; }, net: { calls: 0 } };
 
 // ------------------------------------------------------------------ routing (the address bar remembers what is shown)
+/**
+ * Show what the address asks for: #e= an element, #f= a composition, #c= a compound or crystal by name.
+ * An address with none of these (the skip link's #view) leaves the page as it is. Whenever a route ends with nothing
+ * on screen (the first visit, or a link that failed), water is shown and the message about the failure stays.
+ */
 async function route() {
-  const h = new URLSearchParams(location.hash.slice(1));
-  if (h.get('e') && S.by[h.get('e')]) return selectElement(S.by[h.get('e')], h.get('v') === 'form' ? 'form' : 'atom', false);
-  const f = h.get('f') && parseFormula(h.get('f'), S.known);
-  if (f?.ok) return compose(h.get('f'), f, false, h.get('n'));
-  if (h.get('c')) return lookup(h.get('c'), false, false);
-  return lookup('water', false, false);
+  try {
+    const h = new URLSearchParams(location.hash.slice(1)), e = h.get('e'), f = h.get('f'), c = h.get('c');
+    if (e != null) {
+      const x = S.by[e];
+      if (x) selectElement(x, h.get('v') === 'form' ? 'form' : 'atom', false);
+      else say(`“${e}” is not an element symbol, so the link could not be opened.`, 'bad');
+    } else if (f != null) {
+      const parsed = parseFormula(f, S.known);
+      if (parsed.ok) await compose(f, parsed, false, h.get('n'));
+      else say(`“${f}” does not compile as a formula: ${parsed.error}`, 'bad');
+    } else if (c != null) await lookup(c, false, false);
+  } catch (err) {
+    console.warn(err);
+    say('Something went wrong while opening this link.', 'bad');
+  }
+  if (!S.sel) {
+    const m = $('msg'), text = m.textContent, tone = m.dataset.tone;
+    await lookup('water', false, false);
+    if (text) say(text, tone);
+  }
 }
 function remember(params) {
   const h = '#' + new URLSearchParams(params).toString();
   if (location.hash !== h) history.replaceState(null, '', h);
 }
 
+// ------------------------------------------------------------------ talking to PubChem
+// Two kinds of failure, told apart in every message: PubChem could not be reached (no network, a timeout, an error
+// status), or it answered with something that cannot be used (not JSON, a structure file that fails checkModel).
+class Unreachable extends Error { constructor(m) { super(m); this.name = 'Unreachable'; } }
+class Unreadable extends Error { constructor(m) { super(m); this.name = 'Unreadable'; } }
+const unreachable = err => err instanceof Unreachable;
+// Every request gives up after 15 s and is tried up to twice more, after a jittered wait, on a timeout or a 503 (busy).
+// The checks shorten these through window.molLabTune; nothing else sets it.
+const NET = { timeoutMs: 15000, retries: 2, retryMs: 800 };
+const tune = () => ({ ...NET, ...(window.molLabTune || {}) });
+const pause = ms => new Promise(r => setTimeout(r, ms));
+const inflight = new Map();                                       // url -> promise of { ok, status, text }: one request for identical asks
+
+/** GET url from PubChem: { ok, status, text }. Throws Unreachable. An identical request already on its way is shared. */
+function pug(url) {
+  window.molLab.net.calls++;
+  if (!inflight.has(url)) inflight.set(url, request(url).finally(() => inflight.delete(url)));
+  return inflight.get(url);
+}
+async function request(url) {
+  const { timeoutMs, retries, retryMs } = tune();
+  for (let attempt = 0; ; attempt++) {
+    let res;
+    try {
+      const r = await fetch(url, { signal: AbortSignal.timeout(timeoutMs) });
+      res = { ok: r.ok, status: r.status, text: await r.text() };
+    } catch (err) {
+      if (err?.name === 'TimeoutError' && attempt < retries) { await pause(retryMs * 2 ** attempt * (0.5 + Math.random())); continue; }
+      throw new Unreachable(err?.name === 'TimeoutError' ? 'timed out' : 'no connection');
+    }
+    if (res.status === 503 && attempt < retries) { await pause(retryMs * 2 ** attempt * (0.5 + Math.random())); continue; }
+    return res;
+  }
+}
+const readSDF = text => { try { return parseSDF(text, S.known); } catch (err) { throw new Unreadable(err.message); } };
+const readJSON = text => { try { return JSON.parse(text); } catch (err) { throw new Unreadable('not JSON'); } };
+const checkStored = model => checkModel(model, S.known);
+
 // ------------------------------------------------------------------ finding things
 function say(text, tone = '') { const m = $('msg'); m.textContent = text; m.dataset.tone = tone; }
+const CANT_REACH = 'Could not reach PubChem. Built-in compounds and your earlier lookups still work offline.';
 
 /** Turn whatever was typed into something to show. Order: element, a composition, crystal, built-in compound, earlier lookup, a PubChem name. */
 async function lookup(raw, focus = true, elements = true) {
@@ -71,9 +138,10 @@ async function lookup(raw, focus = true, elements = true) {
   }
   const lattice = S.lattices.find(l => l.names.includes(key));
   if (lattice) return selectLattice(lattice, focus);
-  const built = S.library.compounds[key] || Object.values(S.library.compounds).find(c => normalise(c.asked) === key);
+  const built = S.compounds[key] || Object.values(S.compounds).find(c => normalise(c.asked) === key);
   if (built) return selectCompound(built.name, fromArrays(built), focus);
-  const saved = await store.get(key);
+  const saved = await store.get(key, checkStored);
+  if (!saved && S.mine.some(n => normalise(n) === key)) await refreshMine();   // a stored row that failed its check was removed
   if (turn !== S.turn) return;
   if (saved) return selectCompound(saved.name, saved.model, focus);
   say(`Asking PubChem for “${typed}”…`);
@@ -89,91 +157,114 @@ async function lookup(raw, focus = true, elements = true) {
       return;
     }
     await store.put(key, typed, model);
-    S.mine = await store.names(); drawMine();
+    await refreshMine();
     if (turn !== S.turn) return;
     return selectCompound(typed, model, focus);
   } catch (err) {
     console.warn(err);
-    if (turn === S.turn) say(`Could not reach PubChem (${err.message}). Built-in compounds and your earlier lookups still work offline.`, 'bad');
+    if (turn === S.turn) say(unreachable(err) ? CANT_REACH : `PubChem’s answer for “${typed}” could not be read, so nothing new is shown.`, 'bad');
   }
 }
 
 /**
- * A compiled composition: gather every molecule with exactly these atoms (built-ins first, then PubChem), show the first,
- * and list the rest in the "same composition" strip. Returns false when nothing has this composition.
+ * A compiled composition: gather every molecule with exactly these atoms (built-ins first, then PubChem), show the first
+ * one that can be drawn, and list them all in the "same composition" strip. Returns false when nothing has this composition.
  */
 async function compose(typed, parsed, focus, want) {
   const turn = ++S.turn, parts = hillParts(parsed.counts), hill = formulaText(parts), mass = molarMass(parts, S.by);
   const head = `${typed.replace(/\s+/g, '') === hill ? hill : `${typed} compiles to ${hill}`}: ${parsed.atoms} atom${parsed.atoms === 1 ? '' : 's'}${mass == null ? '' : `, ${mass.toFixed(2)} g/mol`}.`;
   const local = [...S.lattices.filter(l => l.hill === hill).map(l => ({ label: l.key, lattice: l })),
-    ...Object.values(S.library.compounds).filter(c => c.hill === hill).map(c => ({ label: c.name, cid: c.cid, built: c }))];
+    ...Object.values(S.compounds).filter(c => c.hill === hill).map(c => ({ label: c.name, cid: c.cid, built: c }))];
   say(`${head} Looking for molecules with this composition…`);
   let found = { list: [], more: false }, offline = null;
-  try { found = await sameFormula(hill); } catch (err) { console.warn(err); offline = err.message; }
+  try { found = await sameFormula(hill); } catch (err) { console.warn(err); offline = unreachable(err) ? 'unreachable' : 'unreadable'; }
   if (turn !== S.turn) return true;
   const fresh = found.list.filter(r => !local.some(c => c.cid === r.cid || normalise(c.label) === normalise(r.label) || c.lattice?.names.includes(normalise(r.label))));
   const cands = [...local, ...fresh].slice(0, MAX_SAME);
   if (!cands.length) {
-    say(offline ? `${head} Could not reach PubChem (${offline}) to look for molecules with this composition.`
+    say(offline === 'unreachable' ? `${head} Could not reach PubChem to look for molecules with this composition.`
+      : offline ? `${head} PubChem’s answer could not be read, so no molecules with this composition can be listed.`
       : `${head} PubChem lists no named, neutral compound with exactly this composition.`, 'bad');
     return false;
   }
   const comp = { typed, hill, parts, head, cands, i: 0, more: found.more || local.length + fresh.length > cands.length, offline };
-  await pick(Math.max(0, cands.findIndex(c => want != null && normalise(c.label) === normalise(want))), focus, comp);
+  await pick(Math.max(0, cands.findIndex(c => want != null && normalise(c.label) === normalise(want))), focus, comp, true);
   return true;
 }
 
 /** One request to PubChem's formula search; isotope-labelled, charged and nameless records are left out. Kept for offline use. */
 async function sameFormula(hill) {
-  const key = 'f2:' + hill;                                          // f2: lists leave out mixtures; older f: lists are ignored (BUG-016)
-  const saved = await store.get(key);
+  const key = 'f2:' + hill;                                          // f2: lists leave out mixtures (BUG-016)
+  const saved = await store.get(key, checkCandidates);
   if (saved) return saved.model;
-  const r = await fetch(`${PUG}fastformula/${encodeURIComponent(hill)}/property/Title,Charge,IsotopeAtomCount,CovalentUnitCount/JSON?MaxRecords=60`);
+  const r = await pug(`${PUG}fastformula/${encodeURIComponent(hill)}/property/Title,Charge,IsotopeAtomCount,CovalentUnitCount/JSON?MaxRecords=60`);
   if (r.status === 404) return { list: [], more: false };
-  if (!r.ok) throw new Error(`error ${r.status}`);
-  const found = pickCandidates((await r.json()).PropertyTable?.Properties ?? [], MAX_SAME, S.known);
-  if (found.list.length) await store.put(key, hill, found);
+  if (!r.ok) throw new Unreachable(`status ${r.status}`);
+  const rows = readJSON(r.text)?.PropertyTable?.Properties;
+  if (!Array.isArray(rows)) throw new Unreadable('no property table');
+  const found = pickCandidates(rows, MAX_SAME, S.known);
+  if (found.list.length) { await store.put(key, hill, found); await refreshMine(); }
   return found;
 }
 
 /**
  * Show candidate i of a compiled composition (C: the one on screen, or a new one from compose()).
- * C becomes the shown composition only once its molecule is ready, so a failure leaves the screen as it was.
+ * C becomes the shown composition only once a molecule is ready, so a failure leaves the screen as it was.
+ * onward: when candidate i cannot be drawn (no drawing, or a drawing of other atoms), try the ones after it, then the
+ * ones before; the message says what was passed over. A click on one chip (onward false) tries only that one.
  */
-async function pick(i, focus, C = S.comp) {
-  const c = C.cands[i], turn = ++S.turn;
-  const done = () => say(`${C.head} ${C.cands.length === 1 ? 'One match' : `${C.more ? 'First ' : ''}${C.cands.length} matches`}${C.offline ? ' (built-in only: PubChem could not be reached)' : ''}.`);
-  const show = () => { S.comp = C; C.i = i; };
-  if (c.lattice) { show(); selectLattice(c.lattice, focus, true); return done(); }
-  if (c.built) { show(); selectCompound(c.built.name, fromArrays(c.built), focus, true); return done(); }
+async function pick(i, focus, C = S.comp, onward = false) {
+  const turn = ++S.turn, order = onward ? [...C.cands.keys()].slice(i).concat([...C.cands.keys()].slice(0, i)) : [i], passed = [];
+  for (const j of order) {
+    const c = C.cands[j], got = await drawingOf(c, C);
+    if (turn !== S.turn) return;
+    if (got.why) {
+      passed.push(got.why);
+      if (got.stop) break;                                          // PubChem cannot be reached: the next would fail the same way
+      continue;
+    }
+    S.comp = C; C.i = j;
+    if (c.lattice) selectLattice(c.lattice, focus, true);
+    else selectCompound(c.label, got.model, focus, true);
+    const count = C.cands.length === 1 ? 'One match' : `${C.more ? 'First ' : ''}${C.cands.length} matches`;
+    const off = C.offline === 'unreachable' ? ' (built-in only: PubChem could not be reached)' : C.offline ? ' (built-in only: PubChem’s answer could not be read)' : '';
+    say(`${C.head} ${count}${off}.${passed.length ? ' ' + passed.join(' ') : ''}`);
+    return;
+  }
+  say(`${onward ? C.head + ' ' : ''}${passed.join(' ')}`, 'bad');   // nothing could be shown: the screen stays as it was
+}
+
+/** The model for one candidate: { model }, or { why } when it cannot be shown (stop: PubChem could not be reached). */
+async function drawingOf(c, C) {
+  if (c.lattice) return { model: null };
+  if (c.built) return { model: fromArrays(c.built) };
   const key = normalise(c.label);
-  let model = (await store.get(key))?.model, fetched = false;
+  let model = (await store.get(key, checkStored))?.model, fetched = false;
   if (!model) {
     say(`${C.head} Fetching the shape of ${c.label}…`);
-    try { model = await sdf('cid/' + c.cid); } catch (err) { console.warn(err); if (turn === S.turn) say(`Could not reach PubChem (${err.message}) for ${c.label}.`, 'bad'); return; }
-    if (turn !== S.turn) return;
-    if (!model) { say(`PubChem has no drawing for ${c.label}.`, 'bad'); return; }
+    try { model = await sdf('cid/' + c.cid); } catch (err) {
+      console.warn(err);
+      return unreachable(err) ? { why: `Could not reach PubChem for ${c.label}.`, stop: true } : { why: `PubChem’s answer for ${c.label} could not be read.` };
+    }
+    if (!model) return { why: `PubChem has no drawing for ${c.label}.` };
     fetched = true;
   }
-  if (turn !== S.turn) return;
   // never show a drawing under a composition it does not have (BUG-013)
   const drawn = formulaText(hillFormula(model.atoms));
-  if (drawn !== C.hill) { say(`PubChem's drawing of ${c.label} has the atoms ${drawn}, not ${C.hill}, so it is not shown.`, 'bad'); return; }
-  if (fetched) { await store.put(key, c.label, model); S.mine = await store.names(); drawMine(); if (turn !== S.turn) return; }
-  show();
-  selectCompound(c.label, model, focus, true);
-  done();
+  if (drawn !== C.hill) return { why: `PubChem's drawing of ${c.label} has the atoms ${drawn}, not ${C.hill}, so it is not shown.` };
+  if (fetched) { await store.put(key, c.label, model); await refreshMine(); }
+  return { model };
 }
 
 /** One request for the 3D shape; if PubChem has none (salts, metals, very floppy molecules) a second for its flat drawing. */
 async function sdf(path) {
   const base = PUG + path + '/SDF?record_type=';
-  let r = await fetch(base + '3d');
-  if (r.ok) return { ...parseSDF(await r.text()), dim: 3, origin: 'pubchem-3d' };
-  if (r.status !== 404) throw new Error(`error ${r.status}`);
-  r = await fetch(base + '2d');
-  if (r.ok) return { ...rescaleFlat(parseSDF(await r.text())), dim: 2, origin: 'pubchem-2d' };
-  if (r.status !== 404) throw new Error(`error ${r.status}`);
+  let r = await pug(base + '3d');
+  if (r.ok) return { ...readSDF(r.text), dim: 3, origin: 'pubchem-3d' };
+  if (r.status !== 404) throw new Unreachable(`status ${r.status}`);
+  r = await pug(base + '2d');
+  if (r.ok) return { ...rescaleFlat(readSDF(r.text)), dim: 2, origin: 'pubchem-2d' };
+  if (r.status !== 404) throw new Unreachable(`status ${r.status}`);
   return null;
 }
 const fromArrays = c => ({ atoms: c.atoms.map(([s, x, y, z]) => ({ el: s, x, y, z, q: 0 })), bonds: c.bonds.map(([a, b, order]) => ({ a, b, order })), cid: c.cid, dim: c.dim, origin: c.origin });
@@ -220,10 +311,9 @@ function draw(focus = false) {
     const e = sel.e, n = neutronsAverage(e.mass, e.z);
     title = e.name; kind = `Element ${e.z} · ${e.category}`;
     formula = [{ el: e.symbol, n: 1 }];
-    const celsius = k => (k == null ? '—' : `${k} K (${(k - 273.15).toFixed(0)} °C)`);
     facts = [['Symbol', e.symbol], ['Atomic number', String(e.z)], ['Atomic mass', `${e.massText} u`], ['Group', e.category], ['At room temperature', e.state],
       ['Protons', String(e.z)], ['Electrons', String(e.z)], ['Neutrons', n == null ? '—' : `${n} (average atom)`], ['Electron shells', e.shells.join(', ')],
-      ['Configuration', configNodes(e.config)], ['Melting point', celsius(e.melt)], ['Boiling point', celsius(e.boil)], ['Density', fmt(e.density, 'g/cm³')], ['Discovered', e.discovered || '—']];
+      ['Configuration', configNodes(e.config)], ['Melting point', celsiusText(e.melt)], ['Boiling point', celsiusText(e.boil)], ['Density', fmt(e.density, 'g/cm³')], ['Discovered', e.discovered || '—']];
     if (sel.view === 'atom') {
       model = { kind: 'atom', z: e.z, neutrons: n ?? e.z, shells: e.shells };
       legend = [[PARTICLE.proton, `${e.z} proton${e.z === 1 ? '' : 's'}`], [PARTICLE.neutron, `${n ?? '?'} neutron${n === 1 ? '' : 's'}`], [PARTICLE.electron, `${e.z} electron${e.z === 1 ? '' : 's'}`]];
@@ -231,7 +321,7 @@ function draw(focus = false) {
       notes.push(['note', 'This is a model', 'The Bohr picture puts electrons on rings so you can count them shell by shell. Real electrons form clouds around the nucleus, and the nucleus is drawn far too big: to scale it would be about 100,000 times smaller than the atom.']);
       if (n != null) notes.push(['note', 'About the neutrons', `${n} is the count for an atom of average mass. ${e.name} atoms come in versions called isotopes, with different numbers of neutrons.`]);
     } else if (e.form.kind === 'molecule') {
-      const c = S.library.compounds[e.form.key];
+      const c = S.compounds[e.form.key];
       model = { kind: 'structure', ...fromArrays(c) };
       const count = c.atoms.length;
       desc = count === 2 ? `${e.name} at room temperature is made of molecules: pairs of ${e.name.toLowerCase()} atoms joined by a bond. ${describe(model, S.by)}`
@@ -349,16 +439,8 @@ function draw(focus = false) {
 /** A chemical name with a line-break chance after each ) ] and comma, so "(4-hydroxyphenyl)propanoic" wraps at the bracket, not mid-word. */
 const breakable = name => name.split(/(?<=[)\],])/).flatMap((part, i) => (i ? [el('wbr'), document.createTextNode(part)] : [document.createTextNode(part)]));
 const formulaNodes = parts => parts.flatMap(p => [document.createTextNode(p.el), p.n > 1 ? el('sub', { text: String(p.n) }) : null]).filter(Boolean);
-/** "[Ar]4s2 3d6" -> [Ar] 4s² 3d⁶ with real superscripts. */
-function configNodes(config) {
-  const out = [];
-  for (const part of config.replace(/\]/, '] ').split(/(\d[spdfg]\d+)/)) {
-    const m = /^(\d[spdfg])(\d+)$/.exec(part);
-    if (m) out.push(document.createTextNode(m[1]), el('sup', { text: m[2] })); else if (part) out.push(document.createTextNode(part));
-  }
-  return out;
-}
-const sup = q => (Math.abs(q) > 1 ? ['', '', '²', '³', '⁴'][Math.abs(q)] || Math.abs(q) : '') + (q > 0 ? '⁺' : '⁻');
+/** "[Ar]4s2 3d6" -> [Ar] 4s² 3d⁶ with real superscripts (the parsing is configParts in chem.js). */
+const configNodes = config => configParts(config).flatMap(p => [document.createTextNode(p.text), p.sup ? el('sup', { text: p.sup }) : null]).filter(Boolean);
 
 function sourceOf(m) {
   if (m.origin === 'bond-length') return [document.createTextNode('Bond length: Ashcroft and Mermin, via ASE (PubChem keeps no 3D record for this molecule).')];
@@ -427,9 +509,16 @@ function buildPicks() {
   });
   $('known').replaceChildren(...[...S.elements.map(e => e.name), ...S.library.order, ...salts, 'table salt'].map(v => el('option', { value: v })));
 }
+/** "Your lookups": the names looked up, newest first. The shelf (and "forget all") shows whenever anything is kept, formula searches included. */
+async function refreshMine() {
+  [S.mine, S.kept] = await Promise.all([store.names(), store.count()]);
+  drawMine();
+}
 function drawMine() {
-  $('mine-shelf').hidden = !S.mine.length;
+  $('mine-shelf').hidden = !S.kept && !S.mine.length;
+  $('mine').hidden = !S.mine.length;
   $('mine').replaceChildren(...S.mine.map(n => chip(n, normalise(n))));
+  $('mine-only-searches').hidden = !!S.mine.length;
 }
 
 function wire() {
@@ -438,9 +527,11 @@ function wire() {
   $('search').addEventListener('submit', async e => {
     e.preventDefault();
     if (!searching++) $('search').setAttribute('aria-busy', 'true');
-    try { await lookup($('q').value, true); } finally { if (!--searching) $('search').removeAttribute('aria-busy'); }
+    try { await lookup($('q').value, true); }
+    catch (err) { console.warn(err); say('Something went wrong with that search. Try again, or reload the page.', 'bad'); }
+    finally { if (!--searching) $('search').removeAttribute('aria-busy'); }
   });
-  $('forget').addEventListener('click', async () => { await store.clear(); S.mine = []; drawMine(); say('Your lookups were removed from this browser.'); });
+  $('forget').addEventListener('click', async () => { await store.clear(); await refreshMine(); say('Your lookups were removed from this browser.'); });
   $('view-atom').addEventListener('click', () => selectElement(S.sel.e, 'atom', false));
   $('view-form').addEventListener('click', () => selectElement(S.sel.e, 'form', false));
   $('style-ball').addEventListener('click', () => { S.style = 'ball'; syncTools(); viewer?.setStyle('ball'); });

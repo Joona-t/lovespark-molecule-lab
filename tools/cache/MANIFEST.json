@@ -1,0 +1,291 @@
+{
+ "about": "Every file in tools/cache: where it came from, its sha256 and the day it was retrieved. tools/build_data.py checks the hashes and takes the data stamp from these days.",
+ "files": {
+  "2d-cid-24463.sdf": {
+   "note": "date of commit e0ced67, which added it; the fetch day itself was not recorded",
+   "retrieved_on_or_before": "2026-12-04",
+   "sha256": "b8433825220194a3a4026c7315d7ec5dfeebae2df7f9b158bd79b942d26543e3",
+   "url": "https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/cid/24463/SDF?record_type=2d",
+   "used_by": "tools/check_layout.py (copper sulfate pentahydrate)"
+  },
+  "3d-acetic-acid.sdf": {
+   "note": "date of commit e0ced67, which added it; the fetch day itself was not recorded",
+   "retrieved_on_or_before": "2026-12-04",
+   "sha256": "6dd583b43681be908f2c10c18ec87eda6013aa8c78e7a8cf2d709a0198b3b4d8",
+   "url": "https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/name/acetic%20acid/SDF?record_type=3d"
+  },
+  "3d-acetone.sdf": {
+   "note": "date of commit e0ced67, which added it; the fetch day itself was not recorded",
+   "retrieved_on_or_before": "2026-12-04",
+   "sha256": "d3924f9dd2fd325eb27343a975de8068e41a93cbd7d286ae3e1995ac252e1e8d",
+   "url": "https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/name/acetone/SDF?record_type=3d"
+  },
+  "3d-acetylene.sdf": {
+   "note": "date of commit e0ced67, which added it; the fetch day itself was not recorded",
+   "retrieved_on_or_before": "2026-12-04",
+   "sha256": "86339c6734ff458a2d37584ab5a2436f94dd53e0ed17489d464ec439f2133f61",
+   "url": "https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/name/acetylene/SDF?record_type=3d"
+  },
+  "3d-ammonia.sdf": {
+   "note": "date of commit e0ced67, which added it; the fetch day itself was not recorded",
+   "retrieved_on_or_before": "2026-12-04",
+   "sha256": "e2834925fa1cb535e7c45bdc833983ea47e87d8642c6ca4ad1d8b3f550c5e291",
+   "url": "https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/name/ammonia/SDF?record_type=3d"
+  },
+  "3d-ascorbic-acid.sdf": {
+   "note": "date of commit e0ced67, which added it; the fetch day itself was not recorded",
+   "retrieved_on_or_before": "2026-12-04",
+   "sha256": "c26446d2c7727b33e446378548840b5abbc97cf9cda1d29cfe152bb6607b14f1",
+   "url": "https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/name/ascorbic%20acid/SDF?record_type=3d"
+  },
+  "3d-aspirin.sdf": {
+   "note": "date of commit e0ced67, which added it; the fetch day itself was not recorded",
+   "retrieved_on_or_before": "2026-12-04",
+   "sha256": "7ad5f4b3f17bfdf22c73c6be42e63ac028527cf638c408a840631d614b4ac308",
+   "url": "https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/name/aspirin/SDF?record_type=3d"
+  },
+  "3d-benzene.sdf": {
+   "note": "date of commit e0ced67, which added it; the fetch day itself was not recorded",
+   "retrieved_on_or_before": "2026-12-04",
+   "sha256": "1ced06dba47ab2ab56420fe0002e2818f9031c329f4103cc506256efbcf4bb1a",
+   "url": "https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/name/benzene/SDF?record_type=3d"
+  },
+  "3d-bromine.sdf": {
+   "note": "date of commit e0ced67, which added it; the fetch day itself was not recorded",
+   "retrieved_on_or_before": "2026-12-04",
+   "sha256": "5e989c8563abacacadde158f28addad585dc5d2f55713b7b999e38873836445a",
+   "url": "https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/name/bromine/SDF?record_type=3d"
+  },
+  "3d-butane.sdf": {
+   "note": "date of commit e0ced67, which added it; the fetch day itself was not recorded",
+   "retrieved_on_or_before": "2026-12-04",
+   "sha256": "fe110a80117dd25e6f3db790a206024680ab7367c05fe00c5c9e2266365e027a",
+   "url": "https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/name/butane/SDF?record_type=3d"
+  },
+  "3d-caffeine.sdf": {
+   "note": "date of commit e0ced67, which added it; the fetch day itself was not recorded",
+   "retrieved_on_or_before": "2026-12-04",
+   "sha256": "06245aaf3efd5a9d2cb680bcc0b4f9c13b57529a0a5a355d2dd69a78cd811db1",
+   "url": "https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/name/caffeine/SDF?record_type=3d"
+  },
+  "3d-carbon-dioxide.sdf": {
+   "note": "date of commit e0ced67, which added it; the fetch day itself was not recorded",
+   "retrieved_on_or_before": "2026-12-04",
+   "sha256": "bd4e5ca297f90d709712817e8deb123d3988d858cb3871072118bd48cf82180d",
+   "url": "https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/name/carbon%20dioxide/SDF?record_type=3d"
+  },
+  "3d-carbon-monoxide.sdf": {
+   "note": "date of commit e0ced67, which added it; the fetch day itself was not recorded",
+   "retrieved_on_or_before": "2026-12-04",
+   "sha256": "058461387c7d77b72553fe660046f62abe4e9795272fd416636164bb8b3955e6",
+   "url": "https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/name/carbon%20monoxide/SDF?record_type=3d"
+  },
+  "3d-carbonic-acid.sdf": {
+   "note": "date of commit e0ced67, which added it; the fetch day itself was not recorded",
+   "retrieved_on_or_before": "2026-12-04",
+   "sha256": "ae6bb5e51820550ce078ab47268925b7d8b1a4cfb8768a106e323d5d121c980a",
+   "url": "https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/name/carbonic%20acid/SDF?record_type=3d"
+  },
+  "3d-chlorine.sdf": {
+   "note": "date of commit e0ced67, which added it; the fetch day itself was not recorded",
+   "retrieved_on_or_before": "2026-12-04",
+   "sha256": "e85f94957d7ac60751074b1a9f44484705345b4e657570dfe7ccbfee88b0bba0",
+   "url": "https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/name/chlorine/SDF?record_type=3d"
+  },
+  "3d-cid-8254.sdf": {
+   "note": "date of commit e0ced67, which added it; the fetch day itself was not recorded",
+   "retrieved_on_or_before": "2026-12-04",
+   "sha256": "e72a6bcc3f3469a7b364316c7b3370608fafbe237a00752016c4c21c01fef829",
+   "url": "https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/cid/8254/SDF?record_type=3d",
+   "used_by": "tools/check_layout.py (dimethyl ether)"
+  },
+  "3d-citric-acid.sdf": {
+   "note": "date of commit e0ced67, which added it; the fetch day itself was not recorded",
+   "retrieved_on_or_before": "2026-12-04",
+   "sha256": "e75ce2b2e394a41a91392088a3276c5f6e92377d3d47525a7c073edc87e4534d",
+   "url": "https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/name/citric%20acid/SDF?record_type=3d"
+  },
+  "3d-d-fructose.sdf": {
+   "note": "date of commit e0ced67, which added it; the fetch day itself was not recorded",
+   "retrieved_on_or_before": "2026-12-04",
+   "sha256": "c072fbf7586b7807ffb55af8b90a17eb03f0eab76fd541fac328718310a94dd4",
+   "url": "https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/name/D-fructose/SDF?record_type=3d"
+  },
+  "3d-d-glucose.sdf": {
+   "note": "date of commit e0ced67, which added it; the fetch day itself was not recorded",
+   "retrieved_on_or_before": "2026-12-04",
+   "sha256": "bf8370cc6701a5298c48282c9547438a0d13e553edaefa92c02ec23b1ed1fba4",
+   "url": "https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/name/D-glucose/SDF?record_type=3d"
+  },
+  "3d-ethane.sdf": {
+   "note": "date of commit e0ced67, which added it; the fetch day itself was not recorded",
+   "retrieved_on_or_before": "2026-12-04",
+   "sha256": "0631313015c179eda3455f4dba12f7d4179978546dbb80e76a4d5293b9678e69",
+   "url": "https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/name/ethane/SDF?record_type=3d"
+  },
+  "3d-ethanol.sdf": {
+   "note": "date of commit e0ced67, which added it; the fetch day itself was not recorded",
+   "retrieved_on_or_before": "2026-12-04",
+   "sha256": "0574cef5c9841c1197c4091d5f9e3df4c51df9ca3b92f5c8c133ca86451947f3",
+   "url": "https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/name/ethanol/SDF?record_type=3d"
+  },
+  "3d-ethylene.sdf": {
+   "note": "date of commit e0ced67, which added it; the fetch day itself was not recorded",
+   "retrieved_on_or_before": "2026-12-04",
+   "sha256": "db6e977f0317d5f40f35384fa5f575dc487a04dfa25411e87b55241d999fee9e",
+   "url": "https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/name/ethylene/SDF?record_type=3d"
+  },
+  "3d-fluorine.sdf": {
+   "note": "date of commit e0ced67, which added it; the fetch day itself was not recorded; PubChem answered 404 (no record), kept as the text 404",
+   "retrieved_on_or_before": "2026-12-04",
+   "sha256": "6b3c238ebcf1f3c07cf0e556faa82c6b8fe96840ff4b6b7e9962a2d855843a0b",
+   "url": "https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/name/fluorine/SDF?record_type=3d"
+  },
+  "3d-glycine.sdf": {
+   "note": "date of commit e0ced67, which added it; the fetch day itself was not recorded",
+   "retrieved_on_or_before": "2026-12-04",
+   "sha256": "be3c40d476d2445a500cfea1d1686b925e86e023b2d5ac144c75c3347a6d70e6",
+   "url": "https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/name/glycine/SDF?record_type=3d"
+  },
+  "3d-hydrogen-chloride.sdf": {
+   "note": "date of commit e0ced67, which added it; the fetch day itself was not recorded",
+   "retrieved_on_or_before": "2026-12-04",
+   "sha256": "1800d8fed65e852c783925304dd736a284f96487db7648fdc739562fe2ae80b4",
+   "url": "https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/name/hydrogen%20chloride/SDF?record_type=3d"
+  },
+  "3d-hydrogen-peroxide.sdf": {
+   "note": "date of commit e0ced67, which added it; the fetch day itself was not recorded",
+   "retrieved_on_or_before": "2026-12-04",
+   "sha256": "44adabad7eb210e660531e1cd6e7e7e91348a15ee10eb978bab724219a03dcbe",
+   "url": "https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/name/hydrogen%20peroxide/SDF?record_type=3d"
+  },
+  "3d-hydrogen-sulfide.sdf": {
+   "note": "date of commit e0ced67, which added it; the fetch day itself was not recorded",
+   "retrieved_on_or_before": "2026-12-04",
+   "sha256": "a693b71fe205502fdad2cf35ec713b8b7097391576f5bfb9beb0dcbcb0238cac",
+   "url": "https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/name/hydrogen%20sulfide/SDF?record_type=3d"
+  },
+  "3d-hydrogen.sdf": {
+   "note": "date of commit e0ced67, which added it; the fetch day itself was not recorded; PubChem answered 404 (no record), kept as the text 404",
+   "retrieved_on_or_before": "2026-12-04",
+   "sha256": "6b3c238ebcf1f3c07cf0e556faa82c6b8fe96840ff4b6b7e9962a2d855843a0b",
+   "url": "https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/name/hydrogen/SDF?record_type=3d"
+  },
+  "3d-iodine.sdf": {
+   "note": "date of commit e0ced67, which added it; the fetch day itself was not recorded",
+   "retrieved_on_or_before": "2026-12-04",
+   "sha256": "02ccc828f440a29e867ccfd232bba1a5ecf087ed2cf017a17687cf66b9f4f27e",
+   "url": "https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/name/iodine/SDF?record_type=3d"
+  },
+  "3d-methane.sdf": {
+   "note": "date of commit e0ced67, which added it; the fetch day itself was not recorded",
+   "retrieved_on_or_before": "2026-12-04",
+   "sha256": "6430d4cc8dab596c3db8755a466d57b182b73957f48178c6ca22205b878bc7c9",
+   "url": "https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/name/methane/SDF?record_type=3d"
+  },
+  "3d-methanol.sdf": {
+   "note": "date of commit e0ced67, which added it; the fetch day itself was not recorded",
+   "retrieved_on_or_before": "2026-12-04",
+   "sha256": "8cb0d3e763c72c78c05fc2df89ff3654e5f61be2568fb04aad8c17d685b588ad",
+   "url": "https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/name/methanol/SDF?record_type=3d"
+  },
+  "3d-nitric-acid.sdf": {
+   "note": "date of commit e0ced67, which added it; the fetch day itself was not recorded",
+   "retrieved_on_or_before": "2026-12-04",
+   "sha256": "25fb99bcc7b5aae07c71261ac9c9d786b853c1277a0766d8fe19df76bc9a37a0",
+   "url": "https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/name/nitric%20acid/SDF?record_type=3d"
+  },
+  "3d-nitrogen.sdf": {
+   "note": "date of commit e0ced67, which added it; the fetch day itself was not recorded",
+   "retrieved_on_or_before": "2026-12-04",
+   "sha256": "39b2259196444e8df30c97d3630440a2f7c889832e01f59906666e83048af94e",
+   "url": "https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/name/nitrogen/SDF?record_type=3d"
+  },
+  "3d-octane.sdf": {
+   "note": "date of commit e0ced67, which added it; the fetch day itself was not recorded",
+   "retrieved_on_or_before": "2026-12-04",
+   "sha256": "078c1b11f5a57ef49d568c6c656e86d484a683f4cb8cee937aba57aff6d78ed2",
+   "url": "https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/name/octane/SDF?record_type=3d"
+  },
+  "3d-octasulfur.sdf": {
+   "note": "date of commit e0ced67, which added it; the fetch day itself was not recorded",
+   "retrieved_on_or_before": "2026-12-04",
+   "sha256": "6b7f960b4435c54844fff77ad1cf506c8ef0336d08e3cd9877578e303c55ffbe",
+   "url": "https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/name/octasulfur/SDF?record_type=3d"
+  },
+  "3d-oxygen.sdf": {
+   "note": "date of commit e0ced67, which added it; the fetch day itself was not recorded",
+   "retrieved_on_or_before": "2026-12-04",
+   "sha256": "eba469d317cb2c1f82f635f3eea4e488ac932cc071ea37a18cabf1afb7b10d69",
+   "url": "https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/name/oxygen/SDF?record_type=3d"
+  },
+  "3d-ozone.sdf": {
+   "note": "date of commit e0ced67, which added it; the fetch day itself was not recorded",
+   "retrieved_on_or_before": "2026-12-04",
+   "sha256": "826255b44649fb716fd6da324693c5c5724425d1e9799c114357de2b7f745a81",
+   "url": "https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/name/ozone/SDF?record_type=3d"
+  },
+  "3d-propane.sdf": {
+   "note": "date of commit e0ced67, which added it; the fetch day itself was not recorded",
+   "retrieved_on_or_before": "2026-12-04",
+   "sha256": "ad02d22f2feff963a4f7c19dcc71e24585f8f413e75ba3283e9c76d066d06df0",
+   "url": "https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/name/propane/SDF?record_type=3d"
+  },
+  "3d-sucrose.sdf": {
+   "note": "date of commit e0ced67, which added it; the fetch day itself was not recorded",
+   "retrieved_on_or_before": "2026-12-04",
+   "sha256": "dc498eccda91ef36371baac1d33f73a4268292e1fe19e7c6930d1d3d0010eaa2",
+   "url": "https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/name/sucrose/SDF?record_type=3d"
+  },
+  "3d-sulfur-dioxide.sdf": {
+   "note": "date of commit e0ced67, which added it; the fetch day itself was not recorded",
+   "retrieved_on_or_before": "2026-12-04",
+   "sha256": "7268594431d9bc0c81d6144b6e859704bc2c717e48e78d80c177aaca82c905f8",
+   "url": "https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/name/sulfur%20dioxide/SDF?record_type=3d"
+  },
+  "3d-sulfuric-acid.sdf": {
+   "note": "date of commit e0ced67, which added it; the fetch day itself was not recorded",
+   "retrieved_on_or_before": "2026-12-04",
+   "sha256": "8b7810dc8fe21d2a135bfdd1497190af3728fa3f440b1d4a7e9e5262b890d695",
+   "url": "https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/name/sulfuric%20acid/SDF?record_type=3d"
+  },
+  "3d-tetraphosphorus.sdf": {
+   "note": "date of commit e0ced67, which added it; the fetch day itself was not recorded",
+   "retrieved_on_or_before": "2026-12-04",
+   "sha256": "a25d2ea46105e156a93c45d12ce5ac94e5b7ff8a2fbe271f3d2708b86c6d7d72",
+   "url": "https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/name/tetraphosphorus/SDF?record_type=3d"
+  },
+  "3d-urea.sdf": {
+   "note": "date of commit e0ced67, which added it; the fetch day itself was not recorded",
+   "retrieved_on_or_before": "2026-12-04",
+   "sha256": "c67c2ad6212d0307e12ca1d1a3d6495c1a1d5d0d3bcd94986d95eecd8f6e10b1",
+   "url": "https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/name/urea/SDF?record_type=3d"
+  },
+  "3d-water.sdf": {
+   "note": "date of commit e0ced67, which added it; the fetch day itself was not recorded",
+   "retrieved_on_or_before": "2026-12-04",
+   "sha256": "3899c89260d6d291d28170225930f5a08c55538f10ec6de553ba72b5b7e1ec3c",
+   "url": "https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/name/water/SDF?record_type=3d"
+  },
+  "formula-C3H8O.json": {
+   "note": "date of commit 0babd9d, which added it; the fetch day itself was not recorded",
+   "retrieved_on_or_before": "2026-12-04",
+   "sha256": "6b06b4565847a58f0294814d61d7ffcf4dab298a1441e995be5099f5ce831ac6",
+   "url": "https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/fastformula/C3H8O/property/Title,Charge,IsotopeAtomCount,CovalentUnitCount/JSON?MaxRecords=60",
+   "used_by": "tests/chem.test.mjs (BUG-016)"
+  },
+  "periodictable.json": {
+   "note": "date of commit e0ced67, which added it; the fetch day itself was not recorded",
+   "retrieved_on_or_before": "2026-12-04",
+   "sha256": "6abc1932a117fccc4c61bf9cdbcf96a0355beac82cddba82bd436e6ce4aee72a",
+   "url": "https://pubchem.ncbi.nlm.nih.gov/rest/pug/periodictable/JSON"
+  }
+ },
+ "other_sources": {
+  "tools/ase_reference_states.json": {
+   "ase_version": "not recorded",
+   "from": "ASE (Atomic Simulation Environment), ase/data/__init__.py: chemical_symbols and reference_states, which ASE credits to Ashcroft and Mermin",
+   "note": "The repo's notes do not say which ASE release or commit the values were copied from. research/READING-NOTES-data.md read the master branch file on 2026-12-04, after the values were copied."
+  }
+ }
+}

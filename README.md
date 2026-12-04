@@ -23,13 +23,15 @@ Then open the address it prints: `http://127.0.0.1:8765/`. The server only liste
 The lab tries these in order and stops at the first that fits:
 
 1. **An element.** An exact symbol (`Fe`, `Co`) or an element name (`iron`). Symbols are case sensitive: `Co` is cobalt, `CO` is carbon monoxide.
-2. **A composition.** Anything that compiles as a formula: `C2H6O`, `CH3OCH3`, `Ca(OH)2`, `CuSO4·5H2O`, subscript digits too. The lab adds up the atoms, writes them in Hill order and gathers every molecule with that composition: the built-in crystals and compounds first, then PubChem's formula search. The first match is shown; the others sit in a strip above the viewer. PubChem's names are written in the same plain lower case as the built-in ones (`dimethyl ether`, `D-glucose`, `iron(III) oxide`). A drawing whose atoms differ from the composition is never shown: the page says so instead. If a word made only of letters compiles but matches nothing (`BaCoN`), it is tried as a name next.
+2. **A composition.** Anything that compiles as a formula: `C2H6O`, `CH3OCH3`, `Ca(OH)2`, `CuSO4·5H2O`, subscript digits too. The lab adds up the atoms, writes them in Hill order and gathers every molecule with that composition: the built-in crystals and compounds first, then PubChem's formula search. The first match that can be drawn is shown; all of them sit in a strip above the viewer. PubChem's names are written in the same plain lower case as the built-in ones (`dimethyl ether`, `D-glucose`, `iron(III) oxide`). A drawing whose atoms differ from the composition is never shown: the page says so instead. If a word made only of letters compiles but matches nothing (`BaCoN`), it is tried as a name next.
 3. **A crystal** by name (`table salt`, `magnesium oxide`).
 4. **A built-in compound** (`water`, `caffeine`).
 5. **An earlier lookup** kept in this browser.
 6. **A name on PubChem.** The lab asks PubChem for the compound's 3D shape. If PubChem has none, it uses the flat drawing.
 
-A formula that does not compile gets a plain message that says where it went wrong.
+If PubChem does not answer within 15 seconds, or says it is busy, the lab asks up to twice more before it says PubChem could not be reached. An answer that cannot be used (a drawing with no atoms, an unknown element, a bond to an atom that is not there) is never shown or kept, and the message says so.
+
+A formula that does not compile gets a plain message that says where it went wrong. A formula longer than 200 characters, with brackets more than 10 deep, or with more than 10,000 atoms is refused with a message too.
 
 ## The three views
 
@@ -49,17 +51,27 @@ Three font choices: the theme font (Black Han Sans headings with Lexend body tex
 
 - Nothing is collected. There is no analytics and no account.
 - A lookup sends only the typed name or formula to PubChem, the open chemistry database of the US National Institutes of Health. Nothing else leaves your computer.
-- Lookups are cached in this browser's IndexedDB, so they open offline next time. "Forget these" removes them.
+- Lookups are cached in this browser's IndexedDB, so they open offline next time. "Forget all" removes them, compounds and formula searches alike.
 - The page's security policy only allows its own files and PubChem.
 
 ## For developers
 
+Run every gate, in order, with one summary line at the end:
+
+```sh
+tools/gates.sh
+```
+
+It runs the unit tests, the offline rebuild (which must leave `data/` byte-identical), the checksums of the vendored three.js, a search for local paths, the full layout check, both injected-defect runs and the mutation gate. The sections below run them one at a time.
+
 Rebuild the data in `data/`:
 
 ```sh
-python3 tools/build_data.py            # fetches from PubChem (about 60 requests, kept under 3 a second)
+python3 tools/build_data.py            # fetches what tools/cache/ lacks from PubChem (kept under 3 requests a second)
 python3 tools/build_data.py --offline  # rebuilds from tools/cache/ only, no network
 ```
+
+`tools/cache/MANIFEST.json` lists every cached file with its source URL, its sha256 and the day it was retrieved. The build stops if a cached file no longer matches its sha256, and stamps `data/*.json` with the latest retrieval day of the files it read, so an offline rebuild gives the same bytes on any day and in any time zone.
 
 Run the unit tests:
 
@@ -67,24 +79,32 @@ Run the unit tests:
 node --test tests/*.test.mjs
 ```
 
-Run the layout check. It needs Python 3.13 with Playwright and Pillow. It serves the repo itself and answers PubChem requests from `tools/cache/`, so nothing leaves the machine.
+Run the layout check. It needs Python 3.13 with the versions in `tools/requirements-check.txt` (Playwright and Pillow). It serves the repo itself and answers PubChem requests from `tools/cache/` and constructed stand-ins, so nothing leaves the machine.
 
 ```sh
-python3.13 tools/check_layout.py               # every theme, font and screen size, in 21 page states
-python3.13 tools/check_layout.py --quick       # theme font only, for a fast pass
+python3.13 tools/check_layout.py               # every theme, font and screen size, in 41 page states
+python3.13 tools/check_layout.py --quick       # theme font only
+python3.13 tools/check_layout.py --smoke       # one theme, one font, one size: every state in under a minute
 python3.13 tools/check_layout.py --shots DIR   # also saves screenshots to DIR
 ```
 
-It fails on sideways scroll, content cut off inside a box, text or controls running out of their card, text on text, small tap targets, low contrast measured on the painted pixels, and a 3D model that is missing, cut off or has the wrong number of atoms.
+It fails on sideways scroll, content cut off inside a box, text or controls running out of their card, text on text, small tap targets, low contrast measured on the painted pixels, a 3D picture that is missing or cut off, and a 3D scene that does not draw what the page says. The scene is counted from what is drawn, not from the model: one sphere per atom; in the atom view as many protons and electrons as the atomic number, and the right number of neutrons; two sticks per bond order in ball and stick and none in space filling; one label per atom when Labels is on. Each state also checks its message, title, list of matches, address, facts and notes, "Your lookups", and how many requests reached the stand-in PubChem (retries, timeouts and shared requests).
 
-To prove the check still catches real defects, run it with past bugs put back. Both runs must fail:
+To prove the check still catches real defects, run it with past bugs put back. Each run passes only when the check reports the problems that defect must cause, and prints `INJECT 1 OK` or `INJECT 2 OK`; `BROKEN` means the check has gone blind to it:
 
 ```sh
 MOL_INJECT_DEFECT=1 python3.13 tools/check_layout.py --quick   # a shelf that cuts chips in half, and a haze that washes out text
-MOL_INJECT_DEFECT=2 python3.13 tools/check_layout.py --quick   # PubChem answers copper sulfate with the sodium chloride drawing
+MOL_INJECT_DEFECT=2 python3.13 tools/check_layout.py --quick   # the app's guard against wrong drawings removed, and PubChem
+                                                                # answering copper sulfate with the sodium chloride drawing
 ```
 
-In the second run the app refuses the wrong drawing, so the copper sulfate state fails.
+The mutation gate puts small mistakes into a temporary copy of the app, one at a time (a flipped sign, a removed guard, a wrong count), and runs the unit tests and the smoke check on each. Every mistake must be caught:
+
+```sh
+python3.13 tools/mutants.py
+```
+
+`tools/vendor_three.sh` says how `vendor/` was made from three.js 0.187.0 and checks it against `vendor/SHA256SUMS`.
 
 ## Honest limits
 

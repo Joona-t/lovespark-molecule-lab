@@ -40,6 +40,17 @@ One agent (model: Opus) implemented the planner's last stretch. Tokens: unknown.
 - Round 2: the check's mock now serves the real flat record for copper sulfate pentahydrate, the check compares the drawn formula with the typed one, and the app refuses a drawing that does not match (BUG-013). PubChem names are shown in plain lower case (BUG-014). The element state text reads as plain words (BUG-015). The empty `docs/` folder was removed.
 - Round 3: the planner committed round 2 (e0ced67) and tested it against real PubChem, which offered mixture records as isomers. The composition search now leaves mixtures out when a single molecule exists (BUG-016). `MOL_INJECT_DEFECT=2` replays the wrong-drawing case of BUG-013.
 
+### ITER-005 (2026-12-04): 0.1.2, gates that can tell right from wrong
+
+The planner's pre-public audit put 14 one-line mistakes into the code (wrong chemistry, removed guards, a wrong count) and ran the unit tests and `check_layout.py --quick`. 12 of the 14 survived (A7 and S2 were killed). The gates could not tell a right page from a wrong one. One agent (model: Opus) implemented change-set A from the planner's brief. Tokens: unknown.
+
+- **The mutation gate:** `tools/mutants.py` holds the mutants as data (file, exact original text, replacement, expected count). It copies the repo to a temporary folder (never the working tree), checks that the unmutated copy passes, then puts in each mutant and runs the unit tests and, if they pass, `check_layout.py --smoke --fail-fast`. A mutant whose original text is no longer in its file stops the gate with an error, so the list cannot rot. Exit 1 if any mutant survives.
+- **Mutants:** the audit's 14 (A1 to A7, S1, S2, V1 to V5, their texts moved to the 0.1.2 code) and 16 new ones in the code this change-set added or touched: formula limits (N1 to N3), structure-file checks (N4 to N6), routing (N7), timeout, retry and shared requests (N8 to N10), trying the next candidate (N11), the forget control (N12), the store's schema sweep and read check (N13, N14), and the scene counts themselves (N15, N16).
+- **Before and after:** 2 of 14 killed before; 30 of 30 killed after (14 of 14 of the audit's), in about 5 minutes. No mutant was judged equivalent, and none was weakened.
+- **Found while building it:** the first version of the `shared-requests` state pressed Enter three times and waited for three PubChem calls. A lookup that is overtaken while it reads the browser's store returns before it asks PubChem, so the count was 1 to 3 by timing. It failed 1 run in 6 and once killed a mutant for the wrong reason (N14 died in that state, not in `stored-rows`). Each Enter now waits for its own call before the next. 8 smoke runs in a row passed after the change. A gate that can fail by chance is a broken gate, so the reason a mutant dies is printed and was read for every mutant.
+- `--smoke` (one theme, one font, one size, every state) and `--fail-fast` were added to `tools/check_layout.py` for the gate. A state that stops part-way (a wait that never ends) is now a reported problem naming the step, not a crash of the check.
+- `tools/gates.sh` runs every gate in order with one summary line. `.github/workflows/check.yml` runs the same gates on Linux [unverified on Linux: it could not be run from here].
+
 ## Bugs
 
 ### BUG-001: the built-in shelf cut a row of chips in half
@@ -148,6 +159,62 @@ One agent (model: Opus) implemented the planner's last stretch. Tokens: unknown.
 - **Symptom:** one full run in round 3 failed once: `kr-gingham/atkinson/390x844/flat-salt-lookup: 3D model has 24 atoms, expected 2`. The 24 atoms were the caffeine from the state before. The three full runs before it passed.
 - **Root cause:** a check fault. After pressing Enter, the check waited until `#msg` no longer ended with "…". A name lookup first reads the browser's store and only then says "Asking PubChem…", so in that gap the old message passed the wait and the check measured the previous molecule.
 - **Fix:** the search form carries `aria-busy="true"` while a typed search runs (`src/app.js`, the submit handler), which also tells screen readers the answer is coming. The check waits for it to clear as well as for the message. Stricter, not looser.
+
+### BUG-018: the layout check counted the model, not the picture
+
+- **Problem:** 12 of 14 deliberate mistakes passed the unit tests and the layout check, among them every nucleon drawn as a proton, caffeine drawn as one sphere, double bonds drawn single, labels never drawn and the two drawing styles swapped. The README said the check caught "the wrong number of atoms"; it could not.
+- **Root cause:** `Viewer.stats()` reported `atoms` and `bonds` from the model object the app handed to the viewer, so it agreed with the app whatever was drawn. The check never read `stats.labels`, `stats.style` or the bond count.
+- **Fix:** `stats()` in `src/viewer.js` counts the scene under `this.root`: the instance count of every sphere mesh, each nucleon's instance colour (proton or neutron), the electron instances, the stick instances, the label sprites and the style the structure was built in. The model's numbers are kept apart under `model`. `tools/check_layout.py` asserts, in every state: spheres = atoms (and = the state's expected count); in the atom view protons = Z, electrons = Z and neutrons as worked out from `data/elements.json` by the check itself; sticks = 2 x the sum of bond orders in ball and stick and none in space filling, with the style read from the page's own buttons; one label per atom when the Labels button is pressed. New states: carbon dioxide (8 sticks for 2 double bonds), caffeine in space filling and with labels, the hydrogen atom.
+- **Prevention:** the mutation gate (ITER-005). Every mutant of the viewer (V1 to V5) and of the counts themselves (N15, N16) is killed.
+
+### BUG-019: typing "constructor" crashed the page
+
+- **Problem:** typing `constructor`, `toString`, `__proto__`, `hasOwnProperty` or `valueOf` threw an error; the links `#e=constructor`, `#c=__proto__` and `#e=toString` left the title at "Loading…".
+- **Root cause:** the element and compound tables (`S.by`, `S.byName`, `S.library.compounds`) were plain objects, so `S.by['constructor']` found `Object`'s constructor and the app treated it as an element.
+- **Fix:** the three tables are made with `Object.create(null)` in `src/app.js` (compounds are copied into `S.compounds`), and `molarMass()` and `describe()` in `src/chem.js` look symbols up with `Object.hasOwn` (`own()`). `hillFormula()` and `parseFormula()` count into prototype-free objects too.
+- **Prevention:** unit test "lookups by typed text find only real entries"; layout states `proto-typed`, `proto-element-link`, `proto-compound-link`. Any page error fails the check.
+
+### BUG-020: stuck pages: "Loading…" for good, and the skip link replaced the molecule
+
+- **Problem:** four ways to a stuck or wrong page. A first link that found nothing (`#c=nothingium`, `#f=Xe9`, or PubChem offline) left "Loading…" for good. A failed first route could never recover, because `hashchange` was only listened to after the first route finished. The skip link ("Skip to the 3D viewer", `#view`) fired `hashchange`, and `route()` fell through to water, replacing what was shown. A data file that failed to load left "Loading…" with no message.
+- **Root cause:** `route()` treated every address without a known key as "show water", and `start()` had no error handling.
+- **Fix:** in `src/app.js`, `start()` listens to `hashchange` before the first route, and catches a failed data load: the title says "Molecule Lab could not start" and `#msg` says why in a plain sentence. `route()` handles `e`, `f` and `c` each with its own message, leaves the page alone for an address with none of them, catches any error, and when a route ends with nothing on screen it shows water and keeps the message.
+- **Prevention:** layout states `bad-first-link`, `skip-link`, `data-blocked` (with `data/library.json` refused) and the two prototype links; mutant N7.
+
+### BUG-021: one candidate without a drawing hid every other match
+
+- **Problem:** when PubChem had no drawing for the first molecule of a composition, or its drawing had other atoms, `pick()` stopped there: the strip of matches was never shown and the page stayed on the previous molecule, though the second match was fine.
+- **Root cause:** `pick()` tried exactly one candidate.
+- **Fix:** `compose()` calls `pick()` with `onward`: candidates are tried in order (then the ones before the wanted one) until one can be drawn, and the message names each one passed over ("PubChem has no drawing for ethanethiol." and the BUG-013 refusal). It stops early only when PubChem cannot be reached. A click on one chip still tries only that one. `drawingOf()` returns either the model or the reason.
+- **Prevention:** layout states `formula-refused` and `formula-refused-click` on a constructed C2H6S search (no drawing, a caffeine drawing, then a correct one). They also kill mutant A3, the BUG-013 guard, in the normal run, which no state did before. Mutant N11.
+
+### BUG-022: a formula could ask for 10^20 atoms or freeze the page
+
+- **Problem:** `((((C9999)9999)9999)9999)9999` compiled to about 10^20 atoms, and 20,000 opening brackets in a link froze the page in recursion.
+- **Root cause:** `parseFormula()` had no limits. The search box has `maxlength=120`, but links do not.
+- **Fix:** `parseFormula()` in `src/chem.js` refuses more than 200 characters before any work, brackets more than 10 deep, and more than 10,000 atoms (checked as counts grow, so the big numbers are never built), each with a plain message. `FORMULA_LIMITS` holds the three numbers.
+- **Prevention:** unit test "parseFormula: limits on length, bracket depth and atom count"; mutants N1 to N3.
+
+### BUG-023: answers from PubChem were trusted as they came
+
+- **Problem:** a structure file with no atoms, a coordinate that is not a number, a bond to an atom that is not there or an unknown element symbol was drawn or crashed the page. Messages showed raw exception text ("Could not reach PubChem (Cannot read properties of undefined…)") and called every failure "could not reach". A request PubChem never answered left the search busy for good. Three quick Enters sent 6 requests.
+- **Root cause:** `parseSDF()` read fields without checking them, `fetch` had no timeout or retry, the error text was pasted into the message, and nothing shared identical requests.
+- **Fix:** `parseSDF(text, known)` in `src/chem.js` throws `BadRecord` on zero atoms, a non-finite coordinate, a bond index out of range or to itself, a bond order that is not a whole number, a record cut short, or an element symbol not in the table; `checkModel()` holds those rules. `pickCandidates()` drops a row without a whole-number CID, so nothing odd reaches a PubChem address. In `src/app.js`, every PubChem request goes through `pug()`: a 15 s timeout (`AbortSignal.timeout`), up to two retries after a jittered wait on a timeout or a 503, and one shared request for identical asks already in flight. Failures are `Unreachable` ("Could not reach PubChem") or `Unreadable` ("PubChem's answer … could not be read"); no message carries exception text. The search form's `aria-busy` clears in a `finally`, after a caught error too.
+- **Prevention:** unit tests for each refused record and for `checkModel()`/`checkCandidates()`; layout states `retry-503`, `timeout` and `shared-requests`, which count the requests that reach the stand-in PubChem; mutants N4 to N6 and N8 to N10.
+
+### BUG-024: the browser's store kept what it should not, and could not forget what it kept
+
+- **Problem:** rows of an older format (the `f:` lists of 0.1.0, BUG-016) stayed in the store for good. A stored model was shown without being checked. "Forget these" was hidden whenever only formula searches were stored, so they could never be removed. A formula search did not refresh "Your lookups" when it stored its list.
+- **Root cause:** rows carried no version; `store.get()` returned whatever it found; the shelf showed only when there were names; `sameFormula()` stored without redrawing the shelf.
+- **Fix:** in `src/store.js` every row carries `v: SCHEMA` (2). When the store opens, every row of another schema is deleted. `get(key, check)` deletes and ignores a row whose schema is wrong or whose model fails `check` (`checkModel` for compounds, `checkCandidates` for formula lists). `count()` counts both kinds. In `src/app.js` the shelf shows whenever anything is kept; the control reads "forget all" (its accessible name says "compounds and formula searches"), and with only formula searches kept a line says so. `sameFormula()` redraws the shelf after storing.
+- **Prevention:** layout states `stored-rows` (old rows and a broken current row are seeded, then the store is read back directly from IndexedDB) and `forget-formula-only`; mutants N12 to N14.
+
+### BUG-025: the data build was not reproducible, and the tools were not pinned
+
+- **Problem:** `tools/build_data.py` stamped `data/*.json` with today's date, so an `--offline` rebuild differed by day and by time zone. Nothing recorded where each cached file came from or when. The vendored three.js files had no checksums, the check's Python packages no pinned versions, and the check always asked Chromium for Metal, which only exists on macOS.
+- **Root cause:** `time.strftime("%Y-%m-%d")` at build time; no manifest; no checksum file.
+- **Fix:** `tools/cache/MANIFEST.json` lists every cached file with its source URL, sha256 and retrieval day. For the 46 files already there the day is that of the commit that added them, marked "retrieved on or before". The build checks every cached file's sha256 and takes the stamp from the latest retrieval day it read; a fresh fetch records its UTC day. The ASE version behind `tools/ase_reference_states.json` is "not recorded": the repo's notes do not say which release the values came from. The unused `tools/cache/3d-nitrogen-dioxide.sdf` was removed. `vendor/SHA256SUMS` and `tools/vendor_three.sh` (which says how vendor/ was made from three@0.187.0 and checks it, without downloading). `tools/requirements-check.txt` pins Playwright 1.60.0 and Pillow 12.1.1. `check_layout.py` uses Metal on macOS and SwiftShader elsewhere.
+- **Prevention:** `tools/gates.sh` and the CI workflow rebuild offline and run `git diff --exit-code data/`, and check `vendor/SHA256SUMS`. Proved here: byte-identical under `TZ=Etc/GMT+12` and `TZ=Etc/GMT-14`.
 
 ## Verification (2026-12-04, ITER-004)
 
