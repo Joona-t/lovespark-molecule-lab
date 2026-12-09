@@ -81,6 +81,8 @@
   "F115": "state:draw-make-3d",
   "F116": "state:charge-colour",
   "F117": "unit:tests/charges.test.mjs",
+  "F118": "state:draw-answer-order",
+  "F119": "state:draw-pointer-shift",
   "F12": "state:table-scroll-cue",
   "F13": "unit:tests/share.test.mjs",
   "F14": "state:isomer-formula-ether",

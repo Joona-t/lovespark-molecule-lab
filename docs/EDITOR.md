@@ -52,5 +52,7 @@ kept as drawn.
 `tests/editor.test.mjs`: adding and removing atoms and bonds, renumbering, undo and redo, bond order and stereo,
 hydrogens, rings, the molfile round trip, the SMILES round trip for eight molecules through OpenChemLib (compared by
 canonical ID code), stereo from a wedge and a hash (the two enantiomers of alanine), and what is refused. Page states in
-`tools/check_layout.py`: `draw-empty`, `draw-keyboard` (keyboard only), `draw-from-smiles`, `draw-undo`,
-`draw-make-3d`, `draw-error`. Mutants F108 to F115.
+`tools/check_layout.py`: `draw-empty`, `draw-keyboard` (keyboard only), `draw-pointer` and `draw-pointer-shift` (real
+mouse clicks at points computed from the SVG's geometry), `draw-from-smiles`, `draw-undo`, `draw-make-3d`, `draw-error`,
+`draw-answer-order` (two answers from the worker delivered out of order: each goes to its own question, by id). Mutants
+F108 to F115, F118 and F119.

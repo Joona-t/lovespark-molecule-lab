@@ -255,6 +255,8 @@ MUTANTS = [
     ("F115", "src/app.js", "if (opts.drawn) gen.drawn = true;", "", 1, "a shape made from the editor is said to come from a typed SMILES (draw-make-3d)"),
     ("F116", "src/viewer.js", "const atomColor = i => (m.atomColors ? safeColor(m.atomColors[i]) : colorOf(m.atoms[i].el));", "const atomColor = i => colorOf(m.atoms[i].el);", 1, "Colour by charge changes the legend but not the picture (charge-colour)"),
     ("F117", "src/generate.js", "const energy = energyOf(conf, table), charges = chargesOf(conf, table);", "const energy = energyOf(conf, table), charges = undefined;", 1, "the generator returns no charges, so none can be shown (unit test, charges)"),
+    ("F118", "src/draw.js", "    const k = data.id;", "    const k = pending.keys().next().value;", 1, "editor answers paired in the order asked (the first BUG-133 fix), not by id: an answer delivered out of order goes to the wrong question (draw-answer-order)"),
+    ("F119", "src/draw.js", "const p = pt.matrixTransform(ctm.inverse()), x = p.x / UNIT, y = -p.y / UNIT;", "const p = pt.matrixTransform(ctm.inverse()), x = p.x / UNIT + 0.6, y = -p.y / UNIT;", 1, "the pointer's hit test offset by 0.6 bond lengths: a click on a bond or atom misses it (draw-pointer, draw-pointer-shift)"),
     ("B15", "tools/crystal.py", "math.sqrt(3) / 2 * a * a * a * c_over_a", "a * a * a * c_over_a", 1, "hcp cell volume wrong: the density assertion must stop the build"),
     ("B16", "tools/build_data.py", "row = min(rows, key=lambda r: (abs(ROMAN[r[\"cn\"]] - want), ROMAN[r[\"cn\"]]))", "row = rows[0]", 1, "ionic radius for the wrong coordination number"),
 ]

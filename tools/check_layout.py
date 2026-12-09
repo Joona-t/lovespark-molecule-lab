@@ -180,6 +180,20 @@ TUNE_OFF = ("eval", "() => { delete window.molLabTune; }")
 IDLE = "() => !document.getElementById('msg').hasAttribute('aria-busy') && !document.getElementById('msg').textContent.endsWith('…')"
 # 0.7.0: the editor reads its drawing in a worker of its own; it has finished when nothing is pending
 DRAW_IDLE = "() => window.molLab.draw && !window.molLab.draw.state().pending"
+# click points for the pointer state, from the SVG's own geometry: the drawing area scrolled into view, then a point in it
+# (fractions of its box), the centre of atom N's drawn mark, or the middle of bond N's drawn line, through the SVG's
+# screen matrix. None of them asks the editor where its atoms are
+DRAW_AT = """(fx, fy) => { const a = document.getElementById('draw-area'); a.scrollIntoView({ block: 'center' });
+  const r = a.getBoundingClientRect(); return { x: r.left + r.width * fx, y: r.top + r.height * fy }; }"""
+ATOM_AT = """(i) => { const g = document.querySelector(`#draw-svg [data-atom="${i}"]`); g.scrollIntoView({ block: 'center' });
+  const m = g.querySelector('.draw-label, .draw-dot'), r = m.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; }"""
+BOND_AT = """(k) => { const l = document.querySelector(`#draw-svg [data-bond="${k}"] .draw-line`); l.scrollIntoView({ block: 'center' });
+  const svg = l.ownerSVGElement, m = svg.getScreenCTM(), p = svg.createSVGPoint();
+  p.x = (l.x1.baseVal.value + l.x2.baseVal.value) / 2; p.y = (l.y1.baseVal.value + l.y2.baseVal.value) / 2;
+  const q = p.matrixTransform(m); return { x: q.x, y: q.y }; }"""
+def at(js, *args):
+    """A function of no arguments for the mouseat step: js applied to args."""
+    return f"() => ({js})({', '.join(json.dumps(a) for a in args)})"
 # rows written by an older version (no schema) and a current row whose model cannot be drawn; the app must drop both
 SEED = """([schema]) => new Promise((res, rej) => {
   const r = indexedDB.open('molecule-lab', 1);
@@ -757,6 +771,29 @@ STATES = [
                                 ("press", "#draw-area", "ArrowRight"), ("key", "Enter", "#draw-area"), ("wait", DRAW_IDLE), ("click", "#draw-make")], 3,
      {"title": "water", "attr": ("#draw-make", "aria-disabled", "true"), "has_text": [("#draw-status", "valence"), ("#draw-status", "Too many bonds on C1.")],
       "live": "The drawing is not a structure the generator can take.", "true": [("() => document.querySelectorAll('#draw-svg .is-over .draw-over').length === 1", "the atom with too many bonds should be marked with a drawn ring")]}),
+    # drawing with the mouse (real clicks, at points the check reads from the SVG): an atom in the empty drawing, a click
+    # beside it adds a second bonded to it, a click on the bond selects it and a second click makes it double. (A palette
+    # element chosen while an atom is selected changes that atom, so the palette is not used here.)
+    ("draw-pointer", "#c=water", [("open", "#draw"), ("mouseat", at(DRAW_AT, 0.35, 0.5)), ("mouseat", at(DRAW_AT, 0.8, 0.5)),
+                                  ("mouseat", at(BOND_AT, 0)), ("mouseat", at(BOND_AT, 0))], 3,
+     {"has_text": [("#draw-status", "SMILES from the drawing: C=C"), ("#draw-said", "Selected Bond C1–C2: double.")],
+      "true": [("() => document.getElementById('draw-smiles').value === 'C=C'", "the SMILES box should read C=C after two atoms, the bond and its second click"),
+               ("() => { const s = window.molLab.draw.state(); return s.atoms === 2 && s.bonds === 1; }", "two atoms and one bond should be drawn: a click on the bond must not add an atom")]}),
+    # a click on an atom selects it and Shift+click on another bonds them: two free carbons (Escape clears the selection
+    # between them), then C1 clicked and C2 Shift+clicked
+    ("draw-pointer-shift", "#c=water", [("open", "#draw"), ("mouseat", at(DRAW_AT, 0.3, 0.5)), ("key", "Escape", "#draw-area"), ("mouseat", at(DRAW_AT, 0.8, 0.5)), ("mouseat", at(ATOM_AT, 0)),
+                                        ("mouseat", at(ATOM_AT, 1), "shift")], 3,
+     {"has_text": [("#draw-status", "SMILES from the drawing: CC")], "live": "Bonded C1 to C2.",
+      "true": [("() => { const s = window.molLab.draw.state(); return s.atoms === 2 && s.bonds === 1 && s.sel && s.sel.type === 'bond'; }", "a Shift+click on the second atom should not add atoms and leave the bond selected")]}),
+    # BUG-133: two questions before the first answer, and the answers delivered out of order through the page's own hook
+    # (no timed wait): each answer must go to its own question, and the box must show the drawing as it is
+    ("draw-answer-order", "#c=water", [("open", "#draw"),
+                                       ("eval", "() => { window.molLabDrawReorder = {}; const a = document.getElementById('draw-area'); a.focus(); for (let k = 0; k < 2; k++) a.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })); }"),
+                                       ("wait", DRAW_IDLE)], 3,
+     {"has_text": [("#draw-status", "SMILES from the drawing: CC")],
+      "true": [("() => document.getElementById('draw-smiles').value === 'CC'", "the SMILES box should show the drawing as it is (CC), not an earlier answer"),
+               ("() => { const l = window.molLab.draw.state().log; return l.length === 2 && l.every(e => e.smiles === (e.atoms === 1 ? 'C' : 'CC')); }",
+                "each answer should go to its own question: the one-atom drawing gets C, the two-atom drawing CC")]}),
     # point group, with its tolerance and its symmetry elements in words
     ("point-group-water", "#smi=O&seed=42", [], 3,
      {"visible": ["#pg"], "has_text": [("#pg", "Point group: C2v (tolerance 0.1 Å"), ("#pg", "Symmetry elements: 1 C2 axis; 2 mirror planes containing the main axis (σv).")]}),
@@ -1609,6 +1646,23 @@ def run_step(page, base, step):
         frames(page)
         if not until(page, SIZED):
             out.append("after full screen changed, the picture's drawing buffer did not follow the stage")
+    elif kind == "mouseat":
+        # 0.7.0: a real mouse click at a point the check works out from the drawing's own geometry (arg: a function
+        # returning the point in viewport pixels), never from the editor's hit-testing code (the lesson of BUG-124).
+        # step[2]: "shift" for a Shift+click
+        pt = page.evaluate(arg)
+        vw, vh = page.evaluate("() => [innerWidth, innerHeight]")
+        if not pt or not (0 <= pt["x"] < vw and 0 <= pt["y"] < vh):
+            out.append(f"the click point {pt} is not on the screen")
+        else:
+            mods = ["Shift"] if len(step) > 2 and step[2] == "shift" else []
+            for m in mods:
+                page.keyboard.down(m)
+            page.mouse.click(pt["x"], pt["y"])
+            for m in mods:
+                page.keyboard.up(m)
+            page.wait_for_function(DRAW_IDLE)
+            settle(page)
     elif kind == "open":
         # open a disclosure (it may be open already, from the state before): a click on its summary only when closed
         if not page.evaluate("sel => document.querySelector(sel).open", arg):

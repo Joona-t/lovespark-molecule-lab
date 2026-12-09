@@ -95,7 +95,7 @@ Change-set F, on the branch `feat/v0.6.0-structures`, implemented by an Opus sub
 
 Change-set G, on the branch `feat/v0.7.0-draw`, implemented by an Opus subagent: a 2D structure editor of our own (`src/editor.js` model, `src/draw.js` page; OpenChemLib's CanvasEditor checked and set aside for keyboard operation and names, `docs/EDITOR.md`), point-group detection at 0.1 Å (`src/symmetry.js`, `docs/POINT-GROUP.md`), and MMFF94 partial charges through patch OCL-2 with colour by charge, a legend in e and a per-atom list. Defects BUG-127 to BUG-134.
 
-- **New gates:** `tests/symmetry.test.mjs` (6), `tests/charges.test.mjs` (3), `tests/editor.test.mjs` (9); 13 page states; mutants F100 to F117, one per new rule.
+- **New gates:** `tests/symmetry.test.mjs` (6), `tests/charges.test.mjs` (3), `tests/editor.test.mjs` (9); 16 page states; mutants F100 to F119, one per new rule.
 - **Not done:** listed in the verification below.
 
 ## Verification of 0.7.0 (2026-12-10, ITER-011)
@@ -107,7 +107,8 @@ Measured on this Mac, by Claude (the implementing agent). Firefox was not run (i
 - **Mutation gate, whole, `--jobs 4`:** first run `198 of 200 killed, survived: F101 F114`: F101 (elements may swap) because the isotope test cannot catch it (H and D lie at different distances from the centre of mass), F114 because `draw-error` counted the atom's class, not the drawn ring. A test of H and F at mirror places with equal weights, and the state counting `.draw-over`, kill both; then `MUTANTS OK: 200 of 200 killed (693 s)`. F100 to F117: 9 killed by unit tests, 9 by page states.
 - **Point groups and charges, values:** see `docs/POINT-GROUP.md` and `tests/charges.test.mjs` (water O −0.86, H +0.43; acetate O −0.90, C +0.906, CH3 −0.106; methylammonium N −0.853).
 - **By eye:** the lab card with colour by charge (acetate) and the editor with L-alanine (hash drawn), kr-seoul and kr-neon, 1440 and 390 px.
-- **Not covered:** real screen readers; Firefox and WebKit; BUG-133 (the worker's answer order) has no check that fails on the old code; drawing by pointer is not in a page state (keyboard and buttons are).
+- **Coordinator's two gaps, closed:** BUG-133 now has `draw-answer-order` (above). Drawing by pointer: `draw-pointer` (two atoms by clicks, the bond clicked twice: C=C) and `draw-pointer-shift` (two free atoms, a click and a Shift+click bond them: CC), real mouse clicks at points the check computes from the SVG's own geometry (the drawing area's box, each atom's drawn mark, each bond line through the SVG's screen matrix), never from the editor's hit test (BUG-124's lesson). The first run of `draw-pointer` failed on its own assumption (choosing O in the palette changes the selected atom, as designed), so it draws without the palette. Mutant F119 offsets the hit test by 0.6 bond lengths and is killed.
+- **Not covered:** real screen readers; Firefox and WebKit.
 - RSI: about 70 minutes of gate time -> top loss: a whole mutation rerun for two survivors that a mutant-first check of each new state would have caught in 8 minutes -> fix: run the new mutants alone (`mutants.py F100 ...`) before the whole gate, done for the rerun.
 
 ## Verification of 0.6.0 (2026-12-09, ITER-010)
@@ -1135,9 +1136,10 @@ Reported by the planner as "BUG-050"; that number was already taken in this chan
 
 ### BUG-133: the editor's worker could pair an answer with the wrong question
 
-- **Problem:** found by reading the code before it ran: `src/draw.js` kept one waiting slot, so a second question asked before the first answer arrived would take the first answer as its own.
-- **Fix:** a queue in the order asked (one worker answers in order), and each caller numbers its question and drops an answer when a newer one was asked.
-- **Prevention:** none that fails on the old code: the page states change the drawing faster than the worker answers only by chance. Recorded as a gap.
+- **Problem:** found by reading the code before it ran: `src/draw.js` kept one waiting slot, so a second question asked before the first answer arrived would take the first answer as its own, and the SMILES box showed the drawing as it was before (two keys pressed at once: the drawing CC, the box C).
+- **First fix, not enough:** a queue in the order asked. It holds only while answers arrive in order; the coordinator asked for a check that delivers them out of order, and on that the queue gives each question the other's answer (mutant F118).
+- **Fix:** every question carries an id, the worker (`src/generate-worker.js`) sends it back, and the answer goes to the question with that id; each caller still numbers its questions and drops an answer when a newer one was asked.
+- **Prevention:** page state `draw-answer-order`: two Enters in one task (two questions before any answer), the answers delivered out of order through the page's own hook (`window.molLabDrawReorder`, webdriver only; no timed wait), and a log of what each question got. On a scratch copy with the old single-slot code it fails three ways ("SMILES from the drawing: C", each answer to its own question, the box should show CC); on the id pairing it passes in all 36 combinations. Mutant F118 puts the queue back and is killed by it.
 
 ### BUG-134: a charge of −0.57 e was written "−0.570 e"
 

@@ -16,25 +16,38 @@ const svg = (tag, attrs = {}) => { const n = document.createElementNS(NS, tag); 
  */
 export function wireDraw({ $, announce, make }) {
   const d = new Drawing();
-  const st = { sel: null, from: null, element: 'C', smiles: '', why: '', pending: false, asked: 0, answered: 0 };
+  const st = { sel: null, from: null, element: 'C', smiles: '', why: '', pending: false, asked: 0, answered: 0, log: [] };
   const area = $('draw-area'), pic = $('draw-svg');
 
   // ------------------------------------------------------------ OpenChemLib, in a worker of the editor's own
-  // answers come back in the order asked (one worker, one message at a time), so a queue pairs each with its question;
-  // the callers number their questions (st.asked) and drop an answer when a newer question was asked after it
-  let worker = null;
-  const queue = [];
+  // every question carries an id and the worker sends it back with the answer, so each answer goes to its own question
+  // whatever order answers arrive in (BUG-133: one waiting slot gave a second question the first one's answer, and the
+  // drawing's SMILES box showed the drawing before). The callers number their questions too (st.asked) and drop an
+  // answer when a newer question was asked after it.
+  let worker = null, nextId = 0;
+  const pending = new Map();                                        // id -> { resolve, reject }
+  const deliver = data => {
+    const k = data.id;
+    const w = pending.get(k);
+    if (!w) return;
+    pending.delete(k);
+    if (data.ok) w.resolve(data.result); else w.reject(Object.assign(new Error(data.reason), { refused: !!data.refused }));
+  };
   const ask = req => {
     if (!worker) {
       worker = new Worker(new URL('./generate-worker.js', import.meta.url), { type: 'module' });
       worker.onmessage = ({ data }) => {
-        const w = queue.shift();
-        if (!w) return;
-        if (data.ok) w.resolve(data.result); else w.reject(Object.assign(new Error(data.reason), { refused: !!data.refused }));
+        // for the layout check only (navigator.webdriver): window.molLabDrawReorder = {} holds the next answer back and
+        // delivers it after the one that follows, so two answers arrive out of order without any timed wait
+        const h = navigator.webdriver ? window.molLabDrawReorder : null;
+        if (h && !h.held) { h.held = data; return; }
+        deliver(data);
+        if (h) { window.molLabDrawReorder = null; deliver(h.held); }
       };
-      worker.onerror = ev => { ev.preventDefault?.(); worker.terminate(); worker = null; for (const w of queue.splice(0)) w.reject(new Error(ev.message || 'OpenChemLib could not start')); };
+      worker.onerror = ev => { ev.preventDefault?.(); worker.terminate(); worker = null; const all = [...pending.values()]; pending.clear(); for (const w of all) w.reject(new Error(ev.message || 'OpenChemLib could not start')); };
     }
-    return new Promise((resolve, reject) => { queue.push({ resolve, reject }); worker.postMessage(req); });
+    const id = ++nextId;
+    return new Promise((resolve, reject) => { pending.set(id, { resolve, reject }); worker.postMessage({ ...req, id }); });
   };
   /** The SMILES of the drawing as it is now; a later change wins over an earlier answer. */
   async function convert() {
@@ -42,7 +55,9 @@ export function wireDraw({ $, announce, make }) {
     st.pending = true; syncMake();
     if (d.empty) { st.smiles = ''; st.why = ''; st.pending = false; st.answered = n; showStatus(); return; }
     let r, why = '';
+    const atoms = d.atoms.length;
     try { r = await ask({ kind: 'draw-smiles', molfile: d.toMolfile() }); } catch (err) { why = err.message; }
+    if (navigator.webdriver) st.log.push({ question: n, atoms, smiles: r ? r.smiles : null });   // for the layout check: what each question got
     if (n !== st.asked) return;                                     // the drawing changed while OpenChemLib was reading it
     st.pending = false; st.answered = n;
     st.smiles = r ? r.smiles : ''; st.why = why;
@@ -315,7 +330,7 @@ export function wireDraw({ $, announce, make }) {
   showStatus();
   return {
     drawing: d,
-    state: () => ({ sel: st.sel, element: st.element, smiles: st.smiles, why: st.why, pending: st.pending, atoms: d.atoms.length, bonds: d.bonds.length,
+    state: () => ({ sel: st.sel, element: st.element, smiles: st.smiles, why: st.why, pending: st.pending, atoms: d.atoms.length, bonds: d.bonds.length, log: st.log,
       labels: [...pic.querySelectorAll('.draw-label')].map(t => t.textContent) }),
   };
 }
