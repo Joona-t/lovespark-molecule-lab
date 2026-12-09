@@ -717,6 +717,9 @@ STATES = [
     ("export-radical-chosen", "#c=water", [("upload", "methyl-radical.mol"), ("open", "#export"), ("eval", "() => { const s = document.getElementById('export-format'); s.value = 'orca'; s.dispatchEvent(new Event('change')); const m = document.getElementById('export-mult'); m.value = '2'; }"), ("export", "orca")], 4,
      {"true": [("() => /\\* xyz 0 2\\n/.test(window.molLab.exported.text)", "the ORCA input should say charge 0, multiplicity 2")]}),
     ("export-crystal", "#c=diamond", [("open", "#export")], None, {"hidden": ["#export-files"], "visible": ["#png-save"], "has_text": [("#export-what", "A crystal is a pattern that repeats without end")]}),
+    # BUG-126: with Export open (a quantum input, its longest panel), the picture's own controls stay directly under it
+    ("export-open-controls-near", "#smi=CCCC&seed=42", [("open", "#export"), ("eval", "() => { const s = document.getElementById('export-format'); s.value = 'orca'; s.dispatchEvent(new Event('change')); }"),
+                                                        ("controlsnear", 420)], 14, {"visible": ["#qm-note", "#png-save"]}),   # 221 to 370 px measured (390 px, OpenDyslexic, the most)
     # BUG-125: every structure menu shows its whole choice in the widest font (the generic menu check, 3b, on all of them)
     ("menus-structures-dyslexic", "#smi=C1CCCCC1&seed=42", [("eval", "() => { const s = document.getElementById('font'); s.value = 'dyslexic'; s.dispatchEvent(new Event('change')); }"),
                                                        ("click", "#conf-run"), ("open", "#export"), ("eval", "() => { const s = document.getElementById('export-format'); s.value = 'orca'; s.dispatchEvent(new Event('change')); }")], 18,
@@ -1608,6 +1611,19 @@ def run_step(page, base, step):
             out.append(f"{arg} was handed to the page ({kind}) but the page did not take it")
         page.wait_for_function(IDLE)
         settle(page)
+    elif kind == "controlsnear":
+        # BUG-126: ("controlsnear", px): what operates the picture stays with it while Export is open. The display
+        # controls (Ball and stick) come before the Export panel in the page's order (so in tab and reading order too),
+        # and their bottom edge is at most px below the bottom of the picture
+        got = page.evaluate("""() => { const stage = document.getElementById('stage').getBoundingClientRect(), ball = document.getElementById('style-ball').closest('label'),
+            ex = document.getElementById('export'), b = ball.getBoundingClientRect();
+          return { open: ex.open && ex.getClientRects().length > 0, before: !!(ball.compareDocumentPosition(ex) & Node.DOCUMENT_POSITION_FOLLOWING), gap: Math.round(b.bottom - stage.bottom) }; }""")
+        if not got["open"]:
+            out.append("controlsnear: the Export panel is not open, so the order cannot be judged")
+        if not got["before"]:
+            out.append("the display controls (Ball and stick) come after the Export panel in the page's order: an open Export separates them from the picture")
+        if got["gap"] > arg:
+            out.append(f"the display controls (Ball and stick) end {got['gap']} px below the picture, more than {arg} px")
     elif kind in ("pickvisible", "pickstick"):
         # BUG-124. The check's own geometry, independent of the viewer's hit test (atomAt): the camera, the root's
         # matrix and the balls and bonds as drawn, a ray to each candidate, and every ball and stick tested against it.

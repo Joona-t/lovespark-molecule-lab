@@ -115,6 +115,36 @@
     <p id="share-status" class="hint share-status" hidden></p>
     <input id="link-box" class="link-box" type="text" readonly hidden aria-label="The link to this view" aria-describedby="share-status">
     </div>
+    <p id="keys" class="hint"></p>
+    <div class="tools" role="group" aria-label="Viewer controls">
+      <fieldset id="styles" class="seg">
+        <legend class="sr">Drawing style</legend>
+        <label><input type="radio" name="style" id="style-ball" value="ball" checked><span>Ball and stick</span></label>
+        <label><input type="radio" name="style" id="style-fill" value="fill"><span>Space filling</span></label>
+      </fieldset>
+      <div id="cells" class="stepper" role="group" aria-label="Size of the crystal block" hidden>
+        <button type="button" id="cells-less" aria-label="Smaller block">−</button>
+        <output id="cells-n" aria-live="polite">1 cell</output>
+        <button type="button" id="cells-more" aria-label="Bigger block">+</button>
+      </div>
+      <button type="button" class="tog" id="labels" aria-pressed="false" aria-describedby="labels-why">Labels</button>
+      <button type="button" class="tog" id="numbers" aria-pressed="false" hidden>Numbers</button>
+      <button type="button" class="tog" id="motion" aria-pressed="true">Motion</button>
+      <button type="button" class="tog" id="reset">Reset view</button>
+    </div>
+    <p id="labels-why" class="hint" hidden></p>
+    <div id="pick" class="pick" hidden>
+      <label for="pick-atoms" class="pick-l">Measure between atoms</label>
+      <div class="field-row">
+        <input id="pick-atoms" type="text" placeholder="C1 C2 C3 C4" spellcheck="false" autocomplete="off" autocapitalize="off" aria-describedby="pick-hint pick-out">
+        <button type="button" class="tog" id="pick-clear">Clear</button>
+      </div>
+      <p id="pick-hint" class="hint">Click 2, 3 or 4 atoms on the picture, or type their names as Numbers shows them: 2 atoms give a distance, 3 an angle, 4 a dihedral.</p>
+      <p id="pick-out" class="pick-out"></p>
+    </div>
+    <ul id="legend" class="legend" aria-label="What the colours mean"></ul>
+    <!-- 0.6.0: Export after everything that operates or reads the picture (turn and zoom, share, help, display
+         controls, measuring, the legend), so an open Export never pushes them away from it (BUG-126) -->
     <details id="export" class="joins export" hidden>
       <summary>Export</summary>
       <p id="export-what" class="hint"></p>
@@ -146,34 +176,6 @@
       <button type="button" class="tog" id="png-save">Save PNG</button>
       <p id="export-status" class="hint share-status" hidden></p>
     </details>
-    <p id="keys" class="hint"></p>
-    <div class="tools" role="group" aria-label="Viewer controls">
-      <fieldset id="styles" class="seg">
-        <legend class="sr">Drawing style</legend>
-        <label><input type="radio" name="style" id="style-ball" value="ball" checked><span>Ball and stick</span></label>
-        <label><input type="radio" name="style" id="style-fill" value="fill"><span>Space filling</span></label>
-      </fieldset>
-      <div id="cells" class="stepper" role="group" aria-label="Size of the crystal block" hidden>
-        <button type="button" id="cells-less" aria-label="Smaller block">−</button>
-        <output id="cells-n" aria-live="polite">1 cell</output>
-        <button type="button" id="cells-more" aria-label="Bigger block">+</button>
-      </div>
-      <button type="button" class="tog" id="labels" aria-pressed="false" aria-describedby="labels-why">Labels</button>
-      <button type="button" class="tog" id="numbers" aria-pressed="false" hidden>Numbers</button>
-      <button type="button" class="tog" id="motion" aria-pressed="true">Motion</button>
-      <button type="button" class="tog" id="reset">Reset view</button>
-    </div>
-    <p id="labels-why" class="hint" hidden></p>
-    <div id="pick" class="pick" hidden>
-      <label for="pick-atoms" class="pick-l">Measure between atoms</label>
-      <div class="field-row">
-        <input id="pick-atoms" type="text" placeholder="C1 C2 C3 C4" spellcheck="false" autocomplete="off" autocapitalize="off" aria-describedby="pick-hint pick-out">
-        <button type="button" class="tog" id="pick-clear">Clear</button>
-      </div>
-      <p id="pick-hint" class="hint">Click 2, 3 or 4 atoms on the picture, or type their names as Numbers shows them: 2 atoms give a distance, 3 an angle, 4 a dihedral.</p>
-      <p id="pick-out" class="pick-out"></p>
-    </div>
-    <ul id="legend" class="legend" aria-label="What the colours mean"></ul>
     <p id="desc" class="desc"></p>
     <details id="joins" class="joins" hidden>
       <summary>Every atom and what it is bonded to</summary>

@@ -158,6 +158,7 @@
   "F96": "state:pick-stick-front",
   "F97": "state:pick-clicked",
   "F98": "state:menus-structures-dyslexic",
+  "F99": "state:export-open-controls-near",
   "N1": "unit:tests/chem.test.mjs",
   "N10": "state:shared-requests",
   "N11": "state:formula-refused",

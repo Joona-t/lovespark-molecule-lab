@@ -79,7 +79,7 @@ The gates: `tools/check_generator.mjs` compares water, ammonia, methane, ethanol
 
 **Opening a file.** **Open a structure file**, or drop one on the picture: MOL and SDF (V2000 and V3000, the first record), XYZ (bonds perceived from covalent radii, and said so) or PDB (small molecules: ATOM, HETATM and CONECT). It is read in the browser and never uploaded. The coordinates are drawn as given; the card says "Imported file NAME, coordinates as given, not minimised", the geometry check runs and its verdict is shown (the file is not refused for it), and R/S and E/Z are read from the coordinates. **Minimise with MMFF94s** makes a new structure, labelled as minimised; the file's own coordinates stay as they were. A file that cannot be read is refused with its line number and reason; a protein over 10,000 atoms is pointed to Mol*. A link cannot carry a file, and Copy link says so.
 
-**Saving files.** **Export** (beside the share buttons) saves SDF, MOL, XYZ or PDB, and input files for ORCA, Gaussian, Psi4 and NWChem, each with a comment naming the source, method, energy, Molecule Lab version and date. The quantum-chemistry inputs carry the charge and the multiplicity computed from the structure (asked for when a radical, an odd electron count or a transition metal leaves it open) and a method line, B3LYP/def2-SVP geometry optimisation, marked in the file as a common default to edit, not chosen for anyone's problem. **Save PNG** draws the picture at 1×, 2× or 4× its size on screen or at a width in pixels, optionally on a transparent background, with the labels as shown and the provenance in the PNG's text. `docs/EXPORT-FORMATS.md` gives each format's syntax with the manual pages it follows.
+**Saving files.** **Export** (after the picture's own controls, its legend and Measure between atoms, so an open Export never pushes those away from the picture) saves SDF, MOL, XYZ or PDB, and input files for ORCA, Gaussian, Psi4 and NWChem, each with a comment naming the source, method, energy, Molecule Lab version and date. The quantum-chemistry inputs carry the charge and the multiplicity computed from the structure (asked for when a radical, an odd electron count or a transition metal leaves it open) and a method line, B3LYP/def2-SVP geometry optimisation, marked in the file as a common default to edit, not chosen for anyone's problem. **Save PNG** draws the picture at 1×, 2× or 4× its size on screen or at a width in pixels, optionally on a transparent background, with the labels as shown and the provenance in the PNG's text. `docs/EXPORT-FORMATS.md` gives each format's syntax with the manual pages it follows.
 
 What these do not do:
 
@@ -174,7 +174,7 @@ node --test tests/*.test.mjs
 Run the layout check. It needs Python 3.13 with the versions in `tools/requirements-check.txt` (Playwright and Pillow). It serves the repo itself and answers PubChem requests from `tools/cache/` and constructed stand-ins, so nothing leaves the machine.
 
 ```sh
-python3.13 tools/check_layout.py               # every theme, font and screen size, 173 page states each, plus the statement pages
+python3.13 tools/check_layout.py               # every theme, font and screen size, 174 page states each, plus the statement pages
 python3.13 tools/check_layout.py --jobs 4      # 4 combinations at a time (default: half the CPU count; --jobs 1 is serial)
 python3.13 tools/check_layout.py --quick       # theme font only
 python3.13 tools/check_layout.py --smoke       # one theme, one font, one size: every state in under a minute
@@ -202,7 +202,7 @@ MOL_INJECT_DEFECT=2 python3.13 tools/check_layout.py --quick   # the app's guard
                                                                 # answering copper sulfate with the sodium chloride drawing
 ```
 
-The mutation gate puts small mistakes into a temporary copy of the app, one at a time (a flipped sign, a removed guard, a wrong count; 181 mutants), and runs the unit tests and the smoke check on each. Every mistake must be caught:
+The mutation gate puts small mistakes into a temporary copy of the app, one at a time (a flipped sign, a removed guard, a wrong count; 182 mutants), and runs the unit tests and the smoke check on each. Every mistake must be caught:
 
 ```sh
 python3.13 tools/mutants.py            # --jobs N runs N mutants at once, each in its own copy
