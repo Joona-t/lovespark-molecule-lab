@@ -75,7 +75,7 @@ The gates: `tools/check_generator.mjs` compares water, ammonia, methane, ethanol
 
 **Dihedral angles.** **Bonds and angles** has a third table: every proper torsion A–B–C–D over each bond B–C, heavy atoms only unless the box asks for hydrogens too. The sign is IUPAC's: looking along B to C, positive when the near bond turns clockwise to cover the far one, −180° to 180° (`tests/structures.test.mjs` checks it analytically, ethane staggered at 60° and 180°, butane anti at 180°, cyclohexane's chair at ±55°).
 
-**Measuring between atoms.** Click 2, 3 or 4 atoms on the picture (a press that does not drag), or type their names as **Numbers** shows them (`C1 C2 C3 C4`, any case) and press Enter: 2 give a distance, 3 an angle, 4 a dihedral. The result is written under the box and said by the page's status line; picked atoms get a halo. A name that is not there is said, with an example.
+**Measuring between atoms.** Click 2, 3 or 4 atoms on the picture (a press that does not drag; the atom whose ball is the nearest thing under the pointer, so a click on a bond drawn in front of an atom picks nothing), or type their names as **Numbers** shows them (`C1 C2 C3 C4`, any case) and press Enter: 2 give a distance, 3 an angle, 4 a dihedral. The result is written under the box and said by the page's status line; picked atoms get a halo. A name that is not there is said, with an example.
 
 **Opening a file.** **Open a structure file**, or drop one on the picture: MOL and SDF (V2000 and V3000, the first record), XYZ (bonds perceived from covalent radii, and said so) or PDB (small molecules: ATOM, HETATM and CONECT). It is read in the browser and never uploaded. The coordinates are drawn as given; the card says "Imported file NAME, coordinates as given, not minimised", the geometry check runs and its verdict is shown (the file is not refused for it), and R/S and E/Z are read from the coordinates. **Minimise with MMFF94s** makes a new structure, labelled as minimised; the file's own coordinates stay as they were. A file that cannot be read is refused with its line number and reason; a protein over 10,000 atoms is pointed to Mol*. A link cannot carry a file, and Copy link says so.
 
@@ -174,7 +174,7 @@ node --test tests/*.test.mjs
 Run the layout check. It needs Python 3.13 with the versions in `tools/requirements-check.txt` (Playwright and Pillow). It serves the repo itself and answers PubChem requests from `tools/cache/` and constructed stand-ins, so nothing leaves the machine.
 
 ```sh
-python3.13 tools/check_layout.py               # every theme, font and screen size, 171 page states each, plus the statement pages
+python3.13 tools/check_layout.py               # every theme, font and screen size, 173 page states each, plus the statement pages
 python3.13 tools/check_layout.py --jobs 4      # 4 combinations at a time (default: half the CPU count; --jobs 1 is serial)
 python3.13 tools/check_layout.py --quick       # theme font only
 python3.13 tools/check_layout.py --smoke       # one theme, one font, one size: every state in under a minute
@@ -202,7 +202,7 @@ MOL_INJECT_DEFECT=2 python3.13 tools/check_layout.py --quick   # the app's guard
                                                                 # answering copper sulfate with the sodium chloride drawing
 ```
 
-The mutation gate puts small mistakes into a temporary copy of the app, one at a time (a flipped sign, a removed guard, a wrong count; 178 mutants), and runs the unit tests and the smoke check on each. Every mistake must be caught:
+The mutation gate puts small mistakes into a temporary copy of the app, one at a time (a flipped sign, a removed guard, a wrong count; 181 mutants), and runs the unit tests and the smoke check on each. Every mistake must be caught:
 
 ```sh
 python3.13 tools/mutants.py            # --jobs N runs N mutants at once, each in its own copy

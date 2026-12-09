@@ -650,6 +650,7 @@ function drawStructureTools(m) {
   if (pick.options.length !== kept.length || pick.dataset.of !== ens.key) {
     pick.replaceChildren(...kept.map((k, i) => el('option', { value: String(i), text: `${i + 1}: ${energyText(k.rel)} kcal/mol` })));
     pick.dataset.of = ens.key;
+    fitMenus();
   }
   pick.value = String(c.index - 1);
   $('conf-prev').setAttribute('aria-disabled', c.index <= 1); $('conf-next').setAttribute('aria-disabled', c.index >= kept.length);
@@ -831,6 +832,7 @@ function drawSpin() {
   const NAMES = { 1: 'singlet', 2: 'doublet', 3: 'triplet', 4: 'quartet', 5: 'quintet', 6: 'sextet', 7: 'septet' };
   sel.replaceChildren(...(st.ambiguous ? [el('option', { value: '', text: 'Choose…' })] : []), ...st.allowed.map(v => el('option', { value: String(v), text: `${v}, ${NAMES[v]}` })));
   sel.dataset.of = S.shown.title;
+  fitMenus();
   sel.value = kept && st.allowed.includes(+kept) ? kept : st.ambiguous ? '' : String(st.mult);
   $('export-charge').textContent = `Charge ${String(st.charge).replace(/^-/, '−')} (the sum of the formal charges), ${st.electrons} electrons.`;
   $('spin-why').hidden = false;
@@ -1626,7 +1628,32 @@ function wire() {
   const themeSel = $('theme'), fontSel = $('font');
   themeSel.value = root.dataset.theme || 'kr-seoul'; fontSel.value = root.dataset.font || '';
   themeSel.addEventListener('change', e => { root.dataset.theme = e.target.value; save('ml-theme', e.target.value); });
-  fontSel.addEventListener('change', e => { if (e.target.value) root.dataset.font = e.target.value; else delete root.dataset.font; save('ml-font', e.target.value); });
+  fontSel.addEventListener('change', e => { if (e.target.value) root.dataset.font = e.target.value; else delete root.dataset.font; save('ml-font', e.target.value); fitMenus(); });
+  themeSel.addEventListener('change', fitMenus);
+  document.fonts?.addEventListener?.('loadingdone', fitMenus);   // a web font that arrives late is wider or narrower than its fallback
+  fitMenus();
+}
+/**
+ * The structure tools' menus are as wide as their widest choice, measured in the menu's own font as it is now (BUG-125):
+ * a browser's own sizing of a drawn menu came out 1 to 7 px short of its bold text in OpenDyslexic, and Windows draws that
+ * font wider still. Each menu keeps max-width 100%, so it never pushes past its card.
+ */
+const FITTED = ['png-size', 'conf-pick', 'export-format', 'export-mult'];
+function fitMenus() {
+  for (const id of FITTED) {
+    const s = $(id);
+    if (!s || !s.options.length) continue;
+    s.style.width = '';
+    const cs = getComputedStyle(s), probe = document.createElement('span');
+    for (const k of ['font', 'letterSpacing', 'wordSpacing', 'textTransform', 'fontKerning']) probe.style[k] = cs[k];
+    probe.style.position = 'absolute'; probe.style.whiteSpace = 'pre'; probe.style.visibility = 'hidden';
+    document.body.append(probe);
+    let need = 0;
+    for (const o of s.options) { probe.textContent = o.text; need = Math.max(need, probe.getBoundingClientRect().width); }
+    probe.remove();
+    const extra = ['paddingLeft', 'paddingRight', 'borderLeftWidth', 'borderRightWidth'].reduce((t, k) => t + parseFloat(cs[k] || 0), 0);
+    s.style.width = `${Math.ceil(need + extra) + 4}px`;          // 4 px: sub-pixel rounding, never a guess at another font
+  }
 }
 /** Keep a choice in this browser; false when it keeps nothing (storage blocked): the choice then lasts for this visit. */
 function save(k, v) { try { localStorage.setItem(k, v); return true; } catch { return false; } }

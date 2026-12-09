@@ -218,6 +218,62 @@ LABELS_BIG = "() => { " + LABEL_BOXES + """
 
 # ---- the screenshot readers' second pass (BUG-098..104)
 # BUG-098: at 320 px both Bonds tables fit their card ("Lengt", "Siz" and the units were cut at its edge in OpenDyslexic)
+# BUG-124: the geometry of a click on the picture, worked out by the check itself (no call to the viewer's atomAt or
+# atomPoint): where each ball and stick is drawn, what a ray from the camera meets first, and the client pixel of a point.
+PICK_GEOMETRY = r"""([kind, n]) => {
+  const v = window.molLab.viewer, balls = v.atomBalls, model = v.model;
+  if (!balls || !balls.length) return { why: 'no atoms are drawn' };
+  v.root.updateMatrixWorld(true); v.camera.updateMatrixWorld(true);
+  const M = v.root.matrixWorld.elements, scale = Math.hypot(M[0], M[1], M[2]);
+  const world = b => [M[0] * b.x + M[4] * b.y + M[8] * b.z + M[12], M[1] * b.x + M[5] * b.y + M[9] * b.z + M[13], M[2] * b.x + M[6] * b.y + M[10] * b.z + M[14]];
+  const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]], dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2], len = a => Math.sqrt(dot(a, a));
+  const C = v.camera.matrixWorld.elements.slice(12, 15), V = v.camera.matrixWorldInverse.elements, P = v.camera.projectionMatrix.elements;
+  const mul = (m, a) => [0, 1, 2, 3].map(r => m[r] * a[0] + m[4 + r] * a[1] + m[8 + r] * a[2] + m[12 + r] * a[3]);
+  const rect = v.canvas.getBoundingClientRect(), fov = v.camera.fov * Math.PI / 180;
+  const pixel = w => { const c = mul(P, mul(V, [...w, 1])); return [Math.round(rect.left + (c[0] / c[3] + 1) / 2 * rect.width), Math.round(rect.top + (1 - c[1] / c[3]) / 2 * rect.height)]; };
+  const perPixel = depth => 2 * depth * Math.tan(fov / 2) / rect.height;      // world units per CSS pixel at that depth
+  const B = balls.map(b => ({ c: world(b), r: b.r * scale }));
+  // sticks as drawn in ball and stick: each bond's line, as thick as its widest stick and the gap of a double or triple
+  const sticks = v.drawnStyle === 'ball' ? model.bonds.map(b => ({ a: b.a, b: b.b, order: b.order, p: B[b.a].c, q: B[b.b].c, r: 0.3 * scale })) : [];
+  // where a ray (from C along unit d) first meets a ball grown by g, or Infinity
+  const ballEntry = (d, ball, g) => { const t = dot(sub(ball.c, C), d), e = sub(sub(ball.c, C), d.map(x => x * t)), h = (ball.r + g) ** 2 - dot(e, e); return h < 0 ? Infinity : t - Math.sqrt(h); };
+  // the nearest approach of the ray to a stick's line segment: { dist, t } (t along the ray)
+  const near = (d, s) => { const u = sub(s.q, s.p), w = sub(C, s.p), a = dot(u, u), b = dot(u, d), e = dot(d, w), c = dot(u, w), den = a - b * b;
+    let sc = den > 1e-12 ? (c - b * e) / den : 0; sc = Math.max(0, Math.min(1, sc)); let t = sc * b - e; if (t < 0) t = 0;
+    const cp = [s.p[0] + u[0] * sc, s.p[1] + u[1] * sc, s.p[2] + u[2] * sc], rp = [C[0] + d[0] * t, C[1] + d[1] * t, C[2] + d[2] * t];
+    return { dist: len(sub(cp, rp)), t }; };
+  const seen = ([x, y]) => x >= 0 && y >= 0 && x < innerWidth && y < innerHeight && document.elementFromPoint(x, y) === v.canvas;
+  if (kind === 'pickvisible') {
+    const good = [];
+    B.forEach((ball, i) => {
+      const to = sub(ball.c, C), dist = len(to), d = to.map(x => x / dist), m = 3 * perPixel(dist), front = dist - ball.r;
+      if (ball.r / perPixel(dist) < 5) return;
+      if (B.some((o, j) => j !== i && ballEntry(d, o, m) < front)) return;
+      if (sticks.some(s => { const k = near(d, s); return k.dist < s.r + m && k.t < front; })) return;
+      const xy = pixel(ball.c);
+      if (!seen(xy)) return;
+      const behind = B.some((o, j) => j !== i && ballEntry(d, o, 0) > dist && ballEntry(d, o, 0) < Infinity);
+      good.push({ i, x: xy[0], y: xy[1], behind });
+    });
+    good.sort((p, q) => (q.behind - p.behind) || (p.i - q.i));
+    if (good.length < n) return { why: `only ${good.length} atoms are seen unoccluded at their centres (3 px to spare, inside the window), ${n} were to be clicked` };
+    return { points: good.slice(0, n).sort((p, q) => p.i - q.i) };
+  }
+  // pickstick: a point on a bond's line, halfway between the two balls' surfaces, where the stick is the nearest thing
+  for (const s of sticks.filter(s => s.order === 1)) for (const f of [0.5, 0.4, 0.6]) {   // a single bond: one stick on its line
+    const w = [0, 1, 2].map(k => s.p[k] + (s.q[k] - s.p[k]) * f), to = sub(w, C), dist = len(to), d = to.map(x => x / dist), px = perPixel(dist), m = 3 * px;
+    if (0.11 * scale / px < 2) continue;                        // the stick (radius 0.11) 2 px or more round its line: a rounded click is within 0.71 px
+    if (B.some(o => ballEntry(d, o, m) < dist + m)) continue;   // a ball at or in front of the point
+    if (sticks.some(o => o !== s && near(d, o).dist < o.r + m && near(d, o).t < dist + 0.3 * scale)) continue;
+    const behind = B.findIndex(o => ballEntry(d, o, -m) > dist + 0.3 * scale && ballEntry(d, o, -m) < Infinity);
+    if (behind < 0) continue;
+    const xy = pixel(w);
+    if (!seen(xy)) continue;
+    return { points: [{ x: xy[0], y: xy[1], bond: `${s.a}-${s.b}`, behind }] };
+  }
+  return { why: 'no point was found where a stick is the nearest thing and a ball lies behind it' };
+}"""
+
 # 0.6.0: a third table (dihedral angles) follows them; it may scroll (SCROLL_CUE says so), the Bonds and Angles tables may not.
 # All three must be there, and the two are found by their captions, not by their count
 TABLES_FIT = """() => { const b = [...document.querySelectorAll('.mscroll')], cap = x => x.querySelector('caption')?.textContent || '';
@@ -631,7 +687,9 @@ STATES = [
      {"has_text": [("#pick-out", "Dihedral angle C1 – C2 – C3 – C4: "), ("#pick-out", "° (IUPAC sign)")], "live": "Dihedral angle C1 – C2 – C3 – C4",
       "true": [("() => window.molLab.stats().drawn.picked === 4 && window.molLab.stats().drawn.atoms === 14", "four halos should be drawn, not counted as atoms"),
                ("() => Math.abs(Math.abs(window.molLab.pick.value) - 180) < 1", "butane's shape at seed 42 is anti: C1-C2-C3-C4 should measure 180 degrees")]}),
-    ("pick-clicked", "#smi=CCCC&seed=42", [("pickvisible", 3)], 14, {"true": [("() => window.molLab.pick.kind === 'angle' && /^Angle /.test(document.getElementById('pick-out').textContent)", "three clicked atoms should give an angle")]}),
+    ("pick-clicked", "#smi=CCCC&seed=42", [("pickvisible", 3)], 14, {"true": [("() => window.molLab.pick?.kind === 'angle' && /^Angle /.test(document.getElementById('pick-out').textContent)", "three clicked atoms should give an angle")]}),
+    # BUG-124: a click on a stick that is drawn in front of a ball picks nothing (the ball behind is not under the pointer)
+    ("pick-stick-front", "#smi=Cn1cnc2c1c(=O)n(C)c(=O)n2C&seed=42", [("pickstick", 1)], 24, {"true": [("() => window.molLab.pick === null", "a click on a stick should pick no atom")]}),
     ("pick-bad-name", "#smi=CCCC&seed=42", [("eval", "() => { document.getElementById('pick-atoms').value = 'C1 X9'; }"), ("press", "#pick-atoms", "Enter")], 14,
      {"has_text": [("#pick-out", "There is no atom called “X9” here")], "attr": ("#pick-atoms", "aria-invalid", "true")}),
     # files in: each format, by the Open button or by a drop; the card says where the coordinates came from
@@ -659,6 +717,11 @@ STATES = [
     ("export-radical-chosen", "#c=water", [("upload", "methyl-radical.mol"), ("open", "#export"), ("eval", "() => { const s = document.getElementById('export-format'); s.value = 'orca'; s.dispatchEvent(new Event('change')); const m = document.getElementById('export-mult'); m.value = '2'; }"), ("export", "orca")], 4,
      {"true": [("() => /\\* xyz 0 2\\n/.test(window.molLab.exported.text)", "the ORCA input should say charge 0, multiplicity 2")]}),
     ("export-crystal", "#c=diamond", [("open", "#export")], None, {"hidden": ["#export-files"], "visible": ["#png-save"], "has_text": [("#export-what", "A crystal is a pattern that repeats without end")]}),
+    # BUG-125: every structure menu shows its whole choice in the widest font (the generic menu check, 3b, on all of them)
+    ("menus-structures-dyslexic", "#smi=C1CCCCC1&seed=42", [("eval", "() => { const s = document.getElementById('font'); s.value = 'dyslexic'; s.dispatchEvent(new Event('change')); }"),
+                                                       ("click", "#conf-run"), ("open", "#export"), ("eval", "() => { const s = document.getElementById('export-format'); s.value = 'orca'; s.dispatchEvent(new Event('change')); }")], 18,
+     {"visible": ["#png-size", "#conf-pick", "#export-format", "#export-mult"], "true": [("() => document.documentElement.dataset.font === 'dyslexic'", "the font menu should have switched the page to OpenDyslexic")],
+      "after": [("reload",)]}),
     ("png-width-option", "#smi=CCCC&seed=42", [("open", "#export"), ("eval", "() => { const s = document.getElementById('png-size'); s.value = 'w'; s.dispatchEvent(new Event('change')); }")], 14, {"visible": ["#png-width"]}),
     ("png-save", "#smi=CCCC&seed=42", [("open", "#export"), ("pngsave",)], 14, {"has_text": [("#export-status", "Saved cccc-")]}),
     ("png-transparent-width", "#smi=CCCC&seed=42", [("open", "#export"), ("eval", "() => { const s = document.getElementById('png-size'); s.value = 'w'; s.dispatchEvent(new Event('change')); document.getElementById('png-width').value = '640'; }"),
@@ -1545,20 +1608,46 @@ def run_step(page, base, step):
             out.append(f"{arg} was handed to the page ({kind}) but the page did not take it")
         page.wait_for_function(IDLE)
         settle(page)
-    elif kind == "pickvisible":
-        # ("pickvisible", n): click n atoms that are in front at their own centre (the ray there hits that atom first); the
-        # page must pick exactly those, in that order, and draw one halo each
-        pts = page.evaluate("""n => { const v = window.molLab.viewer, out = [];
-            for (let i = 0; i < (v.atomBalls || []).length && out.length < n; i++) { const p = v.atomPoint(i); if (p && v.atomAt(p.x, p.y) === i) out.push({ i, x: p.x, y: p.y }); }
-            return out; }""", arg)
-        if len(pts) < arg:
-            out.append(f"only {len(pts)} atoms are in front at their centres, {arg} were to be clicked")
-        for p in pts:
-            page.mouse.click(p["x"], p["y"])
+    elif kind in ("pickvisible", "pickstick"):
+        # BUG-124. The check's own geometry, independent of the viewer's hit test (atomAt): the camera, the root's
+        # matrix and the balls and bonds as drawn, a ray to each candidate, and every ball and stick tested against it.
+        # ("pickvisible", n): click n atoms whose centre is seen unoccluded with 3 px to spare (a rounded click lands on
+        # the same atom), at least 5 px across, inside the window and under no other element; those with another atom
+        # behind them on the ray first, so a hit test that took the farthest ball would pick wrong. The page must pick
+        # exactly those, in that order, with one halo each.
+        # ("pickstick", 1): click a point where a stick is the nearest surface and a ball lies behind it: nothing may be
+        # picked (a click on a bond is not a click on the atom behind it).
+        scrolled = page.evaluate("() => { const y = scrollY; window.molLab.viewer.canvas.scrollIntoView({ block: 'center' }); return y; }")
         frames(page)
-        got = page.evaluate("() => [window.molLab.pick && window.molLab.pick.atoms, window.molLab.stats().drawn.picked]")
-        if got[0] != [p["i"] for p in pts] or got[1] != len(pts):
-            out.append(f"clicked atoms {[p['i'] for p in pts]}; the page picked {got[0]} and drew {got[1]} halos")
+        found = page.evaluate(PICK_GEOMETRY, [kind, arg])
+        if kind == "pickstick":
+            # no such point in this view: turn the molecule with the picture's own arrow keys (10 degrees a press), as a
+            # person would, a whole turn at three heights, until a stick lies in front of a ball
+            turns = 0
+            for key in ["ArrowLeft"] * 36 + ["ArrowUp"] * 3 + ["ArrowLeft"] * 36 + ["ArrowDown"] * 6 + ["ArrowLeft"] * 36:
+                if not found.get("why"):
+                    break
+                page.focus("#view")
+                page.keyboard.press(key)
+                frames(page)
+                turns += 1
+                found = page.evaluate(PICK_GEOMETRY, [kind, arg])
+            page.evaluate("() => window.molLab.viewer.canvas.blur()")
+        if found.get("why"):
+            out.append(f"{kind}: {found['why']}")
+        else:
+            pts = found["points"]
+            before = page.evaluate("() => window.molLab.pick && window.molLab.pick.atoms")
+            for p in pts:
+                page.mouse.click(p["x"], p["y"])
+            frames(page)
+            got = page.evaluate("() => [window.molLab.pick && window.molLab.pick.atoms, window.molLab.stats().drawn.picked]")
+            if kind == "pickvisible" and (got[0] != [p["i"] for p in pts] or got[1] != len(pts)):
+                out.append(f"clicked atoms {[p['i'] for p in pts]} at {[(p['x'], p['y']) for p in pts]}; the page picked {got[0]} and drew {got[1]} halos")
+            if kind == "pickstick" and (got[0] != before or got[1] != 0):
+                out.append(f"a click on the stick {pts[0]['bond']} in front of atom {pts[0]['behind']} at ({pts[0]['x']}, {pts[0]['y']}) picked {got[0]} and drew {got[1]} halos; nothing should be picked")
+        page.evaluate("y => scrollTo(0, y)", scrolled)              # the page as the step found it, for the checks after it
+        frames(page)
     elif kind == "export":
         # ("export", format): a real download of that file, read back: the same text the page made, its provenance first,
         # and (MOL, SDF, XYZ, PDB) read again by the page's own reader to the shown atoms within the format's precision
@@ -2236,7 +2325,27 @@ def motion_steps(page, base, problems):
         problems.append("motion: turning on Reduce motion in the system did not stop the page")
 
 
-EXTRA = {"motion": run_motion, "offline": run_offline, "touch": run_touch}
+def run_ratio2(browser, base):
+    """BUG-124: clicks on atoms at a device pixel ratio of 2 (a sharp screen, browser zoom), in a context made at that
+    ratio (a DevTools override of a live page left later screenshots misread after the page scrolled). A phone and a
+    desktop width; the same steps as pick-clicked and pick-stick-front, each asserting what was picked."""
+    problems = []
+    for w, h, addr, step in [(390, 844, "#smi=CCCC&seed=42", ("pickvisible", 3)), (1440, 900, "#smi=CCCC&seed=42", ("pickvisible", 3)),
+                             (390, 844, "#smi=Cn1cnc2c1c(=O)n(C)c(=O)n2C&seed=42", ("pickstick", 1)), (1440, 900, "#smi=Cn1cnc2c1c(=O)n(C)c(=O)n2C&seed=42", ("pickstick", 1))]:
+        ctx = browser.new_context(viewport={"width": w, "height": h}, device_scale_factor=2, reduced_motion="reduce", service_workers="block")
+        ctx.route("https://pubchem.ncbi.nlm.nih.gov/**", pubchem)
+        page = new_page(ctx)
+        try:
+            page.goto(base + addr); settle(page)
+            page.wait_for_function("() => window.molLab.viewer && window.molLab.viewer.atomBalls && window.molLab.viewer.renderer.getPixelRatio() === 2", timeout=TIMEOUT)
+            problems += [f"ratio 2, {w} px, {step[0]}: {p}" for p in run_step(page, base, step)]
+        except Exception as e:
+            problems.append(f"ratio 2, {w} px, {step[0]}: did not finish: {str(e).splitlines()[0]}")
+        ctx.close()
+    return problems, (0 if problems else 1), False, Counter()
+
+
+EXTRA = {"motion": run_motion, "offline": run_offline, "touch": run_touch, "ratio2": run_ratio2}
 
 
 # One worker process: its own local server (own port) and its own browser, kept for every task it is given.
@@ -2379,7 +2488,7 @@ def main():
         print(f"ONLY {t}: {'unknown' if t in unknown else 'fail' if t in failed_targets else 'ok'}")
     combos = len(THEMES) * len(FONTS) * len(SIZES)
     print(f"{'LAYOUT FAIL' if seen or unknown else 'LAYOUT OK'}: {len(seen)} problems in {runs} page states ({combos} theme x font x size combinations, "
-          f"{len(STATES)} states and {len(PAGES)} statement pages each, plus the motion, offline and touch extras; {BROWSER})"
+          f"{len(STATES)} states and {len(PAGES)} statement pages each, plus the motion, offline, touch and ratio-2 extras; {BROWSER})"
           + (f" [only: {', '.join(STATE_ONLY)}, each with the states it continues from]" if STATE_ONLY else "")
           + (" (stopped at the first failing state)" if stop else "")
           + "".join(f"\n  not run in {BROWSER}: {k}, {v}" for k, v in NOT_RUN.items()) + "".join(f"\n  in {BROWSER}: {n}" for n in ENGINE_NOTES) + ("" if AXE_ON else " [axe skipped: an injected run, and no kind it must report comes from axe]"))

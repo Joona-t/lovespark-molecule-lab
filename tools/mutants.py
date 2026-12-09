@@ -232,6 +232,9 @@ MUTANTS = [
     ("F93", "src/formats.js", "    if (!(order >= 1 && order <= 4)) throw new FormatError(n, `bond ${i + 1} has type", "    if (!(order >= 1 && order <= 8)) throw new FormatError(n, `bond ${i + 1} has type", 1, "a V2000 query bond (type 8) read as a bond (unit test)"),
     ("F94", "src/app.js", "  if (m.imp) return [document.createTextNode(`3D shape: the file ${m.imp.name}, opened in this browser (nothing was uploaded)", "  if (m.imp) return [document.createTextNode(`3D shape: the file ${m.imp.name}", 1, "the source line does not say the file stayed in the browser (import-sdf)"),
     ("F95", "src/generate.js", "let rc = ff.minimise({ maxIts: maxIters }), attempts = 1;", "let rc = what === 'conformer' ? 0 : ff.minimise({ maxIts: maxIters }), attempts = 1;", 1, "conformers kept without MMFF94s minimisation and shown as converged (unit test; generator gate part 4)"),
+    ("F96", "src/viewer.js", "const solid = this.root.children.filter(o => o === this.atomMesh || o.userData.part === 'sticks' || o.userData.part === 'cell');", "const solid = [this.atomMesh];", 1, "a click on a stick picks the ball behind it, BUG-124 (pick-stick-front)"),
+    ("F97", "src/viewer.js", "const hit = ray.intersectObjects(solid, false)[0];", "const hit = ray.intersectObjects(solid, false).at(-1);", 1, "a click picks the farthest ball on the ray, not the front one (pick-clicked)"),
+    ("F98", "src/app.js", "    s.style.width = `${Math.ceil(need + extra) + 4}px`;", "", 1, "menus left to the browser's own width, cut off in OpenDyslexic, BUG-125 (menus in the full check)"),
     ("B15", "tools/crystal.py", "math.sqrt(3) / 2 * a * a * a * c_over_a", "a * a * a * c_over_a", 1, "hcp cell volume wrong: the density assertion must stop the build"),
     ("B16", "tools/build_data.py", "row = min(rows, key=lambda r: (abs(ROMAN[r[\"cn\"]] - want), ROMAN[r[\"cn\"]]))", "row = rows[0]", 1, "ionic radius for the wrong coordination number"),
 ]

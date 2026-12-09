@@ -444,15 +444,20 @@ export class Viewer {
   }
 
   // ------------------------------------------------------------ 0.6.0: picking atoms, and the picture as a PNG at any size
-  /** The atom under a point of the page (client coordinates), or null: the nearest ball the ray from the camera hits. */
+  /**
+   * The atom under a point of the page (client coordinates), or null. The ray from the camera through that point meets
+   * every opaque thing drawn (balls, sticks, cell tubes); the nearest decides. An atom is picked only when its ball is
+   * that nearest surface: a stick in front of a ball picks nothing (it once picked the ball behind it, BUG-124).
+   */
   atomAt(clientX, clientY) {
     if (!this.atomMesh) return null;
     const r = this.canvas.getBoundingClientRect();
     const ndc = new THREE.Vector2(((clientX - r.left) / r.width) * 2 - 1, -((clientY - r.top) / r.height) * 2 + 1);
     const ray = new THREE.Raycaster(); ray.setFromCamera(ndc, this.camera);
     this.root.updateMatrixWorld(true);
-    const hit = ray.intersectObject(this.atomMesh, false)[0];
-    return hit && hit.instanceId != null ? hit.instanceId : null;
+    const solid = this.root.children.filter(o => o === this.atomMesh || o.userData.part === 'sticks' || o.userData.part === 'cell');
+    const hit = ray.intersectObjects(solid, false)[0];                // sorted nearest first
+    return hit && hit.object === this.atomMesh && hit.instanceId != null ? hit.instanceId : null;
   }
   /** Where atom i is drawn, in client coordinates (for the layout check's clicks), or null when it is off the picture. */
   atomPoint(i) {
