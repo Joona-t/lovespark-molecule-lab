@@ -87,6 +87,9 @@ test('the tolerance: 0.03 A of noise keeps the group; one O-H of water 0.05 A lo
   assert.equal(pointGroup(stretch(0.05)).group, 'C2v');
   assert.equal(pointGroup(stretch(0.15)).group, 'Cs');
   assert.equal(pointGroup([A('O', 0, 0, 0), A('H', 0.76, 0, 0.59), A('D', -0.76, 0, 0.59)].map(a => (a.el === 'D' ? { ...a, el: 'H', iso: 2 } : a))).group, 'Cs');
+  // two different elements at mirror-image places, with equal weights so the centre lies between them: only the plane
+  // of the three atoms is a symmetry (Cs); swapping H and F would make it C2v
+  assert.equal(pointGroup([A('O', 0, 0, 0), A('H', 0.76, 0, 0.59), A('F', -0.76, 0, 0.59)], { massOf: () => 1 }).group, 'Cs');
   assert.equal(TOL, 0.1);
 });
 

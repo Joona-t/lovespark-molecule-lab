@@ -756,7 +756,7 @@ STATES = [
     ("draw-error", "#c=water", [("open", "#draw"), ("eval", "() => { document.getElementById('draw-smiles').value = 'C(C)(C)(C)C'; }"), ("click", "#draw-load"), ("wait", DRAW_IDLE),
                                 ("press", "#draw-area", "ArrowRight"), ("key", "Enter", "#draw-area"), ("wait", DRAW_IDLE), ("click", "#draw-make")], 3,
      {"title": "water", "attr": ("#draw-make", "aria-disabled", "true"), "has_text": [("#draw-status", "valence"), ("#draw-status", "Too many bonds on C1.")],
-      "live": "The drawing is not a structure the generator can take.", "true": [("() => document.querySelectorAll('#draw-svg .is-over').length === 1", "the atom with too many bonds should be marked")]}),
+      "live": "The drawing is not a structure the generator can take.", "true": [("() => document.querySelectorAll('#draw-svg .is-over .draw-over').length === 1", "the atom with too many bonds should be marked with a drawn ring")]}),
     # point group, with its tolerance and its symmetry elements in words
     ("point-group-water", "#smi=O&seed=42", [], 3,
      {"visible": ["#pg"], "has_text": [("#pg", "Point group: C2v (tolerance 0.1 Å"), ("#pg", "Symmetry elements: 1 C2 axis; 2 mirror planes containing the main axis (σv).")]}),
