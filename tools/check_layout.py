@@ -225,7 +225,7 @@ SCROLL_CUE = """() => [...document.querySelectorAll('.mscroll')].every(b => { co
   const seen = !!cue && cue.matches('.mcue') && cue.getClientRects().length > 0 && /Scroll sideways to see the rest of the table/.test(cue.textContent);
   return wide ? seen && b.tabIndex === 0 : !seen; })"""
 SCROLL_CUE_SOME = "() => [...document.querySelectorAll('.mscroll')].some(b => b.scrollWidth > b.clientWidth + 1)"
-# BUG-105: the search box's example ("C2H6O, salt, iron") shows whole: typed in as a value, it does not scroll the field
+# BUG-105: the search box's example ("H2O, salt, CCO" since BUG-114) shows whole: typed in as a value, it does not scroll the field
 PLACEHOLDER_WHOLE = "() => { const q = document.getElementById('q'), v = q.value; q.value = q.placeholder; const fits = q.scrollWidth <= q.clientWidth; q.value = v; return fits; }"
 # BUG-102: no word of "Cite this" breaks across lines (an address wraps only after / # = ? & . -), measured where its letters are painted
 CITE_WHOLE = r"""() => { const w = document.createTreeWalker(document.getElementById('cite-text'), NodeFilter.SHOW_TEXT);
@@ -573,8 +573,9 @@ STATES = [
     ("smiles-either-switch", None, [("click", "#msg button", "#title")], 7, {"title": "OCO", "hash": "smi=OCO&seed=42", "msg": "“OCO” is read here as SMILES.", "visible": ["#msg button", "#prov"]}),
     # S=C=S: MMFF94 has no parameter for an sp carbon's C=S, and its empirical rule makes it a single bond (BUG-106):
     # refused, said why, nothing new drawn
-    ("smiles-refused-cs2", None, [("search", "S=C=S")], 7, {"title": "OCO", "msg": "Not drawn. MMFF94s and OpenChemLib's own bond table disagree about the bond C2–S3"}),
-    ("smiles-refused-metal", None, [("search", "[Na+].[Cl-]")], 7, {"msg": "Na is outside what the generator handles"}),
+    # refused, said why, and the message says the picture is still the one before (BUG-115)
+    ("smiles-refused-cs2", None, [("search", "S=C=S")], 7, {"title": "OCO", "msg": ["Not drawn. MMFF94s and OpenChemLib's own bond table disagree about the bond C2–S3", "Still showing the previous molecule, OCO."]}),
+    ("smiles-refused-metal", None, [("search", "[Na+].[Cl-]")], 7, {"title": "OCO", "msg": ["Na is outside what the generator handles", "Still showing the previous molecule, OCO."]}),
     # O=C=O is drawn since patch OCL-1 (its oxygens typed O=C, not carboxylate): linear, at MMFF94's C=O of 1.176 A
     ("smiles-co2", None, [("search", "O=C=O")], 3, {"title": "O=C=O", "hash": "smi=O%3DC%3DO&seed=42", "visible": ["#prov"], "has_text": [("#prov", "Generated in this browser from the SMILES O=C=O")]}),
     # stereo the SMILES leaves open is said, named as on the picture
@@ -587,6 +588,12 @@ STATES = [
         "has_text": [("#prov", "Generated in this browser from PubChem compound 2519"), ("#prov", "Heavy-atom RMSD"), ("#prov", "14 atoms")]}),
     ("generate-here-offered", "#c=caffeine", [], 24, {"visible": ["#gen-here", "#gen-here-hint", "#prov"], "has_text": [("#prov", "PubChem, compound 2519")]}),
     # a new request cancels the one still running: the first worker is terminated and only the second answer is drawn
+    # Generate here refused (N2: MMFF94 has no N#N parameter): PubChem's shape stays and is named, focus stays on the button
+    ("generate-here-refused", "#c=nitrogen", [("click", "#gen-here")], 2, {"title": "nitrogen", "msg": ["Not drawn.", "Still showing PubChem's shape of nitrogen."], "visible": ["#gen-here"]}),
+    # a chip clicked while a shape is still being generated: the chip's molecule is shown, the generator's late answer is not
+    ("smiles-stale", "#f=C2H6O", [("eval", "() => { const q = document.getElementById('q'); q.value = 'CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC'; q.form.requestSubmit(); document.querySelector('#same-list li:nth-child(2) button').click(); }"),
+                                  ("wait", "() => window.molLab.gen.answered >= 1 && document.getElementById('title').textContent === 'dimethyl ether'"), ("idle",)], 9,
+     {"title": "dimethyl ether"}),
     ("smiles-cancel", "#c=water", [("eval", "() => { const q = document.getElementById('q'); q.value = 'CC(C)Cc1ccc(cc1)[C@H](C)C(=O)O'; q.form.requestSubmit(); q.value = 'CCO'; q.form.requestSubmit(); }"),
                                    ("wait", "() => document.getElementById('title').textContent === 'CCO' && !document.getElementById('msg').hasAttribute('aria-busy')")], 9,
      {"title": "CCO", "true": [("() => window.molLab.gen.cancelled >= 1", "the first generation should have been cancelled")]}),

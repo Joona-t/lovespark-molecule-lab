@@ -496,7 +496,7 @@ class Refusal extends Error { constructor(m) { super(m); this.name = 'Refusal'; 
 class Cancelled extends Error { constructor() { super('cancelled'); this.name = 'Cancelled'; } }
 // one worker (src/generate-worker.js) for the page; a new request while one runs terminates it and starts a fresh one
 let generator = null, waitingFor = null;
-const GEN = { started: 0, cancelled: 0 };                          // for the layout check (window.molLab.gen)
+const GEN = { started: 0, cancelled: 0, answered: 0 };                          // for the layout check (window.molLab.gen)
 function stopGenerator() {
   if (!waitingFor) return;
   generator.terminate(); generator = null; GEN.cancelled++;
@@ -509,7 +509,7 @@ function runGenerator(req) {
   return new Promise((resolve, reject) => {
     waitingFor = { reject };
     const done = () => { waitingFor = null; g.onmessage = g.onerror = null; };
-    g.onmessage = ({ data }) => { done(); if (data.ok) resolve(data.result); else reject(data.refused ? new Refusal(data.reason) : new Error(data.reason)); };
+    g.onmessage = ({ data }) => { done(); GEN.answered++; if (data.ok) resolve(data.result); else reject(data.refused ? new Refusal(data.reason) : new Error(data.reason)); };
     g.onerror = ev => { ev.preventDefault?.(); done(); generator = null; g.terminate(); reject(new Error(ev.message || 'the generator could not start')); };
     g.postMessage(req);
   });
@@ -524,14 +524,14 @@ async function generateFrom(req, focus, opts = {}) {
   say(`Generating a 3D shape from ${what} in this browser (seed ${req.seed})…`);
   let r;
   try { r = await runGenerator(req); } catch (err) {
-    if (err instanceof Cancelled || turn !== S.turn) return;
+    if (err instanceof Cancelled || S.turn !== turn) return;     // the generator's stale-answer guards are written with S.turn first, so mutant A8 hits these two and A1 the lookups
     console.warn(err);
-    const why = err instanceof Refusal ? `Not drawn. ${err.message}` : `No shape was generated: ${err.message}`;
+    const why = (err instanceof Refusal ? `Not drawn. ${err.message}` : `No shape was generated: ${err.message}`) + ' ' + stillShowing(opts.from);
     if (opts.either !== false && !opts.from && smilesReading(req.smiles) === 'either') say(why, 'bad', { label: `Read ${req.smiles} as a formula`, run: () => lookup(req.smiles, true, false) });
     else say(why, 'bad');
     return;
   }
-  if (turn !== S.turn) return;
+  if (S.turn !== turn) return;
   const { model: g, ...gen } = r;
   if (opts.from) {
     gen.from = { cid: opts.from.cid, name: opts.from.name };
@@ -583,6 +583,15 @@ function offerSmiles(typed) {
   say(`${was ? was + ' ' : ''}“${typed}” was read as a formula; it is also SMILES.`, tone, { label: `Read ${typed} as SMILES`, run: () => generateFrom({ smiles: typed, seed: SEED_DEFAULT }, true, { either: false }) });
 }
 /** "Generate here" on a PubChem 3D shape: the same molecule, generated in this browser, with its RMSD to PubChem's. */
+/**
+ * After a refusal the picture is still the one before it (BUG-115): say which, in the same message, so it is never
+ * read as the refused input's shape. from: Generate here's PubChem record, whose own shape stays.
+ */
+function stillShowing(from) {
+  if (from) return `Still showing PubChem's shape of ${from.name}.`;
+  const shown = S.sel && $('title').textContent.trim();
+  return shown ? `Still showing the previous molecule, ${shown}.` : 'Nothing new is drawn.';
+}
 function generateHere() {
   const sel = S.sel, m = sel.model;
   return generateFrom({ molfile: toMolfile(m, sel.name), seed: SEED_DEFAULT }, true, { from: { cid: m.cid, name: sel.name, model: m } });
@@ -1179,7 +1188,7 @@ function wire() {
     shareSay('Could not copy the link. It is selected in the box below: press Ctrl+C or Command+C to copy it.', true);
   }));
   // the button goes away once the shape is generated (it is offered on PubChem's shapes only), so focus moves to the title
-  $('gen-here').addEventListener('click', () => byHand(async () => { const before = S.sel; await generateHere(); if (S.sel !== before) focusTitle(); }));
+  $('gen-here').addEventListener('click', () => byHand(async () => { const before = S.sel; await generateHere(); if (before !== S.sel) focusTitle(); }));   // a refusal leaves focus on the button (mutant C22)
   $('save').addEventListener('click', () => byHand(async () => { shareSay(await savePicture() ? 'Picture saved as a PNG file' : 'The picture could not be saved'); }));
   const fsBox = $('viewer-box'), fsOK = !!(document.fullscreenEnabled && fsBox.requestFullscreen);
   $('full').hidden = !fsOK;

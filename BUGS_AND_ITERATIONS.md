@@ -84,6 +84,17 @@ Change-set E, planned by Claude (Fable), implemented by an Opus subagent on the 
 - **Proof the new checks fail on real defects:** the docs check failed 12 facts on the tree before the worker files were in sw.js and the statement pages had `worker-src` (each fixed after); the unit tests failed on BUG-107, the layout check on BUG-108 and the fixed set on BUG-110 to BUG-112 before their fixes, and the mutation gate's baseline failed on BUG-109 (the print sheet). The mutants' kills are in the verification below.
 - **Open, for the planner:** carbon dioxide fails the reference gate, because the generator refuses it (BUG-106). The threshold was not loosened and the molecule was not taken out of the reference set.
 
+## Verification of BUG-113 to BUG-115 (2026-12-09)
+
+Measured on this Mac, by Claude (the implementing agent).
+
+- **Unit tests:** 102 of 102. **Docs:** `DOCS OK` (143 states, 102 tests, 141 mutants).
+- **Generator gate:** `GENERATOR OK`; worst against CCCBDB bond 0.014 Å (CO2), angle 1.66° (ethanol); 108 drawn, 18 refused, as locked.
+- **Layout smoke, each theme:** kr-seoul, kr-neon, kr-gingham, kr-holo: `LAYOUT OK: 0 problems in 149 page states` each.
+- **The whole mutation gate (`tools/mutants.py --jobs 4`, every mutant):** first run 140 of 141 (F46 survived, see BUG-114); after F46 was retargeted, `MUTANTS OK: 141 of 141 killed` (483 s). The new and changed mutants killed by their own states: A1 (stale-answer), A8 (smiles-stale), C4 (not-found), C22 (generate-here-refused), F58 (smiles-refused-cs2), F46 (reflow-320-wide-font).
+
+RSI: about 9 min per whole mutation gate -> top loss: running only the new mutants in 0.5.0 hid two count collisions until the coordinator ran the whole gate -> fix: the whole gate before reporting a change-set done.
+
 ## Verification of the BUG-106 fix, patch OCL-1 (2026-12-09)
 
 Measured on this Mac after the patch, by Claude (the implementing agent).
@@ -950,6 +961,28 @@ Reported by the planner as "BUG-050"; that number was already taken in this chan
 - **Fix:** only that last complaint is let pass; a bad valence is still refused.
 - **Prevention:** the unit test "ions are structures too"; the fixed set's charged entries.
 
+
+### BUG-113: the mutation gate refused to run: the generator's code repeated the text of mutants A1 and C4
+
+- **Problem:** `tools/mutants.py` stopped before any mutant: "ERROR A1: its original text is in src/app.js 10 times, not 8" and "ERROR C4: … 2 times, not 1" (found by the coordinator's full mutation run).
+- **Root cause:** `generateFrom` added two stale-answer guards written like the lookups' (`turn !== S.turn`), and the Generate here click handler copied the search's `if (S.sel !== before) focusTitle();`. The count check did its job; the 0.5.0 runs had named mutants (F47 to F56), never the whole list.
+- **Why it was missed:** only the new mutants were run; the whole gate, where every count is checked, was not.
+- **Fix:** the same rules, kept apart so each mutant breaks one behaviour. A1 ("every stale-answer guard of the lookups", 8 sites) and C4 (focus after a search that found nothing) are unchanged. The generator's guards are written `S.turn !== turn` and get their own mutant A8, killed by the new state `smiles-stale` (a composition chip clicked while a shape is generated: the chip's molecule must stay, the late shape must not be drawn). Generate here's handler is written `before !== S.sel` and gets C22, killed by the new state `generate-here-refused` (focus stays on the button when the shape is refused). No count was bumped.
+- **Prevention:** the whole mutation gate runs before this branch is reported done (below).
+
+### BUG-114: SMILES could not be discovered from the search card
+
+- **Problem:** the card said "Type a composition or a name" and the example was "C2H6O, salt, iron": nothing on the page said SMILES could be typed.
+- **Root cause:** 0.5.0 added the SMILES reading to the search and the README, not to the card.
+- **Fix:** the heading "Type a composition, a name or SMILES", the example "H2O, salt, CCO" (a formula, a name, a SMILES string), and the field's label names SMILES with an example. The first try, "C2H6O, salt, CCO", is 205.6 px wide in OpenDyslexic against 199.3 px for the old example, and BUG-105's check (`reflow-320-wide-font`, PLACEHOLDER_WHOLE) failed on it at 320 px; "H2O, salt, CCO" is 178.9 px and passes.
+- **Prevention:** PLACEHOLDER_WHOLE, which caught the first try. Mutant F46 survived the whole gate after the change: it removed the 400 px padding rule, and the narrower example no longer needs that rule to fit, so the defect it planted no longer existed. F46 now plants the first try ("C2H6O, salt, CCO"), the real defect the check failed on; the padding rule stays and leaves the example more room.
+
+### BUG-115: a refused input left the previous molecule on screen, unlabelled
+
+- **Problem:** in `smiles-refused-cs2` S=C=S was refused and the viewer still showed the earlier OCO under "Compound · shape generated here": it could be taken for CS2's shape (found by the coordinator reading the screenshots).
+- **Root cause:** a refusal changes only the message; the picture, title and provenance stay as they were, which is the lab's rule for every failure ("a failure leaves the screen as it was"), but the message did not say so.
+- **Choice:** keep the picture and say so, rather than clear the viewer. The message that gives the refusal now ends "Still showing the previous molecule, OCO." (after Generate here: "Still showing PubChem's shape of nitrogen."), in the same live region, so a screen reader hears it with the refusal. Clearing would throw away the earlier result the person may be comparing against, would differ from every other failure in the lab, and after Generate here would remove the very record being examined; the title above the picture still names OCO, and now the message ties the two together.
+- **Prevention:** `smiles-refused-cs2`, `smiles-refused-metal` and `generate-here-refused` assert the line; mutant F58 removes it.
 ## Verification (2026-12-04, ITER-004)
 
 All counts below were measured on 2026-12-04, after the last change of round 3.
