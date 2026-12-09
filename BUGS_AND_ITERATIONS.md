@@ -81,8 +81,21 @@ Change-set D of the pre-public audit, planned by Claude, implemented by Opus: id
 Change-set E, planned by Claude (Fable), implemented by an Opus subagent on the branch `feat/v0.5.0-generate`: OpenChemLib 9.26.0 vendored (BSD 3-Clause, checksums, no eval or WebAssembly), a module Web Worker that generates one seeded conformer and minimises it with MMFF94s, SMILES in the search box with a stated rule for text that is also a formula, Generate here with a symmetry-aware heavy-atom RMSD, a provenance card on every structure, refusals with reasons, and a geometry audit with Friedrich and others' limits. Defects BUG-106 to BUG-112.
 
 - **New gates:** `tools/check_generator.mjs` (reference geometries, the fixed set of 126 SMILES, determinism) in `tools/gates.sh` (now 12 gates); `tests/generate.test.mjs` (18 tests); 11 page states; mutants F47 to F56; `tools/check_docs.py` checks every page's `worker-src 'self'`, how a worker is started, the files a worker names (offline copy) and the fixed set's counts in the README.
-- **Proof the new checks fail on real defects:** the docs check failed 12 facts on the tree before the worker files were in sw.js and the statement pages had `worker-src` (each fixed after); the layout check failed on BUG-108 and BUG-109 before their fixes, and the mutation gate's baseline failed on BUG-110 (the print sheet). The mutants' kills are in the verification below.
+- **Proof the new checks fail on real defects:** the docs check failed 12 facts on the tree before the worker files were in sw.js and the statement pages had `worker-src` (each fixed after); the unit tests failed on BUG-107, the layout check on BUG-108 and the fixed set on BUG-110 to BUG-112 before their fixes, and the mutation gate's baseline failed on BUG-109 (the print sheet). The mutants' kills are in the verification below.
 - **Open, for the planner:** carbon dioxide fails the reference gate, because the generator refuses it (BUG-106). The threshold was not loosened and the molecule was not taken out of the reference set.
+
+## Verification of 0.5.0 (2026-12-09, ITER-009)
+
+Measured on this Mac after the last change, by Claude (the implementing agent).
+
+- **Unit tests:** 101 of 101 pass (83 at 0.4.0).
+- **Docs:** `DOCS OK` (16 counts: 140 states, 101 tests, 137 mutants; the offline copy 34 files). Planted defects: README saying 108 drawn fails, index.html without `worker-src` fails.
+- **Layout smoke, each theme (`--smoke --jobs 4 --theme`):** Seoul, Neon, Gingham, Holo: `LAYOUT OK: 0 problems in 146 page states` each. Not run: the full check, WebKit and Firefox smoke runs, the injected defects.
+- **Mutants F47 to F56:** `MUTANTS OK: 10 of 10 killed` (314 s, 4 at a time); 7 by unit tests, 3 by page states (smiles-ethanol twice, smiles-cancel). The full mutation gate (137) was not run.
+- **Generator gate (`node tools/check_generator.mjs`):** FAIL, 1 failure: carbon dioxide refused (BUG-106). Water, ammonia, methane and ethanol within 0.05 Å and 3°: worst bond 0.011 Å, worst angle 1.66°. Fixed set: 107 drawn, 19 refused, all as locked; every drawn one gave identical coordinates twice. Planted defects: the bond cross-check off gives 8 failures (CO2, CS2, cyanogen and tetrahedrane drawn; counts 111 and 15); an unseeded conformer fails determinism on every molecule.
+- **By eye:** the provenance card after Generate here on caffeine, Seoul at 1440 px and Neon at 390 px.
+
+RSI (0.5.0): about 60 s per generator gate run and 150 s per smoke run -> top loss: the fixed set's first run refused 41 of 125 SMILES, most of them right shapes judged by a ring-blind audit (BUG-110), found only because every refusal was read -> fix: the locked set now makes any change in what is drawn or refused fail the gate.
 
 ## Verification of 0.4.0 (2026-12-04, ITER-008)
 
