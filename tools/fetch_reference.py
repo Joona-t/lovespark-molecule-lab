@@ -10,8 +10,13 @@ the page. tools/build_data.py --offline then builds data/ from tools/cache/ and 
 
 The pages themselves are kept in tools/reference/pages/, which git ignores: most are copyrighted (CIAAW, NIST, LANL,
 Jmol, the IUPAC Red Book, Wikipedia), and only the single facts we derive from them are committed, each with its
-citation. Two kinds of file are committed whole, because their licences allow it: COD crystal records (CC0) and PubChem
-answers, both under tools/cache/ and listed in tools/cache/MANIFEST.json.
+citation. Two kinds of file are committed whole, under tools/cache/ and listed in tools/cache/MANIFEST.json: COD crystal
+records and PubChem answers. Each COD record carries its own notice, kept in the file: the records contributed to COD
+directly say "All data on this site have been placed in the public domain by the contributors."; the records COD took
+from the American Mineralogist Crystal Structure Database or IUCr Journals say "The file may be used within the
+scientific community so long as proper attribution is given to the journal article from which the data were obtained."
+(CREDITS.md names that article for every record). PubChem gives no single licence for its answers: each data source
+sets its own terms, and PubChem pages also say "without restriction" and "may be copyrighted" (research/RESEARCH-data.md); PRE-PUBLIC-CHECKLIST.md leaves that question to Joona.
 
 Manners: at most one request every 0.6 s to any host, a generic user agent, nothing personal in any request, and no
 bot-wall bypassing. A source that cannot be fetched stops the script with its name; nothing is invented in its place.
@@ -27,7 +32,7 @@ Sources (see CREDITS.md):
   phase notes         LANL periodic table (arsenic, helium); Wikipedia "Carbon"; ITS-90 aluminium point via Wikipedia
   structure classes   Wikipedia, "Periodic table (crystal structure)"
   formula order       IUPAC Red Book 2005, Table VI (element sequence)
-  crystals            Crystallography Open Database (COD), search and CIF records; CC0
+  crystals            Crystallography Open Database (COD), search and CIF records; each record's own notice
   fixtures            PubChem PUG REST answers used by the tests and the layout check
 """
 import csv, hashlib, html, io, json, math, re, statistics, subprocess, sys, time, urllib.error, urllib.parse, urllib.request
@@ -383,7 +388,7 @@ def element_sequence():
 # ------------------------------------------------------------------ COD: crystal records
 COD = ["https://www.crystallography.net/cod/", "http://qiserver.ugr.es/cod/"]
 COD_DOWN = set()
-COD_CITE = "Crystallography Open Database (COD), CC0. Grazulis S et al. Crystallography Open Database (COD): an open-access collection of crystal structures and platform for world-wide collaboration. Nucleic Acids Res 2012;40:D420-D427"
+COD_CITE = "Crystallography Open Database (COD), each record under the notice in its file. Grazulis S et al. Crystallography Open Database (COD): an open-access collection of crystal structures and platform for world-wide collaboration. Nucleic Acids Res 2012;40:D420-D427"
 
 
 def cod_get(path, name):
@@ -450,7 +455,7 @@ def choose(rows, sg, check=None, prefer=None, why_prefer=""):
 
 
 def cache_file(name, data, url):
-    """A file committed under tools/cache/, with its manifest entry (COD records are CC0; PubChem answers are public)."""
+    """A file committed under tools/cache/, with its manifest entry (each COD record keeps its own notice; see the top)."""
     man = json.loads(MANIFEST.read_text())
     f = CACHE / name
     sha = hashlib.sha256(data).hexdigest()

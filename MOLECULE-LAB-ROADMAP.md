@@ -36,6 +36,21 @@ Let Sparky, the LoveSpark knowledge hub, record what was looked up, so a lookup 
 
 - **Done when:** a lookup can be sent to Sparky, and nothing is sent when the option is off.
 
+## Deferred from the pre-public audit, with the reason
+
+From `docs/AUDIT-2026-12-04.md` (sections 3 and 6). Each was left out of 0.4.0 on purpose.
+
+- **A Zenodo DOI** (C12): needs the repository public and a Zenodo account action, which are Joona's. `CITATION.cff` is ready for it.
+- **Think-aloud sessions with learners**, four to six per level (audit section 6): need people; the most valuable thing not yet tested.
+- **Real screen readers, real phones and Windows High Contrast** (audit section 6): cannot be run from a headless check; `ACCESSIBILITY.md` lists them as not tested.
+- **Picking an atom on the picture** (B23): the Bonds and angles table and the numbered labels name every atom; picking needs its own design for keyboard and screen-reader use, so that it adds nothing a mouse alone can reach.
+- **Isomers side by side** (B24): a new view, with its own layout at every width; Full screen and Save picture shipped.
+- **Embed mode and a teacher task sheet** (C23): new features; the evidence for them is single studies.
+- **A comparison view beside the Bohr picture** (audit section 6): same reason.
+- **The dark theme chosen from the system's colour scheme** (B26): it changes the default look, which is Joona's call.
+- **Exact browser minimum versions**: the page states what it needs (JavaScript modules, WebGL 2) and is checked only in Playwright's current Chromium and WebKit (Firefox is in the gates but has not yet run to the end). Testing older versions would need those browsers.
+- **Firefox and WebKit in the full matrix**: today WebKit runs a smoke pass, and Firefox's smoke pass waits on a machine where it starts (every state, one theme, font and size). The full matrix in three engines would triple the check's time.
+
 ## Principles that stay
 
 - Free, no ads, no data collected, MIT licensed.

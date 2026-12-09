@@ -2,8 +2,12 @@
 // Data flow: data/*.json (built by tools/build_data.py) -> lookup(what was typed) -> a selection -> the viewer and the facts panel.
 // A typed composition (C2H6O) is compiled to atom counts first, then every molecule with those counts is offered.
 import { Viewer, PARTICLE, LABEL_LIMIT } from './viewer.js';
-import { parseSDF, rescaleFlat, hillFormula, formulaText, molarMassText, pieceFacts, alternatingRing, describe, joins, JOINS_LIMIT, buildLattice, latticeLabel, isotopeOf, normalise, parseFormula, hillParts, displayParts, typedParts, withoutCount, capitalReading, pickCandidates, areIsomers, checkModel, checkCandidates, sup, supDigits, celsiusText, configParts } from './chem.js';
+import { parseSDF, rescaleFlat, hillFormula, formulaText, molarMassText, pieceFacts, alternatingRing, describe, joins, atomLabels, measure, nameExample, crystalNeighbours, JOINS_LIMIT, buildLattice, latticeLabel, isotopeOf, normalise, parseFormula, hillParts, moleculeFormula, typedParts, withoutCount, capitalReading, pickCandidates, areIsomers, checkModel, checkCandidates, sup, supDigits, celsiusText, configParts, SHELL_TOL } from './chem.js';
 import * as store from './store.js';
+import { encodeView, decodeView, citeText, addressBreaks, captionLines, citeAddress, withChoice, pictureName, CELLS_MAX, NAME_MAX, REPO } from './share.js';
+
+// for src/floor.js: this module was loaded and run, so the browser is not below the floor
+document.documentElement.dataset.started = 'yes';
 
 const $ = id => document.getElementById(id);
 const el = (tag, props = {}, ...kids) => {
@@ -14,13 +18,15 @@ const el = (tag, props = {}, ...kids) => {
 };
 const PUG = 'https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/';
 const MAX_SAME = 8;                                                 // molecules offered for one composition
-const SEARCH_MAX = 400;                                             // the search box's maxlength (index.html)
+const SEARCH_MAX = NAME_MAX;                                        // the search box's maxlength (index.html), and the longest name a link may carry
 const reducedMQ = matchMedia('(prefers-reduced-motion: reduce)');
 const root = document.documentElement;
 
 // by, byName and compounds have no prototype: a typed "constructor" or "__proto__" finds nothing, not Object's members.
 // motion: boot.js set data-motion from the saved choice (ml-motion), or from the system's reduced-motion setting.
-const S = { elements: [], by: Object.create(null), byName: Object.create(null), compounds: Object.create(null), known: new Set(), library: null, lattices: [], sel: null, comp: null, turn: 0, style: 'ball', labels: false, motion: root.dataset.motion !== 'off', cells: 1, mine: [], kept: 0 };
+const S = { elements: [], by: Object.create(null), byName: Object.create(null), compounds: Object.create(null), known: new Set(), library: null, lattices: [], sel: null, comp: null, turn: 0, style: 'ball', labels: false, numbers: false, motion: root.dataset.motion !== 'off', cells: 1, mine: [], kept: 0,
+  linkCells: 1, version: null, place: null, builtinOnly: false, choiceKept: true };
+S.builtinOnly = builtinChoice();
 let viewer = null;
 // a person's own selection pushes a history entry (Back returns to it); internal redraws and routing replace
 let pushNext = false;
@@ -41,8 +47,9 @@ function keepInView() {
 // ------------------------------------------------------------------ start
 const ready = (async function start() {
   try {
-    const [e, lib, lat] = await Promise.all(['data/elements.json', 'data/library.json', 'data/lattices.json'].map(u => fetch(u).then(r => { if (!r.ok) throw new Error(`${u}: ${r.status}`); return r.json(); })));
-    S.elements = e.elements; S.library = lib; S.lattices = lat.lattices;
+    const [e, lib, lat, ver] = await Promise.all(['data/elements.json', 'data/library.json', 'data/lattices.json', 'data/version.json'].map(u => fetch(u).then(r => { if (!r.ok) throw new Error(`${u}: ${r.status}`); return r.json(); })));
+    S.elements = e.elements; S.library = lib; S.lattices = lat.lattices; S.version = ver;
+    $('ver').textContent = `Molecule Lab ${ver.version}, data of ${ver.data}.`;
     for (const x of S.elements) { S.by[x.symbol] = x; S.byName[x.name.toLowerCase()] = x; S.known.add(x.symbol); }
     for (const [k, c] of Object.entries(lib.compounds)) S.compounds[k] = c;
     // every built-in gets its composition in Hill order, so a typed formula can find it without the network
@@ -72,11 +79,17 @@ const ready = (async function start() {
     $('skip').textContent = 'Skip to the molecule';
   }
   buildTable(); buildPicks(); wire();
+  // the page and its data kept for offline use (sw.js): network first, so a new version is used as soon as it is online
+  if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) navigator.serviceWorker.register('sw.js').catch(err => console.warn('No offline copy:', err));
   await refreshMine();
-  window.addEventListener('popstate', () => route());              // before the first route: a link that fails can still be followed by a good one
+  window.addEventListener('popstate', () => byHand(route));         // before the first route: a link that fails can still be followed by a good one
   await route();
 })();
-window.molLab = { ready, state: S, stats: () => viewer?.stats(), get viewer() { return viewer; }, net: { calls: 0 }, field: () => window.molLabField?.frames ?? null };
+// the layout check's handle on the page: only in a browser driven by automation (navigator.webdriver, which Chromium,
+// Firefox and WebKit set under Playwright), never for a person's visit. NET counts every request pug() makes either way.
+// pausing: how many retries are waiting (the layout check turns Built-in only on during that wait, never after a guessed time)
+const NETCOUNT = { calls: 0, get pausing() { return waiting.size; } };
+if (navigator.webdriver) window.molLab = { ready, state: S, stats: () => viewer?.stats(), get viewer() { return viewer; }, net: NETCOUNT, field: () => window.molLabField?.frames ?? null, picture: null, submits: 0 };
 
 // ------------------------------------------------------------------ routing (the address bar remembers what is shown)
 /**
@@ -86,29 +99,40 @@ window.molLab = { ready, state: S, stats: () => viewer?.stats(), get viewer() { 
  */
 async function route() {
   pushNext = false;
+  const d = decodeView(location.hash);
   try {
-    const h = new URLSearchParams(location.hash.slice(1)), e = h.get('e'), f = h.get('f'), c = h.get('c');
+    const { e, f, c } = d;
+    if (d.tooLong) say(`The link names something longer than ${SEARCH_MAX} characters, so it was not opened.`, 'bad');
+    if (d.place) {                                                 // a shared link: how it was shown comes back too
+      S.style = d.style; S.labels = !!d.labels; S.numbers = d.labels === 'numbers';
+      S.linkCells = d.cells;                                        // taken by the crystal's selection, so no address is written without it
+    }
     if (e != null) {
       const x = S.by[e];
-      if (x) selectElement(x, h.get('v') === 'form' ? 'form' : 'atom', false);
+      if (x) selectElement(x, d.v, false);
       else say(`“${e}” is not an element symbol, so the link could not be opened.`, 'bad');
     } else if (f != null) {
       const parsed = parseFormula(f, S.known);
-      if (parsed.ok) await compose(f, parsed, false, h.get('n'));
+      if (parsed.ok) await compose(f, parsed, false, d.n, d.cid);
       else say(`“${f}” does not compile as a formula: ${parsed.error}`, 'bad');
-    } else if (c != null) await lookup(c, false, false);
+    } else if (c != null && d.cid != null) await openRecord(c, d.cid, false);
+    else if (c != null) await lookup(c, false, false);
   } catch (err) {
     console.warn(err);
     say('Something went wrong while opening this link.', 'bad');
   }
+  S.linkCells = 1;
   if (!S.sel) {
     const m = $('msg'), text = m.textContent, tone = m.dataset.tone;
     await lookup('water', false, false);
     if (text) say(text, tone);
   }
 }
+/** What is shown (params: e and v, f and n, or c, with cid for a PubChem record) and how, written to the address. */
 function remember(params) {
-  const h = '#' + new URLSearchParams(params).toString();
+  S.place = params;
+  const how = { style: S.style, labels: S.labels ? (S.numbers ? 'numbers' : 'names') : null, cells: S.sel && crystalOf(S.sel) ? S.cells : 1 };
+  const h = '#' + encodeView({ ...params, ...how });
   if (location.hash === h) return;
   if (pushNext) { history.pushState(null, '', h); pushNext = false; } else history.replaceState(null, '', h);
 }
@@ -118,31 +142,70 @@ function remember(params) {
 // status), or it answered with something that cannot be used (not JSON, a structure file that fails checkModel).
 class Unreachable extends Error { constructor(m) { super(m); this.name = 'Unreachable'; } }
 class Unreadable extends Error { constructor(m) { super(m); this.name = 'Unreadable'; } }
+/** "Built-in only" is on: nothing is asked of PubChem, and every message says it is switched off, not unreachable. */
+class SwitchedOff extends Unreachable { constructor() { super('switched off'); this.name = 'SwitchedOff'; } }
 const unreachable = err => err instanceof Unreachable;
+const noPubChem = () => (S.builtinOnly ? 'PubChem is switched off (Built-in only)' : 'Could not reach PubChem');
+/**
+ * Built-in only (decision 1): on when the address carries ?pubchem=off (it is then kept as the choice too), or when the
+ * saved choice (ml-pubchem) is off. A link without the parameter never turns it back on: only the switch does.
+ * S.choiceKept: false when this browser keeps nothing, and the address alone carries the choice.
+ */
+function builtinChoice() {
+  if (new URLSearchParams(location.search).get('pubchem') === 'off') { S.choiceKept = save('ml-pubchem', 'off'); return true; }
+  try { return localStorage.getItem('ml-pubchem') === 'off'; } catch { S.choiceKept = false; return false; }
+}
+/** Every in-site link, and the address itself, carry ?pubchem=off while Built-in only is on (and lose it when it is off). */
+function carryChoice() {
+  for (const a of document.querySelectorAll('a[href]')) {
+    const h = a.getAttribute('href');
+    if (!/^([a-z][\w+.-]*:|\/\/|#)/i.test(h)) a.setAttribute('href', withChoice(h, S.builtinOnly));
+  }
+  // the whole path: at the site's root the last part is empty, and an address of only "#c=water" keeps the old query,
+  // so turning the switch off never removed ?pubchem=off there and a reload turned it back on (0.4.0 fix round)
+  const here = location.pathname + location.search + location.hash, want = withChoice(here, S.builtinOnly);
+  if (want !== here) history.replaceState(history.state, '', want);
+}
 // Every request gives up after 15 s and is tried up to twice more, after a jittered wait, on a timeout or a 503 (busy).
-// The checks shorten these through window.molLabTune; nothing else sets it.
+// The layout check shortens these through window.molLabTune, read only in a browser driven by automation (RT-9).
 const NET = { timeoutMs: 15000, retries: 2, retryMs: 800 };
-const tune = () => ({ ...NET, ...(window.molLabTune || {}) });
-const pause = ms => new Promise(r => setTimeout(r, ms));
+const tune = () => (navigator.webdriver ? { ...NET, ...(window.molLabTune || {}) } : NET);
 const inflight = new Map();                                       // url -> promise of { ok, status, text }: one request for identical asks
+// Turning Built-in only on stops what is already on its way (RT-2): every request in flight is aborted, every wait
+// before a retry ends at once, and each attempt checks the switch first, so nothing more reaches PubChem.
+const running = new Set(), waiting = new Set();
+const pause = ms => new Promise(resolve => {
+  const done = () => { clearTimeout(t); waiting.delete(done); resolve(); };
+  const t = setTimeout(done, ms); waiting.add(done);
+});
+function stopRequests() {
+  for (const ctl of running) ctl.abort();
+  for (const done of [...waiting]) done();
+  running.clear(); inflight.clear();
+}
 
 /** GET url from PubChem: { ok, status, text }. Throws Unreachable. An identical request already on its way is shared. */
 function pug(url) {
-  window.molLab.net.calls++;
+  NETCOUNT.calls++;                                                   // Built-in only is checked in request(), before every attempt
   if (!inflight.has(url)) inflight.set(url, request(url).finally(() => inflight.delete(url)));
   return inflight.get(url);
 }
 async function request(url) {
   const { timeoutMs, retries, retryMs } = tune();
   for (let attempt = 0; ; attempt++) {
-    let res;
+    if (S.builtinOnly) throw new SwitchedOff();                       // checked before every attempt, retries included
+    let res, timedOut = false;
+    // one controller per attempt, aborted by its own timer or by the switch. Timed out is this page's own flag, not read
+    // from the error: Safari (WebKit) and Chromium name a timed-out fetch differently (BUG-059)
+    const ctl = new AbortController(), timer = setTimeout(() => { timedOut = true; ctl.abort(); }, timeoutMs);
+    running.add(ctl);
     try {
-      const r = await fetch(url, { signal: AbortSignal.timeout(timeoutMs) });
+      const r = await fetch(url, { signal: ctl.signal });
       res = { ok: r.ok, status: r.status, text: await r.text() };
     } catch (err) {
-      if (err?.name === 'TimeoutError' && attempt < retries) { await pause(retryMs * 2 ** attempt * (0.5 + Math.random())); continue; }
-      throw new Unreachable(err?.name === 'TimeoutError' ? 'timed out' : 'no connection');
-    }
+      if (timedOut && attempt < retries) { await pause(retryMs * 2 ** attempt * (0.5 + Math.random())); continue; }
+      throw new Unreachable(timedOut ? 'timed out' : 'no connection');
+    } finally { clearTimeout(timer); running.delete(ctl); }
     if (res.status === 503 && attempt < retries) { await pause(retryMs * 2 ** attempt * (0.5 + Math.random())); continue; }
     return res;
   }
@@ -187,7 +250,7 @@ function markInvalid(at) {
 function clearInvalid() { $('q').removeAttribute('aria-invalid'); $('q').removeAttribute('aria-describedby'); }
 const NUMBER_WORDS = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten'];
 const inWords = n => NUMBER_WORDS[n] || n.toLocaleString('en');
-const CANT_REACH = 'Could not reach PubChem. Built-in compounds and your earlier lookups still work offline.';
+const cantReach = () => `${noPubChem()}. Built-in compounds and your earlier lookups still work offline.`;
 
 /** Turn whatever was typed into something to show. Order: element, a composition, crystal, built-in compound, earlier lookup, a PubChem name. */
 async function lookup(raw, focus = true, elements = true) {
@@ -224,12 +287,12 @@ async function lookup(raw, focus = true, elements = true) {
   const built = S.compounds[key] || Object.values(S.compounds).find(c => normalise(c.asked) === key);
   if (built) return selectCompound(built.name, fromArrays(built), focus);
   const saved = await store.get(key, checkStored);
-  if (!saved && S.mine.some(n => normalise(n) === key)) await refreshMine();   // a stored row that failed its check was removed
+  if (!saved && S.mine.some(r => r.key === key)) await refreshMine();   // a stored row that failed its check was removed
   if (turn !== S.turn) return;
   if (saved) return selectCompound(saved.name, saved.model, focus);
-  say(`Asking PubChem for “${typed}”…`);
+  if (!S.builtinOnly) say(`Asking PubChem for “${typed}”…`);
   try {
-    const model = await sdf('name/' + encodeURIComponent(typed));
+    const model = await sdf('name/' + encodeURIComponent(typed));      // PubChem's best match for the name
     if (turn !== S.turn) return;
     if (!model) {
       // looks like a formula attempt (digits or brackets, no word in it): explain what would not compile
@@ -245,15 +308,46 @@ async function lookup(raw, focus = true, elements = true) {
     return selectCompound(typed, model, focus);
   } catch (err) {
     console.warn(err);
-    if (turn === S.turn) say(unreachable(err) ? CANT_REACH : `PubChem’s answer for “${typed}” could not be read, so nothing new is shown.`, 'bad');
+    if (turn === S.turn) say(unreachable(err) ? cantReach() : `PubChem’s answer for “${typed}” could not be read, so nothing new is shown.`, 'bad');
   }
 }
+
+/**
+ * A link that names a record (#c=<name>&cid=<n>, decision 2). The name in the address is not trusted: it is used only to
+ * find the person's own earlier lookup of that very record. Otherwise the record is shown under PubChem's own title for
+ * it ("PubChem compound <n>" when there is none), and kept under its number (cid:<n>), never under the link's name, so a
+ * link cannot change what a typed name shows later (RT-1).
+ */
+async function openRecord(name, cid, focus) {
+  const turn = ++S.turn;
+  const built = Object.values(S.compounds).find(c => c.cid === cid);
+  if (built) return selectCompound(built.name, fromArrays(built), focus);
+  const own = normalise(name) ? await store.get(normalise(name), checkStored) : null;   // a link this page wrote for a typed lookup
+  const kept = own?.model.cid === cid ? own : await store.get(recordKey(cid), checkStored);
+  if (turn !== S.turn) return;
+  if (kept && kept.model.cid === cid) return selectCompound(kept.name, kept.model, focus);
+  if (!S.builtinOnly) say(`Asking PubChem for its compound ${cid}…`);
+  try {
+    const model = await sdf('cid/' + cid);
+    if (turn !== S.turn) return;
+    if (!model || model.cid !== cid) { say(`PubChem has no compound ${cid}, so the link could not be opened.`, 'bad'); return; }
+    const title = model.ids?.title || `PubChem compound ${cid}`;
+    await store.put(recordKey(cid), title, model);
+    await refreshMine();
+    if (turn !== S.turn) return;
+    return selectCompound(title, model, focus);
+  } catch (err) {
+    console.warn(err);
+    if (turn === S.turn) say(unreachable(err) ? cantReach() : `PubChem’s answer for its compound ${cid} could not be read, so nothing new is shown.`, 'bad');
+  }
+}
+const recordKey = cid => `cid:${cid}`;
 
 /**
  * A compiled composition: gather every molecule with exactly these atoms (built-ins first, then PubChem), show the first
  * one that can be drawn, and list them all in the "same composition" strip. Returns false when nothing has this composition.
  */
-async function compose(typed, parsed, focus, want) {
+async function compose(typed, parsed, focus, want, wantCid = null) {
   const turn = ++S.turn, parts = hillParts(parsed.counts), hill = formulaText(parts), mass = molarMassText(parts, S.by);
   // the formula as typed (a count in front is said in words, never multiplied in); Hill order only as the search key, labelled
   const shown = withoutCount(typed).replace(/\s+/g, '');
@@ -270,13 +364,14 @@ async function compose(typed, parsed, focus, want) {
   const fresh = found.list.filter(r => !local.some(c => c.cid === r.cid || normalise(c.label) === normalise(r.label) || c.lattice?.names.includes(normalise(r.label)) || (r.conn && c.conn === r.conn)));
   const cands = [...local, ...fresh].slice(0, MAX_SAME);
   if (!cands.length) {
-    say(offline === 'unreachable' ? `${head} Could not reach PubChem to look for molecules with this composition.`
+    say(offline === 'unreachable' ? `${head} ${noPubChem()}, so no other molecules with this composition can be looked for.`
       : offline ? `${head} PubChem’s answer could not be read, so no molecules with this composition can be listed.`
       : `${head} PubChem lists no named, neutral compound with exactly this composition.`, 'bad');
     return false;
   }
   const comp = { typed, shown, hill, parts, head, cands, i: 0, more: found.more || local.length + fresh.length > cands.length, offline };
-  await pick(Math.max(0, cands.findIndex(c => want != null && normalise(c.label) === normalise(want))), focus, comp, true);
+  const at = wantCid != null && cands.some(c => c.cid === wantCid) ? cands.findIndex(c => c.cid === wantCid) : cands.findIndex(c => want != null && normalise(c.label) === normalise(want));
+  await pick(Math.max(0, at), focus, comp, true);
   return true;
 }
 
@@ -315,7 +410,7 @@ async function pick(i, focus, C = S.comp, onward = false) {
     if (c.lattice) selectLattice(c.lattice, focus, true);
     else selectCompound(c.label, got.model, focus, true);
     const count = C.cands.length === 1 ? 'One match' : `${C.more ? 'First ' : ''}${C.cands.length} matches`;
-    const off = C.offline === 'unreachable' ? ' (built-in only: PubChem could not be reached)' : C.offline ? ' (built-in only: PubChem’s answer could not be read)' : '';
+    const off = C.offline === 'unreachable' ? (S.builtinOnly ? ' (built-in only: PubChem is switched off)' : ' (built-in only: PubChem could not be reached)') : C.offline ? ' (built-in only: PubChem’s answer could not be read)' : '';
     say(`${C.head} ${count}${off}.${passed.length ? ' ' + passed.join(' ') : ''}`);
     if (!onward) announce(`Showing ${c.label}, ${j + 1} of ${C.cands.length}`);   // a pick from the strip: the list stays, focus stays
     return;
@@ -333,7 +428,7 @@ async function drawingOf(c, C) {
     say(`${C.head} Fetching the shape of ${c.label}…`);
     try { model = await sdf('cid/' + c.cid); } catch (err) {
       console.warn(err);
-      return unreachable(err) ? { why: `Could not reach PubChem for ${c.label}.`, stop: true } : { why: `PubChem’s answer for ${c.label} could not be read.` };
+      return unreachable(err) ? { why: `${noPubChem()}, so ${c.label} cannot be fetched.`, stop: true } : { why: `PubChem’s answer for ${c.label} could not be read.` };
     }
     if (!model) return { why: `PubChem has no drawing for ${c.label}.` };
     fetched = true;
@@ -348,13 +443,33 @@ async function drawingOf(c, C) {
 /** One request for the 3D shape; if PubChem has none (salts, metals, very floppy molecules) a second for its flat drawing. */
 async function sdf(path) {
   const base = PUG + path + '/SDF?record_type=';
-  let r = await pug(base + '3d');
-  if (r.ok) return { ...readSDF(r.text), dim: 3, origin: 'pubchem-3d' };
-  if (r.status !== 404) throw new Unreachable(`status ${r.status}`);
-  r = await pug(base + '2d');
-  if (r.ok) return { ...rescaleFlat(readSDF(r.text)), dim: 2, origin: 'pubchem-2d' };
-  if (r.status !== 404) throw new Unreachable(`status ${r.status}`);
-  return null;
+  let r = await pug(base + '3d'), model = null;
+  if (r.ok) model = { ...readSDF(r.text), dim: 3, origin: 'pubchem-3d' };
+  else {
+    if (r.status !== 404) throw new Unreachable(`status ${r.status}`);
+    r = await pug(base + '2d');
+    if (r.ok) model = { ...rescaleFlat(readSDF(r.text)), dim: 2, origin: 'pubchem-2d' };
+    else if (r.status !== 404) throw new Unreachable(`status ${r.status}`);
+  }
+  if (!model) return null;
+  model.retrieved = new Date().toISOString().slice(0, 10);        // the day it was fetched (UTC), for the citation
+  if (model.cid) model.ids = await identifiers(model.cid);
+  return model;
+}
+/**
+ * One more request per new record: its title, IUPAC name and InChIKey. When it fails, the record is still shown and the
+ * facts say "not retrieved". The title names a record opened from a link (openRecord); a typed name keeps its own.
+ */
+async function identifiers(cid) {
+  try {
+    const r = await pug(`${PUG}cid/${cid}/property/Title,IUPACName,InChIKey/JSON`);
+    const row = r.ok ? readJSON(r.text)?.PropertyTable?.Properties?.[0] : null;
+    if (!row || row.CID !== cid) return null;
+    const iupac = typeof row.IUPACName === 'string' && row.IUPACName.length <= 2000 ? row.IUPACName : null;
+    const inchikey = typeof row.InChIKey === 'string' && /^[A-Z]{14}-[A-Z]{10}-[A-Z]$/.test(row.InChIKey) ? row.InChIKey : null;
+    const title = typeof row.Title === 'string' && row.Title.trim() && row.Title.length <= SEARCH_MAX ? row.Title.trim() : null;
+    return { iupac, inchikey, title };
+  } catch (err) { console.warn('No identifiers for CID', cid, err); return null; }
 }
 /** A built-in compound as a model; its charges, isotope labels and unpaired electrons are read in the build exactly as parseSDF reads them. */
 const fromArrays = c => {
@@ -362,7 +477,8 @@ const fromArrays = c => {
   for (const [i, q] of c.charges || []) atoms[i].q = q;
   for (const [i, A] of c.isotopes || []) atoms[i].iso = A;
   for (const [i, r] of c.radicals || []) atoms[i].rad = r;
-  return { atoms, bonds: c.bonds.map(([a, b, order]) => ({ a, b, order })), cid: c.cid, dim: c.dim, origin: c.origin, formula: c.formula };
+  return { atoms, bonds: c.bonds.map(([a, b, order]) => ({ a, b, order })), cid: c.cid, dim: c.dim, origin: c.origin, formula: c.formula,
+    ids: c.ids || null, retrieved: c.retrieved || null, retrievedExact: !!c.retrievedExact, bondLength: c.bondLength || null };
 };
 
 // ------------------------------------------------------------------ selections
@@ -370,7 +486,7 @@ function selectElement(e, view, focus) {
   const drawable = e.form.kind !== 'none';
   S.turn++; S.comp = null;
   S.sel = { type: 'element', e, view: view === 'form' && drawable ? 'form' : 'atom' };
-  S.cells = 1;
+  S.cells = S.linkCells; S.linkCells = 1;
   remember({ e: e.symbol, v: S.sel.view });
   say('');
   draw(focus);
@@ -379,13 +495,16 @@ function selectElement(e, view, focus) {
 function selectCompound(name, model, focus, keep = false) {
   if (!keep) { S.turn++; S.comp = null; say(''); }
   S.sel = { type: 'compound', name, model };
-  remember(S.comp ? { f: S.comp.typed, n: name } : { c: name });
+  // a record from PubChem (not a built-in) carries its CID, so the link opens exactly this record
+  const cid = model.cid && !isBuiltIn(name) ? model.cid : undefined;
+  remember(S.comp ? { f: S.comp.typed, n: name, cid } : { c: name, cid });
   draw(focus);
 }
+const isBuiltIn = name => !!(S.compounds[normalise(name)] || Object.values(S.compounds).some(c => normalise(c.asked) === normalise(name)));
 function selectLattice(l, focus, keep = false) {
   if (!keep) { S.turn++; S.comp = null; say(''); }
   S.sel = { type: 'lattice', l };
-  S.cells = 1;
+  S.cells = S.linkCells; S.linkCells = 1;
   remember(S.comp ? { f: S.comp.typed, n: l.key } : { c: l.key });
   draw(focus);
 }
@@ -410,7 +529,24 @@ function crystalSource(src, what) {
   const who = src.authors.split(';')[0].split(',')[0].trim() + (src.authors.includes(';') ? ' and others' : '');
   const temp = src.temperature ? `measured at ${src.temperature} K` : 'temperature not stated';
   return [document.createTextNode(`${what}: Crystallography Open Database, record ${src.cod} (${who}, ${src.journal}, ${src.year}; ${temp}). `),
-    el('a', { href: COD_PAGE(src.cod), target: '_blank', rel: 'noopener noreferrer', text: 'Open the record' }, el('span', { class: 'sr', text: ' (opens in a new tab)' }))];
+    recordLink(COD_PAGE(src.cod), 'Open the record')];
+}
+/**
+ * A link to a record on PubChem or the COD. While Built-in only is on it is plain text, the address readable but not a
+ * link, with the reason beside it (decision 1): the switch promises that nothing is sent to PubChem. fillRecord redraws
+ * it when the switch changes.
+ */
+function recordLink(href, label) {
+  const box = el('span', { class: 'record' });
+  box.dataset.href = href; box.dataset.label = label;
+  return fillRecord(box);
+}
+function fillRecord(box) {
+  const { href, label } = box.dataset;
+  box.replaceChildren(...(S.builtinOnly
+    ? [el('span', { class: 'record-off', text: href.replace(/^https:\/\//, '') }), text(' (not a link while Built-in only is on: opening it would contact that site)')]
+    : [el('a', { href, target: '_blank', rel: 'noopener noreferrer', text: label }, el('span', { class: 'sr', text: ' (opens in a new tab)' }))]));
+  return box;
 }
 const cap = t => t[0].toUpperCase() + t.slice(1);
 
@@ -509,64 +645,66 @@ function draw(focus = false) {
         notes.push(['note', 'No molecules here', 'SiO2 is a ratio, not a molecule: quartz and silica are one network of silicon and oxygen atoms. Atoms just outside the block are drawn where a silicon needs them, so every silicon shows its 4 oxygens.']);
       }
       source = crystalSource(l.source, salt ? 'Cell edge' : 'Cell');
-      if (salt) source.push(document.createTextNode(' Ion sizes: Shannon, Acta Crystallographica A 32 (1976).'));
+      if (salt) source.push(el('span', { class: 'src-line', text: 'Ion sizes: Shannon, Acta Crystallographica A 32 (1976).' }));
     } else {
       const e = sel.e, metal = METALS.has(e.category);
       const what = spec.key === 'graphite' ? 'graphite' : label;
       facts.push(['Crystal', what], edges, ['Nearest neighbours', `${m.nn.toFixed(2)} Å apart`]);
       desc = `Solid ${e.name.toLowerCase()}: ${m.atoms.length} atoms of a ${what} crystal, ${block}. The pattern repeats in every direction.`;
-      notes.push(['note', 'About the sticks', metal ? 'The sticks join nearest neighbours. In a metal the outer electrons are shared by the whole crystal, not one bond per stick. Try “Space filling” to see how the atoms touch.'
+      // what the sticks join, read from the same shells as the Bonds and angles table (BUG-096: zinc's picture joins two
+      // distances, 6 at 2.66 Å and 6 at 2.91 Å, while this note said "nearest neighbours" and the table said only 6 are)
+      const shells = metal ? (crystalNeighbours(spec)[0]?.shells || []) : [];
+      const joins = shells.length > 1
+        ? `Each atom has a stick to ${shells.reduce((t, s) => t + s.n, 0)} others: ${shells.map((s, i) => `${s.n}${i ? '' : ' neighbours'} at ${s.d.toFixed(2)} Å`).join(' and ')}. Only the first ${shells[0].n} are its nearest neighbours.`
+        : 'The sticks join nearest neighbours.';
+      notes.push(['note', 'About the sticks', metal ? `${joins} In a metal the outer electrons are shared by the whole crystal, not one bond per stick. Try “Space filling” to see how the atoms touch.`
         : spec.key === 'graphite' ? 'Each stick is a real bond. Carbon at room temperature and normal pressure is graphite: flat sheets of hexagons, held to each other only weakly. Diamond is another form.'
         : spec.type === 'cell' ? `Each stick is a real bond. The atoms form long spiral chains, and the chains lie side by side, held only weakly.`
         : 'Each stick is a real bond between two atoms.']);
       source = crystalSource(spec.source, 'Cell');
     }
-    legend = drawn.map(p => [S.by[p.el]?.color, `${S.by[p.el]?.name || p.el}${salt ? ` ions` : ''} (${p.n} drawn)`]);
+    // a salt's ions by their ion names, as the description and Facts say them: "Chloride ions", never "Chlorine ions" (BUG-099)
+    const ionName = s => (salt && sel.type === 'lattice' ? cap(sel.l.ionNames[sel.l.ions.indexOf(s)]) : null);
+    legend = drawn.map(p => [S.by[p.el]?.color, `${ionName(p.el) || S.by[p.el]?.name || p.el}${salt ? ' ions' : ''} (${p.n} drawn)`]);
   }
 
   if (sel.type === 'compound') {
     const m = sel.model, parts = hillFormula(m.atoms, true), byEl = hillFormula(m.atoms), mass = molarMassText(parts, S.by), flat = m.dim === 2, pf = pieceFacts(m);
     const labelled = parts.some(p => p.iso);
-    model = { kind: 'structure', atoms: m.atoms, bonds: m.bonds };
+    model = { kind: 'structure', atoms: m.atoms, bonds: m.bonds, dim: m.dim, origin: m.origin, bondLength: m.bondLength || null };
     title = sel.name; kind = flat ? 'Compound · flat drawing' : 'Compound';
-    // the formula as a chemist writes it: as typed, the built-in's own, the Red Book order for a binary compound, else Hill order, labelled
-    const counts = Object.fromEntries(byEl.map(p => [p.el, p.n]));
-    const C0 = S.comp;
-    if (labelled) formula = parts;
-    else if (C0) formula = null;
-    else if (m.formula) formula = [...m.formula.matchAll(/([A-Z][a-z]?)(\d*)/g)].map(x => ({ el: x[1], n: +(x[2] || 1) }));
-    else { const d = displayParts(counts, S.by); formula = d.parts; if (d.hill) formulaLabel = 'Formula (Hill order)'; }
-    facts = [[formulaLabel || 'Formula', formula ? formulaNodes(formula) : typedNodes(C0.typed)], ['Molar mass', mass == null ? '—' : mass.text], ['Atoms', String(m.atoms.length)], ['Bonds drawn', String(m.bonds.length)]];
+    // the molecule's own formula, never the typed text: a typed CH3OCH3 is a composition that ethanol shares (decision 3)
+    const own = moleculeFormula(m, S.by);
+    formula = own.parts; if (own.label !== 'Formula') formulaLabel = own.label;
+    facts = [[formulaLabel || 'Formula', formulaNodes(formula)], ['Molar mass', mass == null ? '—' : mass.text], ['Atoms', String(m.atoms.length)], ['Bonds drawn', String(m.bonds.length)], ...recordFacts(m)];
     const charged = m.atoms.filter(a => a.q);
     if (charged.length) facts.push(['Charges', charged.flatMap((a, i) => [...(i ? [text(', ')] : []), ...ionNodes(a.el, a.q)])]);
     if (pf.unpaired) facts.push(['Unpaired electrons', String(pf.unpaired)]);
     desc = describe(model, S.by);
     joinsAll = joins(model, S.by);
     legend = byEl.map(p => [S.by[p.el]?.color, `${S.by[p.el]?.name || p.el} (${p.n})`]);
-    if (flat) notes.push(['caveat', 'Flat, not 3D', 'PubChem has no 3D shape for this compound, so this is its flat drawing laid in space. That is usual for salts, metal compounds and very large or floppy molecules.']);
+    if (flat) notes.push(['caveat', 'Flat, not 3D', `PubChem has no 3D shape for this compound, so this is its flat drawing laid in space. ${PUBCHEM_LIMITS}`]);
     if (labelled) notes.push(['note', 'An isotope label', `The small number before a symbol is a mass number: ${parts.filter(p => p.iso).map(p => `${supDigits(p.iso)}${p.el} is ${S.by[p.el].name.toLowerCase()}-${p.iso}, with ${p.iso - S.by[p.el].z} neutron${p.iso - S.by[p.el].z === 1 ? '' : 's'}`).join('; ')}. The molar mass uses the mass number, so it is approximate.`]);
     if (pf.ions) notes.push(['note', 'Made of ions', 'The separate pieces carry opposite charges: they are ions. In the real solid they pack into a crystal with no single molecule.']);
     else if (pf.pieces > 1) notes.push(['note', 'Separate units', `This record is ${pf.pieces} separate units with no bonds drawn between them${pf.metalApart ? '. PubChem’s record leaves out the bonds to the metal atom, so it is drawn apart from the groups around it; in the real compound they are bonded' : ', such as water molecules held in a crystal'}.`]);
     if (pf.formal) notes.push(['note', 'Formal charges', 'The + and − on some atoms are formal charges: bookkeeping for one way of drawing the bonds. The molecule as a whole is neutral, and the real molecule shares its electrons more evenly than the drawing shows.']);
     if (pf.unpaired) notes.push(['note', 'An unpaired electron', `This ${pf.unpaired > 1 ? 'record marks atoms that each have' : 'molecule has'} an unpaired electron, which makes ${pf.unpaired > 1 ? 'them' : 'it'} very reactive.`]);
     if (alternatingRing(m) || m.bonds.some(b => b.order === 4)) notes.push(['note', 'One drawing of a ring', 'The ring is drawn with single and double bonds taking turns, but in the real molecule its electrons are shared evenly: every bond in the ring is the same length.']);
-    if (!flat) notes.push(['note', 'A computed shape', 'This shape was calculated by a computer model, not measured. It is one snapshot: real molecules bend, twist and vibrate all the time.']);
+    if (!flat && m.origin !== 'bond-length') notes.push(['note', 'A computed shape', COMPUTED_SHAPE]);
     source = sourceOf(m);
   }
 
   const C = S.comp;
   if (C) {
-    if (C.shown !== C.hill) facts.push(['Formula (Hill order)', formulaNodes(C.parts)]);
+    if (sel.type !== 'compound' && C.shown !== C.hill) facts.push(['Formula (Hill order)', formulaNodes(C.parts)]);   // a crystal's ratio, as searched
     if (C.cands.length > 1) notes.unshift(areIsomers(C.cands) && !C.cands.some(c => c.lattice)
       ? ['note', 'Same atoms, different molecules', 'Some of the molecules here are made of exactly the same atoms, joined differently. Chemists call them isomers. Pick each one above the viewer to compare.']
       : ['note', 'Records with this composition', 'PubChem has more than one record made of exactly these atoms. Pick each one above the viewer to compare.']);
-    if (sel.type === 'compound' && formula === null) formula = 'typed';
   }
 
   // header
   $('title').replaceChildren(...breakable(title)); $('kind').textContent = kind;
-  const head = formula === 'typed' ? typedNodes(C.typed) : formulaNodes(formula);
-  $('formula').replaceChildren(el('span', { class: 'sr', text: `${formulaLabel || 'Formula'}: ` }), ...head);
+  $('formula').replaceChildren(el('span', { class: 'sr', text: `${formulaLabel || 'Formula'}: ` }), ...formulaNodes(formula));
   document.title = `${title[0].toUpperCase() + title.slice(1)} · Molecule Lab`;
   // panels
   $('legend').replaceChildren(...legend.map(([c, t, mark]) => { const d = el('span', { class: mark ? `dot dot--${mark}` : 'dot' }); d.style.setProperty('--c', c || '#b0a0b8'); return el('li', {}, d, el('span', { text: t })); }));
@@ -594,6 +732,9 @@ function draw(focus = false) {
   }
   sameBuilt = C;
   $('source').replaceChildren(...source);
+  S.shown = { title, model, spec, source: sourceLine(sel, spec), formula: formula.length ? formulaText(formula) : '' };
+  shareSay('');
+  drawMeasure(); drawCite();
   // controls that depend on what is shown
   const isEl = sel.type === 'element';
   $('views').hidden = !isEl;
@@ -609,6 +750,11 @@ function draw(focus = false) {
   $('labels').setAttribute('aria-disabled', tooMany);
   $('labels-why').hidden = !tooMany || model.kind === 'atom';
   $('labels-why').textContent = tooMany ? `Labels are drawn for up to ${LABEL_LIMIT} atoms; this drawing has ${atoms.toLocaleString('en')}, so none are shown.` : '';
+  // numbers on the atoms, the same names as the text description and the bond table: molecules only, not crystals or gases
+  const numbered = model.kind === 'structure' && !spec;
+  if (numbered) model.names = atomLabels(model, S.by).short;
+  $('numbers').hidden = !numbered || !S.labels || tooMany;
+  $('save').hidden = $('view').hidden;
   syncTools();
   // table and chips
   for (const b of document.querySelectorAll('.el')) { const on = isEl && b.dataset.symbol === sel.e.symbol; setCurrent(b, on); if (on || !b.contains(document.activeElement)) b.tabIndex = on ? 0 : -1; }
@@ -616,12 +762,11 @@ function draw(focus = false) {
   const shown = sel.type === 'compound' ? normalise(sel.name) : sel.type === 'lattice' ? sel.l.key : sel.type === 'element' && sel.view === 'form' && sel.e.form.kind === 'molecule' ? sel.e.form.key : null;
   for (const c of document.querySelectorAll('.chip[data-key]')) setCurrent(c, c.dataset.key === shown);
   // stage
-  if (viewer) { viewer.style = styled ? S.style : 'ball'; viewer.labels = S.labels && model.kind !== 'atom'; viewer.motion = S.motion; viewer.show(model); }
+  if (viewer) { viewer.style = styled ? S.style : 'ball'; viewer.labels = S.labels && model.kind !== 'atom'; viewer.numbers = S.numbers && numbered; viewer.motion = S.motion; viewer.show(model); }
 }
 /** Exclusive choices (the table, the chips, the matches) mark the one shown with aria-current, not a pressed toggle. */
 const setCurrent = (b, on) => { if (on) b.setAttribute('aria-current', 'true'); else b.removeAttribute('aria-current'); };
 let sameBuilt = null;                                               // the composition whose list of matches is on the page
-const CELLS_MAX = 3;
 const text = t => document.createTextNode(t);
 /** An ion as text: the symbol and its superscript charge for the eye, the charge in words for a screen reader ("Na plus"). */
 function ionNodes(symbol, q) {
@@ -630,7 +775,8 @@ function ionNodes(symbol, q) {
 }
 
 /** A chemical name with a line-break chance after each ) ] and comma, so "(4-hydroxyphenyl)propanoic" wraps at the bracket, not mid-word. */
-const breakable = name => name.split(/(?<=[)\],])/).flatMap((part, i) => (i ? [el('wbr'), document.createTextNode(part)] : [document.createTextNode(part)]));
+// (no lookbehind in the pattern: Safari before 16.4 cannot parse one, and one such pattern stops the whole module)
+const breakable = name => (String(name).match(/[^)\],]+[)\],]*|[)\],]+/g) || ['']).flatMap((part, i) => (i ? [el('wbr'), document.createTextNode(part)] : [document.createTextNode(part)]));
 const formulaNodes = parts => parts.flatMap(p => [p.iso ? el('sup', { text: String(p.iso) }) : null, document.createTextNode(p.el), p.n > 1 ? el('sub', { text: String(p.n) }) : null]).filter(Boolean);
 /** A typed formula as typed, with real subscripts: "CuSO4·5H2O" (the parsing is typedParts in chem.js). */
 const typedNodes = text => typedParts(text).map(p => (p.sub ? el('sub', { text: p.sub }) : document.createTextNode(p.text)));
@@ -639,16 +785,102 @@ const ROMAN_WORDS = { II: '2', III: '3', IV: '4', VI: '6', VIII: '8' };
 const configNodes = config => configParts(config).flatMap(p => [document.createTextNode(p.text), p.sup ? el('sup', { text: p.sup }) : null]).filter(Boolean);
 
 function sourceOf(m) {
-  if (m.origin === 'bond-length') return [document.createTextNode('Bond length: Ashcroft and Mermin, via ASE (PubChem keeps no 3D record for this molecule).')];
+  // a two-atom molecule drawn at its measured bond length: the value, as many decimals as the source gives, and where from
+  if (m.origin === 'bond-length') return [document.createTextNode(`Bond length: ${m.bondLength.value} Å, measured (equilibrium, re), from NIST CCCBDB, which cites Huber and Herzberg (1979). PubChem keeps no 3D record for this molecule. `),
+    el('a', { href: m.bondLength.url, target: '_blank', rel: 'noopener noreferrer', text: 'Open the CCCBDB page' }, el('span', { class: 'sr', text: ' (opens in a new tab)' }))];
   const what = m.origin === 'pubchem-2d' ? 'Flat drawing' : '3D shape';
   if (!m.cid) return [document.createTextNode(`${what}: PubChem.`)];
-  return [document.createTextNode(`${what}: PubChem, compound ${m.cid}. `), el('a', { href: `https://pubchem.ncbi.nlm.nih.gov/compound/${m.cid}`, target: '_blank', rel: 'noopener noreferrer', text: 'Open its PubChem page' }, el('span', { class: 'sr', text: ' (opens in a new tab)' }))];
+  return [document.createTextNode(`${what}: PubChem, compound ${m.cid}. `), recordLink(`https://pubchem.ncbi.nlm.nih.gov/compound/${m.cid}`, 'Open its PubChem page')];
 }
+
+// PubChem's own words on its computed shapes (https://pubchem.ncbi.nlm.nih.gov/docs/pubchem3d, read 2026-12-04)
+const COMPUTED_SHAPE = 'PubChem computed this shape; it was not measured. PubChem says each computed shape “is not at an energy minimum and may not represent the lowest energetic form in vacuum, solvent, or a binding pocket.” It is one plausible pose: real molecules bend, twist and vibrate all the time.';
+const PUBCHEM_LIMITS = 'PubChem computes a 3D shape only for a compound that “is not too large (<= 50 non-hydrogen atoms), is not too flexible (<= 15 rotatable bonds), consists of only organic elements (H, C, N, O, F, Si, P, S, Cl, Br, and I), has a single covalent unit (i.e., not a salt or a mixture), and contains only atom types recognized by the MMFF94s force field”, so salts and metal compounds are drawn flat.';
+
+/** The record's identity, for a molecule from PubChem: its CID, IUPAC name, InChIKey and when it was fetched. */
+function recordFacts(m) {
+  if (!m.cid || !/^pubchem/.test(m.origin || '')) return [];
+  const got = m.retrieved ? (m.retrievedExact === false ? `on or before ${m.retrieved}` : m.retrieved) : 'not recorded';
+  return [['PubChem CID', String(m.cid)], ['IUPAC name', m.ids?.iupac ? breakable(m.ids.iupac) : 'not retrieved'],
+    ['InChIKey', m.ids?.inchikey ? [el('span', { class: 'key', text: m.ids.inchikey })] : 'not retrieved'], ['Retrieved', got]];
+}
+
+/** One line saying where the picture's data comes from, for the caption of a saved picture. */
+function sourceLine(sel, spec) {
+  if (spec) { const src = sel.type === 'lattice' ? sel.l.source : spec.source; return src && src !== 'ase' ? `Crystal: COD ${src.cod}` : 'Crystal: Ashcroft and Mermin, via ASE'; }
+  const m = sel.type === 'compound' ? sel.model : sel.type === 'element' && sel.view === 'form' && sel.e.form.kind === 'molecule' ? fromArrays(S.compounds[sel.e.form.key]) : null;
+  if (!m) return 'Element data: PubChem periodic table';
+  if (m.origin === 'bond-length') return 'Bond length: NIST CCCBDB';
+  return m.cid ? `PubChem CID ${m.cid}${m.dim === 2 ? ' (flat drawing)' : ' (computed 3D shape)'}` : 'PubChem';
+}
+
+/** "Bonds and angles": measured on the drawing, built only while the disclosure is open (a big molecule has thousands of angles). */
+function drawMeasure() {
+  const box = $('measure'), out = $('measure-body'), sh = S.shown, m = sh?.model;
+  const show = !!m && m.kind === 'structure';
+  box.hidden = !show;
+  if (!show || !box.open) { out.replaceChildren(); return; }
+  const fmt = (v, d) => (Number.isFinite(v) ? v.toLocaleString('en', { minimumFractionDigits: d, maximumFractionDigits: d }) : '—');
+  // short cells ("C1 – N2", "single", "1.093 Å") that never break inside a word; numbers right-aligned under their
+  // headers; past the card's width the table scrolls sideways in its own scroller, a tab stop only while it scrolls
+  const table = (caption, heads, rows) => scroller(caption, el('table', { class: 'mtable' }, el('caption', { text: caption }),
+    el('thead', {}, el('tr', {}, ...heads.map(([h, num]) => el('th', { scope: 'col', class: num ? 'num' : '', text: h })))),
+    el('tbody', {}, ...rows.map(r => el('tr', {}, el('th', { scope: 'row', text: r[0] }), ...r.slice(1).map((c, i) => el('td', { class: heads[i + 1][1] ? 'num' : '', text: c })))))));
+  if (sh.spec) {
+    const found = crystalNeighbours(sh.spec), name = el => S.by[el]?.name || el;
+    const rows = found.flatMap(r => r.shells.map(x => [name(r.el), String(x.n), `${fmt(x.d, 2)} Å`]));
+    const kids = [el('p', { text: `Measured on the crystal as drawn, from its published cell: for an atom deep inside the crystal, how many neighbours it has and how far away they are. Distances within ${SHELL_TOL * 100}% of each other count as one distance. The first row of each atom is its nearest neighbours; how many there are is its coordination number.` }),
+      table('Nearest neighbours', [['Atom'], ['Neighbours', true], ['Distance', true]], rows)];
+    // zinc and cadmium: 6 at the nearest distance and 6 a little further, never "12 nearest neighbours" (CHEM-3)
+    for (const r of found.filter(x => x.shells.length > 1)) {
+      const [a, b] = r.shells;
+      kids.push(el('p', { text: `${name(r.el)} has ${a.n} neighbours at ${fmt(a.d, 2)} Å and ${b.n} at ${fmt(b.d, 2)} Å, ${Math.round((b.d / a.d - 1) * 100)}% further: only the first ${a.n} are its nearest neighbours.` }));
+    }
+    out.replaceChildren(...kids);
+    return;
+  }
+  if (m.dim === 2) { out.replaceChildren(el('p', { text: 'This is a flat drawing laid in space, not a 3D shape, so its bond lengths and angles say nothing about the real molecule. None are measured.' })); return; }
+  const r = measure(m, S.by), bondWord = { 1: 'single', 2: 'double', 3: 'triple', 4: 'aromatic' };
+  const what = m.origin === 'bond-length' ? 'Measured on the drawing, whose one bond is drawn at the experimental bond length from NIST CCCBDB.'
+    : 'Measured on the computed shape from PubChem, not measured in a laboratory.';
+  const names = `Atoms are named by symbol and number, as on the picture: ${nameExample(m, S.by)}. Turn on Labels, then Numbers, to see the names on the picture.`;
+  const kids = [el('p', { text: `${what} ${names}` }), table('Bond lengths', [['Bond'], ['Kind'], ['Length', true]], r.bonds.map(b => [`${b.tag[0]} – ${b.tag[1]}`, bondWord[b.order] || 'other', `${fmt(b.length, m.bondLength ? m.bondLength.digits : 3)} Å`]))];
+  if (r.angles.length) kids.push(table('Angles at atoms with two or more bonds', [['Angle'], ['At'], ['Size', true]], r.angles.map(a => [`${a.tag[0]} – ${a.tag[1]} – ${a.tag[2]}`, a.tag[1], `${fmt(a.degrees, 1)}°`])));
+  else kids.push(el('p', { text: 'No atom here has two bonds, so there are no angles to measure.' }));
+  out.replaceChildren(...kids);
+}
+/** A table in its own sideways scroller (as the periodic table's): named by its caption, a tab stop only while it scrolls. */
+function scroller(caption, table) {
+  const box = el('div', { class: 'scroll-x mscroll', role: 'region', 'aria-label': `${caption}, scrolls sideways when it is wider than the page` }, table);
+  box.dataset.scrollX = '';
+  // while it scrolls, a visible line says so: a table cut at the card's edge ("Lengt", "Siz") looked finished (BUG-098)
+  const cue = el('p', { class: 'hint mcue', text: 'Scroll sideways to see the rest of the table.' });
+  const stop = () => { const wide = box.scrollWidth > box.clientWidth + 1; if (wide) box.tabIndex = 0; else box.removeAttribute('tabindex'); cue.hidden = !wide; };
+  const watch = new ResizeObserver(stop); watch.observe(box); watch.observe(table);   // the table too: a new font widens it, not the box
+  return el('div', {}, cue, box);                                  // above the table: read before its cut columns, not after its last row
+}
+
+/** "Cite this": the citation for what is on screen, from the record's own identifiers. */
+function citeFor() {
+  const sel = S.sel, sh = S.shown, title = sh.title, version = S.version?.version || '';
+  // a copy served from this computer is cited by the repository's address, never the local one (decision 13)
+  const { address, local } = citeAddress(location.href, S.version?.repository || REPO);
+  const base = { title: title[0].toUpperCase() + title.slice(1), address, local, version };
+  if (sh.spec) { const src = sel.type === 'lattice' ? sel.l.source : sh.spec.source; return citeText(src && src !== 'ase' ? { ...base, kind: 'cod', source: src } : { ...base, kind: 'ase' }); }
+  const m = sel.type === 'compound' ? sel.model : sel.type === 'element' && sel.view === 'form' && sel.e.form.kind === 'molecule' ? fromArrays(S.compounds[sel.e.form.key]) : null;
+  if (!m) return citeText({ ...base, kind: 'element' });
+  if (m.origin === 'bond-length') return citeText({ ...base, kind: 'bond', bond: m.bondLength });
+  if (!m.cid) return citeText({ ...base, kind: 'element' });
+  return citeText({ ...base, kind: 'pubchem', cid: m.cid, dim: m.dim, iupac: m.ids?.iupac, inchikey: m.ids?.inchikey, retrieved: m.retrieved, retrievedExact: m.retrievedExact !== false });
+}
+// each address may wrap only after / # = ? & . - (a <wbr>, never an inserted character: Copy citation copies citeFor()'s text)
+function drawCite() { $('cite-text').replaceChildren(...citeFor().map(t => el('p', {}, ...addressBreaks(t).flatMap((piece, i) => (i ? [el('wbr'), text(piece)] : [text(piece)]))))); }
 
 function syncTools() {
   $('style-ball').checked = S.style === 'ball';
   $('style-fill').checked = S.style === 'fill';
   $('labels').setAttribute('aria-pressed', S.labels);
+  $('numbers').setAttribute('aria-pressed', S.numbers);
   $('motion').setAttribute('aria-pressed', S.motion);
 }
 
@@ -740,11 +972,12 @@ function tableMove(cur, key, ctrl) {
     .sort((p, q) => Math.abs(p.row - cur.row) + Math.abs(p.col - cur.col) - (Math.abs(q.row - cur.row) + Math.abs(q.col - cur.col)))[0] || null;
 }
 
-function chip(label, key) {
+/** open: what the chip shows (a lookup of key, or for a record kept from a link, that record by its number). */
+function chip(label, key, open = () => lookup(key, false, false)) {
   const b = el('button', { type: 'button', class: 'chip', text: label });
   b.dataset.key = key;
   // focus stays on the chip; the change is announced
-  b.addEventListener('click', () => byHand(async () => { await lookup(key, false, false); if (S.sel && normalise(S.sel.name || S.sel.l?.key || '') === normalise(key)) announce(`Showing ${label}`); }));
+  b.addEventListener('click', () => byHand(async () => { await open(); if (S.sel && normalise(S.sel.name || S.sel.l?.key || '') === normalise(key)) announce(`Showing ${label}`); }));
   return el('li', {}, b);
 }
 function buildPicks() {
@@ -765,13 +998,16 @@ function buildPicks() {
 }
 /** "Your lookups": the names looked up, newest first. The shelf (and "forget all") shows whenever anything is kept, formula searches included. */
 async function refreshMine() {
-  [S.mine, S.kept] = await Promise.all([store.names(), store.count()]);
+  [S.mine, S.kept] = await Promise.all([store.entries(), store.count()]);
   drawMine();
 }
 function drawMine() {
   $('mine-shelf').hidden = !S.kept && !S.mine.length;
   $('mine').hidden = !S.mine.length;
-  $('mine').replaceChildren(...S.mine.map(n => chip(n, normalise(n))));
+  $('mine').replaceChildren(...S.mine.map(({ key, name }) => {
+    const cid = /^cid:(\d+)$/.exec(key);
+    return cid ? chip(name, normalise(name), () => openRecord(name, +cid[1], false)) : chip(name, normalise(name));
+  }));
   $('mine-only-searches').hidden = !!S.mine.length;
 }
 
@@ -788,25 +1024,69 @@ function wire() {
     catch (err) { console.warn(err); say('Something went wrong with that search. Try again, or reload the page.', 'bad'); }
     finally { work(-1); }
   });
+  // Enter always searches. Safari (WebKit) spends an Enter on closing the list of suggestions (the datalist) when the
+  // typed text matches one, so "water" + Enter did nothing (BUG-061). An Enter whose keydown did not lead to a submit
+  // submits on its keyup, after the browser's own handling (and any suggestion chosen) is done
+  let enterPending = false;
+  $('search').addEventListener('submit', () => { enterPending = false; if (window.molLab) window.molLab.submits++; }, true);
+  $('q').addEventListener('keydown', e => { if (e.key === 'Enter' && !e.isComposing) enterPending = true; });
+  $('q').addEventListener('keyup', e => {
+    if (e.key !== 'Enter' || !enterPending) return;
+    enterPending = false;
+    $('search').querySelector('button[type="submit"]').click();
+  });
   $('q').addEventListener('input', () => {
     clearInvalid();
     if ($('q').value.length >= SEARCH_MAX) say(`Only the first ${SEARCH_MAX} characters are kept in the search box.`, 'bad');
   });
-  $('forget').addEventListener('click', async () => { await store.clear(); await refreshMine(); say('Your lookups were removed from this browser.'); $('q').focus(); });
+  // through byHand like every handler that awaits: the page is busy until focus is in the search box (decision 14)
+  $('forget').addEventListener('click', () => byHand(async () => { await store.clear(); await refreshMine(); say('Your lookups were removed from this browser.'); $('q').focus(); }));
   for (const r of document.querySelectorAll('#views input')) r.addEventListener('change', () => byHand(() => {
     selectElement(S.sel.e, r.value, false); announce(`Showing ${S.sel.e.name.toLowerCase()}, ${r.value === 'atom' ? 'its atom' : 'the pure element'}`);
   }));
-  for (const r of document.querySelectorAll('#styles input')) r.addEventListener('change', () => { S.style = r.value; syncTools(); viewer?.setStyle(S.style); });
+  for (const r of document.querySelectorAll('#styles input')) r.addEventListener('change', () => { S.style = r.value; syncTools(); viewer?.setStyle(S.style); remember(S.place); });
   $('labels').addEventListener('click', () => {
     if ($('labels').getAttribute('aria-disabled') === 'true') { announce($('labels-why').textContent); return; }
-    S.labels = !S.labels; syncTools(); viewer?.setLabels(S.labels);
+    S.labels = !S.labels; if (!S.labels) S.numbers = false;
+    relabel();
   });
+  $('numbers').addEventListener('click', () => { S.numbers = !S.numbers; relabel(); announce(S.numbers ? 'Atom numbers shown' : 'Element symbols shown'); });
+  $('measure').addEventListener('toggle', drawMeasure);
+  $('cite-copy').addEventListener('click', () => byHand(async () => { announce(await copyText(citeFor().join('\n'), $('cite-text')) ? 'Citation copied' : 'Could not copy: the citation is selected, press Ctrl+C or Command+C to copy it'); }));
+  // each share button says what happened on screen as well as to a screen reader (RT-5)
+  $('copy-link').addEventListener('click', () => byHand(async () => {
+    if (await copyText(location.href, null)) { shareSay('Link copied'); return; }
+    const box = $('link-box');
+    box.value = location.href; box.hidden = false; box.focus(); box.select();
+    shareSay('Could not copy the link. It is selected in the box below: press Ctrl+C or Command+C to copy it.', true);
+  }));
+  $('save').addEventListener('click', () => byHand(async () => { shareSay(await savePicture() ? 'Picture saved as a PNG file' : 'The picture could not be saved'); }));
+  const fsBox = $('viewer-box'), fsOK = !!(document.fullscreenEnabled && fsBox.requestFullscreen);
+  $('full').hidden = !fsOK;
+  $('full').addEventListener('click', () => byHand(async () => {
+    try { if (document.fullscreenElement) await document.exitFullscreen(); else await fsBox.requestFullscreen(); }
+    catch (err) { console.warn(err); shareSay('Full screen is not available here'); }
+  }));
+  document.addEventListener('fullscreenchange', () => {
+    const on = document.fullscreenElement === fsBox;
+    $('full').setAttribute('aria-pressed', on); $('full-label').textContent = on ? 'Leave full screen' : 'Full screen';
+    shareSay(on ? 'Full screen. Press Escape or the button to leave.' : 'Full screen closed');
+  });
+  $('builtin').checked = S.builtinOnly; builtinNote(); carryChoice();
+  $('builtin').addEventListener('change', () => byHand(async () => {
+    S.builtinOnly = $('builtin').checked;
+    if (S.builtinOnly) stopRequests();                                // nothing already on its way reaches PubChem (RT-2)
+    S.choiceKept = save('ml-pubchem', S.builtinOnly ? 'off' : 'on');
+    builtinNote(); carryChoice();
+    for (const box of document.querySelectorAll('.record')) fillRecord(box);
+    announce(S.builtinOnly ? 'Built-in only: PubChem switched off' : 'PubChem switched on');
+  }));
   wireMotion();
   $('reset').addEventListener('click', () => viewer?.reset());
   const cellsBy = d => () => {
     const n = Math.min(CELLS_MAX, Math.max(1, S.cells + d));
     if (n === S.cells) { announce(d > 0 ? `${CELLS_MAX} cells wide is the largest block` : '1 cell is the smallest block'); return; }
-    S.cells = n; draw();
+    S.cells = n; draw(); remember(S.place);
   };
   $('cells-less').addEventListener('click', cellsBy(-1));
   $('cells-more').addEventListener('click', cellsBy(1));
@@ -841,4 +1121,60 @@ function wire() {
   themeSel.addEventListener('change', e => { root.dataset.theme = e.target.value; save('ml-theme', e.target.value); });
   fontSel.addEventListener('change', e => { if (e.target.value) root.dataset.font = e.target.value; else delete root.dataset.font; save('ml-font', e.target.value); });
 }
-const save = (k, v) => { try { localStorage.setItem(k, v); } catch { /* storage blocked: the choice lasts for this visit */ } };
+/** Keep a choice in this browser; false when it keeps nothing (storage blocked): the choice then lasts for this visit. */
+function save(k, v) { try { localStorage.setItem(k, v); return true; } catch { return false; } }
+
+/** Labels or numbers changed: the picture keeps its angle, the Numbers button shows only while labels are on a molecule. */
+function relabel() {
+  const m = viewer?.model ?? null, numbered = !!S.shown && S.shown.model.kind === 'structure' && !S.shown.spec;
+  $('numbers').hidden = !numbered || !S.labels || $('labels').getAttribute('aria-disabled') === 'true';
+  syncTools();
+  if (viewer && m) { viewer.numbers = S.numbers && numbered; viewer.setLabels(S.labels && m.kind !== 'atom'); }
+  remember(S.place);
+}
+
+function builtinNote() {
+  $('builtin-note').hidden = !S.builtinOnly;
+  // what the switch promises, exactly: nothing is sent to PubChem. The site's own server still serves the page (T1).
+  $('builtin-note').textContent = S.builtinOnly ? `PubChem is switched off: nothing is sent to PubChem. Elements, crystals, the built-in compounds and your earlier lookups still open; a new name or formula cannot be looked up. Record links to PubChem and the Crystallography Open Database show as plain text. This site’s own server still serves the page.${S.choiceKept ? '' : ' This browser does not keep the choice, so the address carries it (?pubchem=off): reload or bookmark this address to keep it.'}` : '';
+}
+/** The result of Copy link, Save picture or Full screen, shown beside the buttons and announced (RT-5). keepBox: the link box stays. */
+function shareSay(t, keepBox = false) {
+  const p = $('share-status');
+  p.textContent = t; p.hidden = !t;
+  if (!keepBox) $('link-box').hidden = true;
+  if (t) announce(t);
+}
+
+/** Copy text: the clipboard when the browser allows it, else the text in box is selected for the person to copy. */
+async function copyText(t, box) {
+  try { await navigator.clipboard.writeText(t); return true; } catch (err) { console.warn('Clipboard refused:', err); }
+  if (box) { const r = document.createRange(); r.selectNodeContents(box); const sel = getSelection(); sel.removeAllRanges(); sel.addRange(r); }
+  return false;
+}
+
+/**
+ * Save the picture as a PNG: the 3D picture drawn again on white (as for printing), with a strip under it naming what it
+ * is, its formula, where the data comes from, and which Molecule Lab drew it. Returns false when there is no picture.
+ */
+async function savePicture() {
+  const W = 1200, H = 900, url = viewer?.snapshot(W / 2, H / 2);
+  if (!url) return false;
+  const img = new Image(); img.src = url; await img.decode();
+  const lines = captionLines({ title: cap(S.shown.title), formula: S.shown.formula, source: S.shown.source, version: S.version?.version || '' });
+  const strip = 40 + lines.length * 40, c = document.createElement('canvas'); c.width = W; c.height = H + strip;
+  const g = c.getContext('2d');
+  g.fillStyle = '#ffffff'; g.fillRect(0, 0, c.width, c.height);
+  g.drawImage(img, 0, 0, W, H);
+  g.fillStyle = '#1c1020'; g.fillRect(0, H, W, 2);
+  g.textBaseline = 'top';
+  lines.forEach((t, i) => { g.font = `${i ? 400 : 700} ${i ? 24 : 30}px system-ui, sans-serif`; g.fillText(t, 32, H + 22 + i * 40, W - 64); });
+  const blob = await new Promise(r => c.toBlob(r, 'image/png'));
+  if (!blob) return false;
+  const name = pictureName(S.shown.title);
+  if (window.molLab) window.molLab.picture = { lines, width: c.width, height: c.height, strip, bytes: blob.size, name };
+  const a = el('a', { href: URL.createObjectURL(blob), download: name });
+  document.body.append(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+  return true;
+}

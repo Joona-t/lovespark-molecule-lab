@@ -18,11 +18,17 @@ Sources (see CREDITS.md):
               discovery years, phase facts Wikipedia, LANL, ITS-90 (discovery.json, phase_notes.json)
               crystal classes              Wikipedia "Periodic table (crystal structure)" (structure_classes.json)
               element order for formulas   IUPAC Red Book 2005, Table VI (element_sequence.json)
-  crystals    COD records (tools/cache/cod-<id>.cif, CC0; chosen by the rule in tools/reference/crystals.json), and
+  crystals    COD records (tools/cache/cod-<id>.cif, each with the notice COD puts in it; chosen by the rule in
+              tools/reference/crystals.json), and
               ASE reference_states (Ashcroft & Mermin, tools/ase_reference_states.json) where the drawn cell's density
               is within 3% of the listed density
   ion sizes   Shannon 1976, via the Imperial College database (ionic_radii.json)
-  molecules   PubChem computed 3D conformers, PUG REST .../compound/name/<name>/SDF?record_type=3d
+  molecules   PubChem computed 3D conformers, PUG REST .../compound/name/<name>/SDF?record_type=3d, and for all of them
+              together one property request, .../compound/cid/<cid,cid,...>/property/IUPACName,InChIKey/JSON;
+              H2 and F2, which have no PubChem 3D record, at the experimental bond length NIST CCCBDB gives
+              (tools/reference/geometry.json, from Huber and Herzberg 1979)
+  version     data/version.json: package.json's version and the "built" stamp, shown in the page's footer, and the
+              repository's address from package.json (the citation's address when the page is run locally)
 
 Only the standard library is used. PubChem asks for at most 5 requests a second; this script stays under 3.
 """
@@ -131,7 +137,7 @@ def get(url, cache_name):
     if OFFLINE:
         sys.exit(f"offline and not cached: {cache_name}")
     time.sleep(0.35)
-    req = urllib.request.Request(url, headers={"User-Agent": "molecule-lab-data-build/0.2"})
+    req = urllib.request.Request(url, headers={"User-Agent": "molecule-lab-data-build/0.4"})
     try:
         with urllib.request.urlopen(req, timeout=40) as r:
             t = r.read().decode()
@@ -550,13 +556,21 @@ def build_library():
         slug = re.sub(r"[^a-z0-9]+", "-", (ask or key).lower()).strip("-")
         sdf = get(f"{PUG}/compound/name/{q}/SDF?record_type=3d", f"3d-{slug}.sdf")
         if sdf is None:
-            # PubChem keeps no 3D conformer for H2 or F2: build the pair from the measured bond length instead
+            # PubChem keeps no 3D conformer for H2 or F2: build the pair from the experimental bond length CCCBDB gives
+            # (tools/reference/geometry.json, read by tools/geometry_check.py --fetch), with that value's own digits
             sym = {v: k for k, v in ELEMENT_MOLECULES.items()}.get(key)
-            ref = ASE["states"][ASE["symbols"].index(sym)] if sym else None
-            if ref and ref.get("symmetry") == "diatom":
-                d = ref["d"]
+            exp = GEOMETRY.get("diatomics", {}).get(key)
+            if sym and exp:
+                row = next(r for r in exp["coordinates"] if r["name"].startswith("r"))
+                assert row["name"] == f"r{sym}{sym}", (key, row["name"])
+                USED.append(exp["retrieved"])
+                d = float(row["value"])
+                ref_text = exp["references"].get(row.get("ref"), row.get("ref"))
                 lib[key] = {"name": key, "asked": ask or key, "formula": formula, "cid": None, "dim": 3, "origin": "bond-length",
-                            "atoms": [[sym, -d / 2, 0, 0], [sym, d / 2, 0, 0]], "bonds": [[0, 1, 1]]}
+                            "atoms": [[sym, -d / 2, 0, 0], [sym, d / 2, 0, 0]], "bonds": [[0, 1, 1]],
+                            "bondLength": {"value": row["value"], "digits": len(row["value"].split(".")[1]), "kind": row.get("comment"),
+                                           "source": "NIST CCCBDB (Computational Chemistry Comparison and Benchmark Database, NIST Standard Reference Database 101, Release 22, May 2022), doi:10.18434/T47C7Z",
+                                           "reference": ref_text, "url": exp["url"], "retrieved": exp["retrieved"]}}
             else:
                 missing.append(key)
             continue
@@ -567,14 +581,27 @@ def build_library():
         for a in atoms:
             have[a[0]] = have.get(a[0], 0) + 1
         assert counts_of(formula) == have, (key, formula, have)
+        entry = MANIFEST_DATA["files"][f"3d-{slug}.sdf"]
         lib[key] = {"name": key, "asked": ask or key, "formula": formula, "cid": cid, "dim": 3, "origin": "pubchem-3d",
-                    "atoms": atoms, "bonds": bonds, **extras}
+                    "retrieved": retrieved(entry), "retrievedExact": "retrieved" in entry, "atoms": atoms, "bonds": bonds, **extras}
+    # the IUPAC name and InChIKey of every built-in that has a PubChem record: one request for all of them (0.4.0)
+    cids = sorted({c["cid"] for c in lib.values() if c["cid"]})
+    props = json.loads(get(f"{PUG}/compound/cid/{','.join(map(str, cids))}/property/IUPACName,InChIKey/JSON", "properties-builtins.json"))
+    by_cid = {row["CID"]: row for row in props["PropertyTable"]["Properties"]}
+    lacking = [cid for cid in cids if cid not in by_cid]
+    assert not lacking, f"tools/cache/properties-builtins.json has no row for CIDs {lacking}: remove it (and its MANIFEST entry) and fetch again"
+    for c in lib.values():
+        if c["cid"]:
+            row = by_cid[c["cid"]]
+            assert re.fullmatch(r"[A-Z]{14}-[A-Z]{10}-[A-Z]", row["InChIKey"]), (c["name"], row["InChIKey"])
+            c["ids"] = {"iupac": row.get("IUPACName"), "inchikey": row["InChIKey"]}
     return lib, missing
 
 
 ELEMENT_CONFIG = {}
 MANIFEST_DATA = load_manifest()
 ASE = json.loads((ROOT / "tools" / "ase_reference_states.json").read_text())
+GEOMETRY = json.loads((REF / "geometry.json").read_text())         # CCCBDB experimental geometries (tools/geometry_check.py)
 
 if __name__ == "__main__":
     library, missing = build_library()
@@ -589,7 +616,14 @@ if __name__ == "__main__":
     stamp = max(USED)                                               # from the manifest and the reference files, never today's date
     (DATA / "elements.json").write_text(json.dumps({"source": "PubChem periodic table, corrected from CIAAW 2024, NIST ASD, Jmol, Wikipedia and LANL (tools/reference/); crystals from COD records or ASE reference_states (Ashcroft & Mermin)", "built": stamp, "elements": elements}, separators=(",", ":"), ensure_ascii=False))
     (DATA / "library.json").write_text(json.dumps({"source": "PubChem computed 3D conformers (PUG REST)", "built": stamp, "order": [k for k, _, _ in LIBRARY if k in library], "compounds": library}, separators=(",", ":"), ensure_ascii=False))
-    (DATA / "lattices.json").write_text(json.dumps({"source": "Cells from COD records (CC0), each citing its paper; ion sizes from Shannon 1976", "built": stamp, "lattices": lattices}, separators=(",", ":"), ensure_ascii=False))
+    # the version the page shows in its footer, the day of its data, and the repository's address (the page's "Cite this"
+    # gives it instead of a local address when the page is run locally): one file, checked against package.json by
+    # tools/check_docs.py
+    pkg = json.loads((ROOT / "package.json").read_text())
+    repo = re.sub(r"^git\+|\.git$", "", pkg["repository"]["url"])
+    assert re.fullmatch(r"https://github\.com/[\w.-]+/[\w.-]+", repo), f"package.json repository.url gives {repo!r}, not a GitHub address"
+    (DATA / "version.json").write_text(json.dumps({"version": pkg["version"], "data": stamp, "repository": repo}) + "\n")
+    (DATA / "lattices.json").write_text(json.dumps({"source": "Cells from COD records, each under the notice in its file and citing its paper; ion sizes from Shannon 1976", "built": stamp, "lattices": lattices}, separators=(",", ":"), ensure_ascii=False))
     from collections import Counter
     kinds = Counter(e["form"]["kind"] + (":" + e["form"].get("type", e["form"].get("crystal", e["form"].get("why", ""))) if e["form"]["kind"] in ("lattice", "none") else "") for e in elements)
     print(f"elements {len(elements)}  library {len(library)}  lattices {len(lattices)}")

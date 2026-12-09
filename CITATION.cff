@@ -1,0 +1,19 @@
+cff-version: 1.2.0
+message: "If you use Molecule Lab, please cite it as below. For the chemistry itself, cite the sources the page names in its Cite this box and in credits.html."
+title: "Molecule Lab"
+abstract: "A free, open-source web page that shows the elements, crystals and molecules in 3D, from PubChem and the Crystallography Open Database, usable without a mouse, without colour and without sight of the picture."
+type: software
+authors:
+  - given-names: Joona
+    family-names: Tyrninoksa
+  - name: Claude
+license: MIT
+repository-code: "https://github.com/Joona-t/lovespark-molecule-lab"
+version: 0.4.0
+date-released: 2026-12-04
+keywords:
+  - chemistry
+  - education
+  - molecules
+  - crystals
+  - accessibility

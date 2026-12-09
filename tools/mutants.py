@@ -1,22 +1,39 @@
 #!/usr/bin/env python3
 """Mutation gate: do the unit tests and the layout check tell right from wrong?
 
-    python3.13 tools/mutants.py              # every mutant; exit 1 if any survives
-    python3.13 tools/mutants.py A3 V5        # only these
-    python3.13 tools/mutants.py --jobs 4     # mutants at a time (default: half the CPU count; --jobs 1 is one after another)
+    python3.13 tools/mutants.py                      # every mutant; exit 1 if any survives or any run is an ERROR
+    python3.13 tools/mutants.py A3 V5                # only these
+    python3.13 tools/mutants.py --jobs 4             # mutants at a time (default: half the CPU count; --jobs 1 is one after another)
+    python3.13 tools/mutants.py --no-map             # ignore the kill map: every mutant through the full runs
+    python3.13 tools/mutants.py --layout-timeout 600 # the cap in seconds on each of a mutant's layout runs (not the baseline's)
 
 Each mutant is one small, plausible mistake in the app (a flipped sign, a removed guard, a wrong count). For each, a
 temporary copy of the repo is made (never the working tree), the mistake is put in, and the unit tests run; if they
 pass, the layout check runs in --smoke --fail-fast mode (one theme, one font, one size, every state). A mutant is
-killed when either fails, and survives when both pass. A mutant whose original text is no longer in its file is an
-error, not a pass: the list must be updated with the code, so it cannot rot silently.
+killed when either reports a failed assertion, and survives when both pass. A mutant whose original text is no longer in
+its file is an error, not a pass: the list must be updated with the code, so it cannot rot silently.
+
+A kill is a failed assertion and nothing else (0.4.0, CHK-5): unit tests that ended with exit 1 and at least one failing
+test, or a layout run that ended with exit 1, "LAYOUT FAIL" and at least one "FAIL " line. A run that timed out (124), a
+browser that could not start (exit 3), a crash, or output without its verdict line is an ERROR: it names the mutant and
+fails the gate, and is never counted as a kill.
+
+The kill map (tools/mutants-killmap.json, committed; 0.4.0, decision 15) records for each mutant what killed it last
+time: a unit test file ("unit:tests/chem.test.mjs") or a page state ("state:NAME", run with the layout check's
+--only-state, which also runs the states it continues from, in a fresh browser context). That one is run first, and a
+mutant it kills is killed. A mutant it does not kill falls through to the full unit tests and the full smoke run, exactly
+as without the map, and the map is updated. The map can only cost time, never report a kill that did not happen: every
+unit test file passes on the unmutated copy (the baseline runs them all), and every state in the map is run on the
+unmutated copy before any mutant; a state that does not pass there is not used this run. So a quick kill is always an
+assertion that holds on the unmutated code and fails on the mutant.
 
 Before any mutant, the unmutated copy must pass both, or the gate stops (a red baseline would kill every mutant).
 The copy is made under the system's temporary folder (set TMPDIR to choose it) and removed at the end. With --jobs N,
 N copies are made and N mutants run at once, each in its own copy with its own browser and local server; results are
-printed in the order of the list, whatever order they finish in.
+printed in the order of the list, whatever order they finish in. Runs on Windows too (PowerShell, Python 3.11): files
+are read and written as UTF-8 bytes, child output is decoded as UTF-8, and nothing here uses a POSIX signal or path.
 """
-import glob, os, queue, shutil, subprocess, sys, tempfile, time
+import glob, json, os, queue, re, shutil, subprocess, sys, tempfile, time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
@@ -26,7 +43,7 @@ PY = sys.executable
 # id, file, exact original text, replacement, how many times the original appears (all are replaced), what it breaks
 MUTANTS = [
     # the audit's 14 (2026-12-04, at 0babd9d; texts updated to the 0.1.2 code)
-    ("A1", "src/app.js", "turn !== S.turn", "false", 5, "every stale-answer guard removed"),
+    ("A1", "src/app.js", "turn !== S.turn", "false", 8, "every stale-answer guard removed"),
     ("A2", "src/app.js", "if (found.list.length) { await store.put(key, hill, found);", "if (!found.list.length) { await store.put(key, hill, found);", 1, "formula searches never kept"),
     ("A3", "src/app.js", "if (drawn !== C.hill) return {", "if (false) return {", 1, "a drawing of other atoms is shown (BUG-013)"),
     ("A4", "src/chem.js", "const x = k - 273.15", "const x = k + 273.15", 1, "Celsius off by 546 degrees"),
@@ -48,14 +65,14 @@ MUTANTS = [
     ("N5", "src/chem.js", " || !known.has(a.el)) throw", ") throw", 1, "SDF element symbol not checked"),
     ("N6", "src/chem.js", "if (![a.x, a.y, a.z].every(Number.isFinite))", "if (false)", 1, "SDF coordinates not checked"),
     ("N7", "src/app.js", "if (!S.sel) {", "if (true) {", 1, "every link without e, f or c replaces the selection with water"),
-    ("N8", "src/app.js", "{ signal: AbortSignal.timeout(timeoutMs) }", "{}", 1, "no request timeout"),
+    ("N8", "src/app.js", "timer = setTimeout(() => { timedOut = true; ctl.abort(); }, timeoutMs);", "timer = setTimeout(() => { timedOut = true; }, timeoutMs);", 1, "no request timeout"),
     ("N9", "src/app.js", "if (res.status === 503 && attempt < retries)", "if (false)", 1, "no retry when PubChem is busy"),
     ("N10", "src/app.js", "if (!inflight.has(url)) inflight.set(", "inflight.set(", 1, "identical requests not shared"),
     ("N11", "src/app.js", "order = onward ?", "order = false ?", 1, "one candidate without a drawing hides the others"),
     ("N12", "src/app.js", "$('mine-shelf').hidden = !S.kept && !S.mine.length;", "$('mine-shelf').hidden = !S.mine.length;", 1, "formula searches can never be forgotten"),
     ("N13", "src/store.js", "if (c.value?.v !== SCHEMA) c.delete();", "", 1, "rows of an older schema kept"),
     ("N14", "src/store.js", "    check(row.model);\n", "", 1, "stored models not checked on reading"),
-    ("N15", "src/viewer.js", "if (o.isSprite) { drawn.labels++; return; }", "if (o.isSprite) return;", 1, "stats: labels not counted"),
+    ("N15", "src/viewer.js", "if (o.isSprite) { drawn.labels++; if", "if (o.isSprite) { if", 1, "stats: labels not counted"),
     ("N16", "src/viewer.js", "if (same(c, i, proton)) { drawn.protons++;", "if (same(c, i, proton)) { drawn.neutrons++;", 1, "stats: protons counted as neutrons"),
     # 0.2.0 (change-set B): the science and data fixes
     ("B1", "src/chem.js", "neutrons: e.isotope.A - e.z", "neutrons: Math.round(e.mass) - e.z", 1, "neutrons from the rounded average mass again (BUG-026)"),
@@ -95,104 +112,290 @@ MUTANTS = [
     ("C19", "src/app.js", "onLost: lost => { $('lost').hidden = !lost; }", "onLost: () => {}", 1, "a lost picture is not explained (B14)"),
     ("C20", "src/app.js", "$('labels').setAttribute('aria-disabled', tooMany);", "", 1, "Labels above 400 atoms does nothing and does not say why (B19)"),
     ("C21", "src/app.js", "const work = d => { working += d;", "const work = d => { working = 0;", 1, "the page never says it is working, so the check's wait after a click is a race (BUG-049)"),
+    # change-set D (0.4.0): the address, the citation, the measurement, sharing, Built-in only, offline, touch
+    ("D1", "src/share.js", "if (cells > 1 && cells <= CELLS_MAX) h.set('b'", "if (cells > 1) h.set('b'", 1, "a link carries a block size the page cannot draw"),
+    ("D2", "src/share.js", "if (what.dim !== 2) lines.push(PUBCHEM3D_PAPER);", "lines.push(PUBCHEM3D_PAPER);", 1, "a flat drawing is cited as a PubChem3D shape"),
+    ("D3", "src/share.js", "`Retrieved ${exact ? '' : 'on or before '}${date}.`", "`Retrieved ${date}.`", 1, "a retrieval date the build only bounds is cited as exact"),
+    ("D4", "src/chem.js", "const many = kinds.get(k) > 1;", "const many = kinds.get(k) >= 1;", 1, "the table numbers atoms the description does not (\"oxygen 1\")"),
+    ("D5", "src/chem.js", "degrees: (Math.acos(Math.max(-1, Math.min(1, cos))) * 180) / Math.PI", "degrees: (Math.asin(Math.max(-1, Math.min(1, cos))) * 180) / Math.PI", 1, "every bond angle wrong"),
+    ("D6", "src/chem.js", "lengths[b.a].push(d); lengths[b.b].push(d);", "lengths[b.a].push(d);", 1, "a crystal's coordination number counted from one end of each bond"),
+    ("D7", "src/app.js", "S.cells = S.linkCells; S.linkCells = 1;", "S.cells = 1; S.linkCells = 1;", 2, "a shared link's block size is lost (BUG-056)"),
+    ("D8", "src/app.js", "    S.builtinOnly = $('builtin').checked;\n", "    S.builtinOnly = false;\n", 1, "Built-in only still sends requests to PubChem: the switch is not read (builtin-stops-held)"),
+    ("D9", "src/viewer.js", "canvas.style.touchAction = 'pan-y';", "", 1, "one finger on the picture does not scroll the page (BUG-050)"),
+    ("D10", "src/app.js", "if (model.cid) model.ids = await identifiers(model.cid);", "", 1, "a looked-up molecule shows no IUPAC name or InChIKey"),
+    ("D11", "sw.js", "if (hit) return hit;", "", 1, "the offline copy is kept but never used (BUG-054)"),
+    ("D12", "src/app.js", "g.fillText(t, 32, H + 22 + i * 40, W - 64);", "", 1, "a saved picture's caption strip is blank"),
+    ("D13", "src/app.js", "$('search').addEventListener('submit', () => { enterPending = false;", "$('search').addEventListener('submit', () => {", 1, "one Enter searches twice (BUG-061's fix without its guard)"),
+    ("D14", "sw.js", "'src/floor.js', 'src/page.js',", "'src/floor.js',", 1, "the offline copy leaves out the statement pages' script (BUG-066)"),
+    # the 0.4.0 fix round: each a defect the review found, put back (integration pass). The page state named in each
+    # comment is the one written to catch it; the kill map records what actually did
+    ("F1", "src/app.js", "    if (S.builtinOnly) throw new SwitchedOff();                       // checked before every attempt, retries included\n", "", 1, "a retry waiting when Built-in only is turned on is still sent (builtin-stops-retry)"),
+    ("F2", "src/app.js", "if (S.builtinOnly) stopRequests();", "if (false) stopRequests();", 1, "Built-in only does not stop a lookup already on its way (builtin-stops-held)"),
+    ("F3", "src/app.js", "const own = moleculeFormula(m, S.by);", "const own = S.comp ? { parts: [...S.comp.shown.matchAll(/([A-Z][a-z]?)(\\d*)/g)].map(x => ({ el: x[1], n: +(x[2] || 1) })), label: 'Formula' } : moleculeFormula(m, S.by);", 1, "the typed CH3OCH3 shown as ethanol's formula (isomer-formula-ethanol)"),
+    ("F4", "src/app.js", "await store.put(recordKey(cid), title, model);", "await store.put(normalise(name), name, model);", 1, "a link's name kept as the record's name (link-name-not-stored)"),
+    ("F5", "src/app.js", "box.replaceChildren(...(S.builtinOnly", "box.replaceChildren(...(false", 1, "record links stay links with Built-in only on (builtin-record-links)"),
+    ("F6", "src/app.js", "a.setAttribute('href', withChoice(h, S.builtinOnly));", "a.setAttribute('href', h);", 1, "?pubchem=off lost on the links to the statement pages (builtin-carried)"),
+    ("F7", "src/chem.js", "if (last && d <= last.d * (1 + SHELL_TOL)) last.n++", "if (last) last.n++", 1, "zinc's two neighbour shells counted as one of 12 (zinc-shells)"),
+    ("F8", "src/chem.js", "if (pairs.has(pair)) throw", "if (false) throw", 1, "a bond listed twice passes the model check (unit test)"),
+    ("F9", "src/share.js", "if (v != null && v.length > NAME_MAX)", "if (false)", 1, "a 401-character name in a link is looked up (link-too-long)"),
+    ("F10", "src/viewer.js", "sp.visible = !hidden;", "sp.visible = true;", 1, "labels of hidden atoms show through (labels-fill-phone)"),
+    ("F11", "src/viewer.js", "export const LABEL_MIN_PX = 32;", "export const LABEL_MIN_PX = 0;", 1, "atom numbers 14 px across on a phone (labels-numbers-phone)"),
+    ("F33", "src/app.js", "if (wide) box.tabIndex = 0; else box.removeAttribute('tabindex');", "box.removeAttribute('tabindex');", 1, "a Bonds table that scrolls sideways cannot be reached from the keyboard (table-scroll-cue; zoom-200 before BUG-098 made the tables fit at 320 px)"),
+    ("F34", "src/floor.js", "if (pt && pt.parentNode) pt.parentNode.hidden = true;", "", 1, "a page that could not start still shows the empty periodic table (floor)"),
+    ("F35", "src/store.js", "return kept.filter(r => !(r.key.startsWith('cid:') && typed.has(r.model?.cid)))", "return kept.filter(r => true)", 1, "a record opened from a link listed again beside the typed lookup of the same compound (every state)"),
+    ("F36", "src/app.js", "const joins = shells.length > 1", "const joins = false && shells.length > 1", 1, "zinc's note says its sticks join nearest neighbours while they join two distances (zinc-shells)"),
+    # the screenshot readers' second pass (BUG-098..105): each defect a reader saw on a screenshot, put back
+    ("F37", "styles.css", "  .mtable th, .mtable td { padding-left: 4px; padding-right: 4px; }\n  .mtable :is(th, td):first-child { padding-left: 0; } .mtable :is(th, td):last-child { padding-right: 0; }\n", "", 1, "the Bonds tables 27 px too wide at 320 px in OpenDyslexic, cut at the card's edge (reflow-320-wide-font)"),
+    ("F38", "src/app.js", "cue.hidden = !wide;", "cue.hidden = true;", 1, "a table cut at the card's edge says nothing about scrolling (table-scroll-cue)"),
+    ("F39", "src/app.js", "const ionName = s => (salt && sel.type === 'lattice' ? cap(sel.l.ionNames[sel.l.ions.indexOf(s)]) : null);", "const ionName = s => null;", 1, "the salt legend says chlorine ions, not chloride ions (cite-crystal)"),
+    ("F40", "src/app.js", "${nameExample(m, S.by)}", "C1 is carbon 1 in the description above", 1, "the naming example names carbon on F2, H2 and water (bond-length-f2)"),
+    ("F41", "src/floor.js", "document.documentElement.setAttribute('data-floor', '');", "", 1, "a page that could not start shows an empty Facts card and version bar (floor)"),
+    ("F42", "src/app.js", "...addressBreaks(t).flatMap((piece, i) => (i ? [el('wbr'), text(piece)] : [text(piece)]))", "text(t)", 1, "a citation address breaks inside a word on a phone (cite-phone)"),
+    ("F43", "src/share.js", "return [0, ...cuts].map((at, k) => line.slice(at, cuts[k] ?? line.length));", "return [0, ...cuts].map((at, k) => line.slice(at, cuts[k] ?? line.length) + (k < cuts.length ? '\\u200b' : ''));", 1, "a zero-width space put into the citation's address pieces (unit test)"),
+    ("F44", "src/viewer.js", "g.fillStyle = LABEL_BADGE; g.beginPath(); if (g.roundRect) g.roundRect(64 - w / 2, 66 - h / 2, w, h, 16); else g.rect(64 - w / 2, 66 - h / 2, w, h); g.fill();", "", 1, "atom labels without their badge: white letters on white hydrogens (labels-fill-phone)"),
+    ("F45", "src/chem.js", "return { parts: written, label: formulaText(written) === formulaText(d.parts) ? label : 'Formula' };", "return { parts: written, label: 'Formula' };", 1, "ethanol's C2H6O says Formula, dimethyl ether's Formula (Hill order) (isomer-formula-ethanol)"),
+    ("F46", "styles.css", "  .search input { padding-left: 10px; padding-right: 10px; }\n", "", 1, "the search box's example cut to \"C2H6O, salt, iro\" at 320 px (reflow-320-wide-font)"),
+    ("F12", "styles.css", "white-space: nowrap; overflow-wrap: normal; word-break: normal; vertical-align: top; }", "white-space: normal; overflow-wrap: anywhere; word-break: normal; vertical-align: top; }", 1, "table cells break words at 320 px (reflow-320-wide-font)"),
+    ("F13", "src/glyph-field.js", "if (navigator.webdriver) window.molLabField = stats;", "window.molLabField = stats;", 1, "a test-only global for every visitor (unit test)"),
+    ("F14", "src/app.js", "S.choiceKept = save('ml-pubchem', S.builtinOnly ? 'off' : 'on');", "S.choiceKept = true;", 1, "Built-in only not kept: a link without ?pubchem=off turns lookups back on (builtin-link-keeps-off)"),
+    ("F15", "src/floor.js", "if (f) f.hidden = false;", "", 1, "a browser below the floor gets no message (floor)"),
+    ("F16", "sw.js", "keys.filter(k => k.startsWith('molecule-lab-') && k !== CACHE)", "keys.filter(k => false)", 1, "an older version's offline copy is never deleted (offline extra)"),
+    ("F17", "src/app.js", "function drawCite() {", "function drawCite() { $('cite').hidden = !!S.shown.spec;", 1, "Cite this hidden for every crystal, CHK-1's mutant (cite-crystal)"),
+    ("F18", "src/app.js", "fmt(b.length, m.bondLength ? m.bondLength.digits : 3)", "fmt(b.length, m.bondLength ? 2 : 3)", 1, "a measured bond length shown with fewer decimals than its source (bond-length-h2)"),
+    ("F19", "src/app.js", ", bondLength: c.bondLength || null };", " };", 1, "the bond length's source not carried to the page (bond-length-h2)"),
+    ("F20", "src/share.js", "lines.push(`Bond length ${b.value} Å (${b.kind === 're' ? 'equilibrium, re' : b.kind}): ${b.source}. URL: ${b.url}. Retrieved ${b.retrieved}.`);", "lines.push('Bond length: Ashcroft and Mermin, Solid State Physics (1976), as given in the reference states of ASE, the Atomic Simulation Environment.');", 1, "H2 and F2 cited to Ashcroft and Mermin again (unit test)"),
+    ("F21", "src/app.js", ", and contains only atom types recognized by the MMFF94s force field”", "”", 1, "PubChem's 3D limits quoted in part (flat-why)"),
+    ("F22", "src/app.js", "{ S.choiceKept = save('ml-pubchem', 'off'); return true; }", "{ save('ml-pubchem', 'off'); return true; }", 1, "with storage blocked, the page claims to keep the choice (builtin-storage-blocked)"),
+    ("F23", "src/app.js", "const here = location.pathname + location.search + location.hash", "const here = location.pathname.split('/').pop() + location.search + location.hash", 1, "turning Built-in only off leaves ?pubchem=off in the address (builtin-switched-off)"),
+    ("F24", "src/app.js", "if (await copyText(location.href, null)) { shareSay('Link copied'); return; }", "if (await copyText(location.href, null)) { announce('Link copied'); return; }", 1, "Copy link answers only a screen reader (copy-link)"),
+    ("F25", "src/app.js", "box.value = location.href; box.hidden = false; box.focus(); box.select();", "box.value = location.href; box.hidden = false;", 1, "a refused clipboard leaves the link unselected (copy-link-refused)"),
+    ("F26", "src/app.js", "catch (err) { console.warn(err); shareSay('Full screen is not available here'); }", "catch (err) { console.warn(err); }", 1, "a refused full screen says nothing (full-screen-refused)"),
+    ("F27", "src/app.js", "shareSay(await savePicture() ? 'Picture saved as a PNG file'", "announce(await savePicture() ? 'Picture saved as a PNG file'", 1, "Save picture answers only a screen reader (save-picture)"),
+    ("F28", "src/share.js", "return local ? { address: repo, local: true }", "return false ? { address: repo, local: true }", 1, "a copy run locally cites 127.0.0.1 (cite-pubchem)"),
+    ("F29", "src/app.js", "const title = model.ids?.title || `PubChem compound ${cid}`;", "const title = name;", 1, "a link shows its record under the link's name (link-cid)"),
+    ("F30", "src/app.js", "try { return localStorage.getItem('ml-pubchem') === 'off'; }", "try { return false; }", 1, "the kept choice is never read (builtin-link-keeps-off)"),
+    ("F31", "src/page.js", "if (off || stored === 'off') {", "if (false) {", 1, "a statement page drops ?pubchem=off from its links (builtin-carried)"),
+    ("F32", "styles.css", ".prefs { width: 100%; flex-wrap: wrap; } .pref { flex: 1 1 auto; }", ".prefs { width: 100%; } .pref { flex: 1 1 0; }", 1, "the theme menu cuts off its choice on a phone (menus-narrow)"),
     ("B15", "tools/crystal.py", "math.sqrt(3) / 2 * a * a * a * c_over_a", "a * a * a * c_over_a", 1, "hcp cell volume wrong: the density assertion must stop the build"),
     ("B16", "tools/build_data.py", "row = min(rows, key=lambda r: (abs(ROMAN[r[\"cn\"]] - want), ROMAN[r[\"cn\"]]))", "row = rows[0]", 1, "ionic radius for the wrong coordination number"),
 ]
 IGNORE = shutil.ignore_patterns(".git", "research", "node_modules", "__pycache__", ".DS_Store")
 
 
+KILLMAP = ROOT / "tools" / "mutants-killmap.json"
+LAYOUT_TIMEOUT = 600                                   # seconds for each of a mutant's layout runs (--layout-timeout)
+UNIT_TIMEOUT = 120
+ENV = {**os.environ, "PYTHONIOENCODING": "utf-8"}       # the child's output is UTF-8 on every platform
+
+
 def run(cmd, cwd, timeout):
+    """(exit code, output). 124 when the cap was reached: never a verdict, the caller makes it an ERROR."""
     try:
-        r = subprocess.run(cmd, cwd=cwd, capture_output=True, text=True, timeout=timeout)
-        return r.returncode, r.stdout + r.stderr
+        r = subprocess.run(cmd, cwd=cwd, capture_output=True, timeout=timeout, env=ENV)
+        return r.returncode, (r.stdout + r.stderr).decode("utf-8", "replace")
     except subprocess.TimeoutExpired:
         return 124, f"timed out after {timeout} s"
 
 
-def gates(copy, build=False):
-    """(unit tests passed, layout passed or None if not run, the last line of the deciding run). build: rebuild data/
-    from the copy's tools first, for a mutant in the build; a build that stops on one of its assertions kills it."""
+def last(out):
+    lines = [l for l in out.strip().splitlines() if l.strip()]
+    return lines[-1] if lines else "(no output)"
+
+
+def unit_verdict(rc, out):
+    """("pass" | "killed" | "error", the line that says why, the first failing test file or None). Killed only on exit 1
+    with a failing test reported by node's test runner."""
+    fails = re.search(r"^(?:ℹ|#) fail (\d+)\s*$", out, re.M)
+    if rc == 0 and fails and fails.group(1) == "0":
+        return "pass", "", None
+    if rc == 1 and fails and int(fails.group(1)) > 0:
+        where = re.search(r"^test at (.+?):\d+:\d+\s*$", out, re.M)
+        names = [l for l in out.splitlines() if l.startswith("✖") and "failing tests" not in l]
+        return "killed", f"unit tests: {names[0] if names else fails.group(0)}", ("tests/" + Path(where.group(1).replace("\\", "/")).name) if where else None
+    return "error", f"unit tests: exit {rc}: {last(out)}", None
+
+
+def layout_verdict(rc, out, only=None):
+    """("pass" | "killed" | "error", why, the state that failed or None). Killed only on exit 1 with "LAYOUT FAIL" and at
+    least one "FAIL " line (and, for an --only-state run, that state's own "ONLY NAME: fail" line)."""
+    fails = [l for l in out.splitlines() if l.startswith("FAIL ")]
+    verdict = re.search(r"^LAYOUT (OK|FAIL): ", out, re.M)
+    mark = re.search(rf"^ONLY {re.escape(only)}: (\w+)$", out, re.M) if only else None
+    if rc == 0 and verdict and verdict.group(1) == "OK" and not fails and (not only or (mark and mark.group(1) == "ok")):
+        return "pass", "", None
+    if rc == 1 and verdict and verdict.group(1) == "FAIL" and fails and (not only or (mark and mark.group(1) == "fail")):
+        return "killed", f"layout: {fails[0]}", only or killer_state(fails)
+    return "error", f"layout: exit {rc}: {last(out)}", None
+
+
+def killer_state(fails):
+    """The page state named by the first problem line of a --smoke --fail-fast run, as --only-state spells it."""
+    for l in fails:
+        m = re.match(r"FAIL [^/ ]+/[^/]*/\d+x\d+/([^:/]+): ", l)
+        if m and not m.group(1).startswith("page:"):
+            return m.group(1)
+        m = re.match(r"FAIL (offline|touch|motion): ", l)
+        if m:
+            return "extra:" + m.group(1)
+    return None
+
+
+def unit_cmd(copy, files=None):
+    return ["node", "--test", *(str(copy / f) for f in files)] if files else ["node", "--test", *sorted(glob.glob(str(copy / "tests" / "*.test.mjs")))]
+
+
+def layout_cmd(copy, only=None):
+    return [PY, str(copy / "tools" / "check_layout.py"), "--smoke", "--jobs", "1", *(["--only-state", only] if only else ["--fail-fast"])]
+
+
+def gates(copy, build=False, hint=None, timeout=LAYOUT_TIMEOUT):
+    """("killed" | "survived" | "error", why, what killed it as the map spells it, or None). build: rebuild data/ from the
+    copy's tools first, for a mutant in the build; a build that stops on one of its assertions (exit 1) kills it.
+    hint: the kill map's entry, run first."""
     if build:
         rc, out = run([PY, str(copy / "tools" / "build_data.py"), "--offline"], copy, 300)
+        if rc == 1:
+            return "killed", f"data build: {last(out)}", None
         if rc:
-            last = [l for l in out.strip().splitlines() if l.strip()]
-            return False, None, f"data build: {last[-1] if last else rc}"
-    rc, out = run(["node", "--test", *sorted(glob.glob(str(copy / "tests" / "*.test.mjs")))], copy, 120)
-    if rc:
-        fails = [l for l in out.splitlines() if l.startswith("✖") and "failing tests" not in l]
-        return False, None, f"unit tests: {fails[0] if fails else out.strip().splitlines()[-1]}"
-    rc, out = run([PY, str(copy / "tools" / "check_layout.py"), "--smoke", "--fail-fast", "--jobs", "1"], copy, 600)
-    lines = [l for l in out.splitlines() if l.startswith(("FAIL ", "LAYOUT "))]
-    return True, rc == 0, f"layout: {lines[0] if lines else out.strip().splitlines()[-1] if out.strip() else rc}"
+            return "error", f"data build: exit {rc}: {last(out)}", None
+    if hint and hint.startswith("unit:"):
+        v, why, _ = unit_verdict(*run(unit_cmd(copy, [hint[5:]]), copy, UNIT_TIMEOUT))
+        if v != "pass":
+            return ("killed" if v == "killed" else "error"), why + " (kill map)", hint
+    if hint and hint.startswith("state:"):
+        v, why, _ = layout_verdict(*run(layout_cmd(copy, hint[6:]), copy, timeout), only=hint[6:])
+        if v != "pass":
+            return ("killed" if v == "killed" else "error"), why + " (kill map)", hint
+    v, why, where = unit_verdict(*run(unit_cmd(copy), copy, UNIT_TIMEOUT))
+    if v != "pass":
+        return ("killed" if v == "killed" else "error"), why, (f"unit:{where}" if where else None)
+    v, why, where = layout_verdict(*run(layout_cmd(copy), copy, timeout))
+    if v == "pass":
+        return "survived", "", None
+    return ("killed" if v == "killed" else "error"), why, (f"state:{where}" if where else None)
 
 
-def one(mid, f, old, new, what, copies):
-    """Put one mutant into a free copy, run the gates, put the copy back: (killed, the line to print)."""
+def one(mid, f, old, new, what, copies, hint, timeout):
+    """Put one mutant into a free copy, run the gates, put the copy back: (verdict, what killed it, the line to print)."""
     copy = copies.get()
     try:
         path = copy / f
-        original = path.read_text()
-        path.write_text(original.replace(old, new))
+        original = path.read_bytes()
+        path.write_bytes(original.decode("utf-8").replace("\r\n", "\n").replace(old, new).encode("utf-8"))
         t0 = time.time()
         build = f.startswith("tools/")
-        unit_ok, layout_ok, why = gates(copy, build)
-        path.write_text(original)
+        verdict, why, killer = gates(copy, build, hint, timeout)
+        path.write_bytes(original)
         if build:                                                  # put the unmutated data back for the next mutant
             rc, out = run([PY, str(copy / "tools" / "build_data.py"), "--offline"], copy, 300)
             if rc:
-                raise RuntimeError(f"the unmutated build fails after {mid}: {out.strip().splitlines()[-1:]}")
-        killed = not unit_ok or layout_ok is False
-        return killed, f"{'killed  ' if killed else 'SURVIVED'} {mid:<4} {what:<62} {time.time() - t0:5.1f} s  {why if killed else ''}"[:220]
+                raise RuntimeError(f"the unmutated build fails after {mid}: {last(out)}")
+        label = {"killed": "killed  ", "survived": "SURVIVED", "error": "ERROR   "}[verdict]
+        return verdict, killer, f"{label} {mid:<4} {what:<62} {time.time() - t0:5.1f} s  {why}"[:240]
     finally:
         copies.put(copy)
 
 
+def read_map():
+    try:
+        got = json.loads(KILLMAP.read_text(encoding="utf-8"))
+        return {k: v for k, v in got.get("killed_by", {}).items() if isinstance(v, str) and v.startswith(("unit:", "state:"))}
+    except (OSError, ValueError, AttributeError):
+        return {}                                              # no map, or an unreadable one: every mutant takes the full path
+
+
+def write_map(entries):
+    """Written only when it changed, sorted, with no times in it, so a run that changes nothing leaves the file alone."""
+    body = {"about": "What killed each mutant last time (tools/mutants.py runs it first). Written by tools/mutants.py; a wrong "
+                     "entry only costs time: see the docstring.", "killed_by": dict(sorted(entries.items()))}
+    text = json.dumps(body, indent=1, ensure_ascii=False) + "\n"
+    try:
+        if KILLMAP.read_text(encoding="utf-8") == text:
+            return False
+    except OSError:
+        pass
+    KILLMAP.write_bytes(text.encode("utf-8"))
+    return True
+
+
 def main():
     args = sys.argv[1:]
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
     jobs = max(1, (os.cpu_count() or 2) // 2)
     if "--jobs" in args:
         i = args.index("--jobs"); jobs = max(1, int(args[i + 1])); del args[i:i + 2]
+    timeout = LAYOUT_TIMEOUT
+    if "--layout-timeout" in args:
+        i = args.index("--layout-timeout"); timeout = float(args[i + 1]); del args[i:i + 2]
+    use_map = "--no-map" not in args
+    args = [a for a in args if a != "--no-map"]
     pick = set(args)
     chosen = [m for m in MUTANTS if not pick or m[0] in pick]
     if pick - {m[0] for m in MUTANTS}:
         sys.exit(f"unknown mutant ids: {sorted(pick - {m[0] for m in MUTANTS})}")
     jobs = min(jobs, len(chosen))
     start = time.time()
+    kmap = read_map() if use_map else {}
     with tempfile.TemporaryDirectory(prefix="molecule-lab-mutants-") as tmp:
         copy = Path(tmp) / "repo0"
         shutil.copytree(ROOT, copy, ignore=IGNORE)
         # every original text must still be in its file the stated number of times
-        stale = [(mid, f, n, (copy / f).read_text().count(old)) for mid, f, old, new, n, _ in chosen if (copy / f).read_text().count(old) != n]
+        text = lambda f: (copy / f).read_bytes().decode("utf-8").replace("\r\n", "\n")
+        stale = [(mid, f, n, text(f).count(old)) for mid, f, old, new, n, _ in chosen if text(f).count(old) != n]
         for mid, f, n, got in stale:
             print(f"ERROR {mid}: its original text is in {f} {got} times, not {n}: update the mutant list")
         if stale:
             sys.exit(1)
-        unit_ok, layout_ok, why = gates(copy)
-        if not (unit_ok and layout_ok):
-            print(f"ERROR baseline: the unmutated copy fails ({why}); fix that first")
+        uv, uwhy, _ = unit_verdict(*run(unit_cmd(copy), copy, UNIT_TIMEOUT))
+        lv, lwhy, _ = layout_verdict(*run(layout_cmd(copy), copy, LAYOUT_TIMEOUT)) if uv == "pass" else (None, "", None)
+        if uv != "pass" or lv != "pass":
+            print(f"ERROR baseline: the unmutated copy does not pass ({uwhy if uv != 'pass' else lwhy}); fix that first")
             sys.exit(1)
-        print(f"baseline: unit tests and layout smoke pass ({time.time() - start:.0f} s); {jobs} at a time", flush=True)
+        # the map's states, each run alone on the unmutated copy: only those that pass there may decide a kill
+        wanted = sorted({v[6:] for m, v in kmap.items() if v.startswith("state:") and m in {c[0] for c in chosen}})
+        usable = set()
+        if wanted:
+            cmd = [PY, str(copy / "tools" / "check_layout.py"), "--smoke", "--jobs", str(jobs)] + [a for w in wanted for a in ("--only-state", w)]
+            rc, out = run(cmd, copy, LAYOUT_TIMEOUT)
+            usable = {w for w in wanted if re.search(rf"^ONLY {re.escape(w)}: ok$", out, re.M)}
+            if rc not in (0, 1, 2):                            # the run itself broke: use no state from the map this time
+                usable = set()
+                print(f"kill map: its states could not be checked on the unmutated copy (exit {rc}: {last(out)}); every mutant takes the full path")
+        dropped = [w for w in wanted if w not in usable]
+        kmap_now = {m: v for m, v in kmap.items() if not v.startswith("state:") or v[6:] in usable}
+        print(f"baseline: unit tests and layout smoke pass ({time.time() - start:.0f} s); {jobs} at a time; kill map: "
+              f"{sum(1 for c in chosen if c[0] in kmap_now)} of {len(chosen)} mutants have an entry"
+              + (f" (not used this run, failing or unknown on the unmutated copy: {', '.join(dropped)})" if dropped else ""), flush=True)
         copies = queue.Queue()
         copies.put(copy)
         for k in range(1, jobs):                                   # one copy per mutant running at once, from the baseline copy
             other = Path(tmp) / f"repo{k}"
             shutil.copytree(copy, other)
             copies.put(other)
-        survived = []
+        survived, errors, new_map = [], [], dict(kmap)
         with ThreadPoolExecutor(jobs) as ex:
-            futures = [(m[0], ex.submit(one, m[0], m[1], m[2], m[3], m[5], copies)) for m in chosen]
+            futures = [(m[0], ex.submit(one, m[0], m[1], m[2], m[3], m[5], copies, kmap_now.get(m[0]), timeout)) for m in chosen]
             for mid, fut in futures:                               # printed in list order
                 try:
-                    killed, line = fut.result()
+                    verdict, killer, line = fut.result()
                 except RuntimeError as e:
                     sys.exit(f"ERROR: {e}")
-                if not killed:
+                if verdict == "survived":
                     survived.append(mid)
+                    new_map.pop(mid, None)
+                elif verdict == "error":
+                    errors.append(mid)
+                elif killer:
+                    new_map[mid] = killer
                 print(line, flush=True)
     total = len(chosen)
-    print(f"{'MUTANTS OK' if not survived else 'MUTANTS FAIL'}: {total - len(survived)} of {total} killed"
-          + (f", survived: {' '.join(survived)}" if survived else "") + f" ({time.time() - start:.0f} s, {jobs} at a time)")
-    sys.exit(1 if survived else 0)
+    if use_map and write_map(new_map):
+        print(f"kill map updated: {KILLMAP.relative_to(ROOT).as_posix()}")
+    ok = not survived and not errors
+    print(f"{'MUTANTS OK' if ok else 'MUTANTS FAIL'}: {total - len(survived) - len(errors)} of {total} killed"
+          + (f", survived: {' '.join(survived)}" if survived else "") + (f", ERROR (no verdict, not a kill): {' '.join(errors)}" if errors else "")
+          + f" ({time.time() - start:.0f} s, {jobs} at a time)")
+    sys.exit(0 if ok else 1)
 
 
 if __name__ == "__main__":

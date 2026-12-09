@@ -1,0 +1,37 @@
+# Privacy
+
+Molecule Lab collects nothing. It has no analytics, no cookies, no accounts and no advertising. This page says exactly what stays in your browser and what is sent, and where. It describes version 0.4.0; the code it describes is `src/app.js`, `src/store.js`, `src/boot.js`, `src/page.js` and `sw.js`.
+
+## What is sent, and to whom
+
+- **The site's own files** (the page, its scripts, data and fonts) come from the server that hosts Molecule Lab, on every visit: the offline copy is used only when that server cannot be reached. That server sees your IP address and may keep its own logs of requests, as web servers do; Molecule Lab adds nothing to them and cannot read them.
+- **PubChem**, the open chemistry database of the US National Institutes of Health (`pubchem.ncbi.nlm.nih.gov`), is asked only when you look up something that is not built in and not already kept in your browser. Each request is one of these, and carries only what is shown in it:
+  - a name you typed: `compound/name/<the name>/SDF?record_type=3d`, and, if PubChem has no 3D shape for it, `compound/name/<the name>/SDF?record_type=2d`;
+  - a composition you typed, written in Hill order (C2H6O for CH3OCH3): `compound/fastformula/<formula>/property/Title,Charge,IsotopeAtomCount,CovalentUnitCount,ConnectivitySMILES/JSON?MaxRecords=60`;
+  - a record's number (its CID), when you pick one of the molecules found for a composition or open a shared link: `compound/cid/<number>/SDF?record_type=3d`, and, if there is no 3D shape, `compound/cid/<number>/SDF?record_type=2d`;
+  - the title, IUPAC name and InChIKey of a record just fetched: `compound/cid/<number>/property/Title,IUPACName,InChIKey/JSON`.
+- Like every web request, a request to PubChem also shows PubChem your IP address, this site's address (the `Origin` header) and the usual headers your browser adds, such as its name and version. The page sends no `Referer`: PubChem is not told which page you were on. NCBI's own policies cover what PubChem does with requests: https://www.ncbi.nlm.nih.gov/home/about/policies/
+- **Built-in only** (the switch under the search box) means nothing is sent to PubChem. Turning it on also stops any lookup already on its way and any retry still waiting. While it is on, the links to a PubChem record and to a crystal's record are shown as plain text, with the record's number, and the page says why. It is kept in your browser and carried in every link between the lab and these pages as `?pubchem=off`, so it holds even when your browser keeps nothing; only the switch itself turns lookups back on. Elements, crystals, the built-in compounds and your earlier lookups still open; a new name or formula cannot be looked up, and the page says so. It does not stop the site's own server from serving the page, above.
+- **Links that open another site.** With Built-in only off, a molecule from PubChem links to its PubChem record and a crystal to its record in the Crystallography Open Database (`www.crystallography.net`). Hydrogen and fluorine link to the page of NIST's CCCBDB (`cccbdb.nist.gov`) their bond length was read from, whether Built-in only is on or off, since that link sends nothing to PubChem. **Report a problem** opens the project's issue page on GitHub. Each opens in a new tab only when you choose it, and opening it is a visit to that site: it sees your IP address, and its own cookies and terms apply. Nothing is written to GitHub until you submit an issue there.
+
+The page's security policy allows connections only to its own site and to PubChem; any other request the page tried to make would be blocked by the browser. A link you open is a new visit in its own tab, not a request from the page.
+
+## What stays in your browser
+
+Nothing below leaves your device. All of it is kept by your browser for the site's origin (its scheme, host and port), and is removed when you clear that site's data.
+
+- **Your choices** (in `localStorage`): theme (`ml-theme`), font (`ml-font`), motion (`ml-motion`) and Built-in only (`ml-pubchem`).
+- **Your lookups** (in IndexedDB, the database `molecule-lab`): each compound looked up on PubChem (the name you typed, or for a shared link the record's number and PubChem's own title for it, never the name in the link, and the structure PubChem sent, with its identifiers and the day it was fetched) and each composition searched (the list of matches). They make a lookup open offline next time. **Forget all** removes them.
+- **An offline copy of the lab** (in the browser's Cache Storage, named `molecule-lab-<version>`): the page, its scripts, data and fonts, kept by a service worker (`sw.js`) once the page has loaded, so the lab opens without a connection. Answers from PubChem are never put there. A new version replaces the old copy.
+- **A copied link or citation** goes to your clipboard only when you press Copy link or Copy citation. **Save picture** draws the picture in your browser and saves it as a file on your device.
+- **Your browser's history.** The address shows what is on screen (for example `#c=caffeine&cid=2519`), so each lookup is in the browser's history like any page you visit, and a browser that syncs history carries it to your other devices. **Forget all** does not remove it; clear the history for this site to do that.
+
+**A shared host.** What is kept in `localStorage` and IndexedDB belongs to the origin, not to this page. If Molecule Lab is hosted on an origin it shares with other pages (a GitHub Pages project page shares `<account>.github.io` with every other project page of that account), any page on that origin can read and change it, including Your lookups and the Built-in only choice, and clearing the site's data clears it for all of them. Only a host of its own (its own domain) keeps it to Molecule Lab.
+
+## Children and schools
+
+Molecule Lab asks for no personal information, has no sign-in and no messaging, and stores nothing on any server, so there is nothing about a learner to collect or to delete. A teacher can turn on Built-in only, or share a link with `?pubchem=off`, so that nothing is sent to PubChem; a learner can still turn the switch off again. The site's own server still serves the page, as above.
+
+## Questions
+
+Use **Report a problem**, or the issue page at https://github.com/Joona-t/lovespark-molecule-lab/issues

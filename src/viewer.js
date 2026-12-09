@@ -14,6 +14,13 @@ const SCREEN = { rim: '#f6eeff', ring: '#efe4ff', cell: '#ffc4de' };
 const PRINT = { rim: '#1c1020', ring: '#3a2a3a', cell: '#7a3a6a' };
 /** Labels are drawn for at most this many atoms; past it the page says why there are none. */
 export const LABEL_LIMIT = 400;
+/** A label is never drawn smaller than this on screen (CSS px across its square): its letters stay about 11 px tall on a phone. */
+export const LABEL_MIN_PX = 32;
+/** A label's box, as parts of its square: across for one letter and for more, and tall. placeLabels() keeps these boxes
+ *  apart and spriteFor() paints its badge to the same box, so two shown badges never overlap. */
+const LABEL_BOX_W = [0.58, 0.8], LABEL_BOX_H = 0.66;   // the letters and a margin round them (0.42, 0.62, 0.6 before BUG-103)
+/** Letters and badge: white on near-black plum, 19:1, whatever is behind (tools/check_layout.py measures it on screen). */
+const LABEL_INK = '#ffffff', LABEL_BADGE = '#1e0912';
 /** What each turn and zoom button, and each key, does: one step of the same code. */
 export const STEPS = ['left', 'right', 'up', 'down', 'in', 'out', 'reset'];
 const KEYS = { ArrowLeft: 'left', ArrowRight: 'right', ArrowUp: 'up', ArrowDown: 'down', '+': 'in', '=': 'in', '-': 'out', '_': 'out', '0': 'reset', Home: 'reset' };
@@ -57,7 +64,7 @@ export class Viewer {
   /** onLost(true | false): the WebGL context was lost, or is back. */
   constructor(stage, look, { motion = true, onMotion = () => {}, onLost = () => {} } = {}) {
     this.stage = stage; this.look = look; this.motion = motion; this.onMotion = onMotion; this.onLost = onLost;
-    this.style = 'ball'; this.labels = false; this.model = null; this.raf = 0; this.last = 0; this.phase = 0; this.lost = false;
+    this.style = 'ball'; this.labels = false; this.numbers = false; this.model = null; this.raf = 0; this.last = 0; this.phase = 0; this.lost = false;
     this.colors = SCREEN;
     const canvas = stage.querySelector('canvas');
     this.canvas = canvas;
@@ -80,12 +87,17 @@ export class Viewer {
     this.controls.enablePan = false; this.controls.enableDamping = false; this.controls.rotateSpeed = 0.9;
     // touch: one finger scrolls the page (touch-action: pan-y in styles.css), two fingers turn and pinch to zoom
     this.controls.touches = { ONE: -1, TWO: THREE.TOUCH.DOLLY_ROTATE };
+    // OrbitControls sets touch-action: none on the canvas, which blocks the page's own scrolling under one finger. Put
+    // pan-y back (0.4.0: until then the stylesheet's pan-y was overridden, and one finger on the picture did nothing)
+    canvas.style.touchAction = 'pan-y';
     this.controls.addEventListener('change', () => this.requestRender());
     this.controls.addEventListener('start', () => this.grab());
     canvas.addEventListener('keydown', e => this.key(e));
     // the wheel zooms the model only while the picture has focus or with Ctrl held; otherwise the page scrolls past it
     stage.addEventListener('wheel', e => { if (e.target === canvas && !e.ctrlKey && document.activeElement !== canvas) e.stopPropagation(); }, { capture: true });
-    canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); this.lost = true; this.onLost(true); });
+    // what the model made for itself is freed while the context is lost, where WebGL's deletes are silent no-ops: freed
+    // after the restore, its buffers belong to the old context and Safari logs INVALID_OPERATION for each (BUG-063)
+    canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); this.lost = true; this.clear(); this.onLost(true); });
     canvas.addEventListener('webglcontextrestored', () => { this.lost = false; this.onLost(false); this.rebuild(false); this.requestRender(); });
     new ResizeObserver(() => this.resize()).observe(stage);
     // a change of device pixel ratio (browser zoom, a move to another screen) changes no CSS size, so it is watched apart
@@ -105,10 +117,14 @@ export class Viewer {
   reset() { this.root.rotation.set(0, 0, 0); this.fit(); }
 
   // ------------------------------------------------------------ building
-  rebuild(refit) {
+  clear() {
     // shared geometries (sphere, cylinder) and materials (solid, plus) stay; what one object made for itself goes
     for (const o of [...this.root.children]) { this.root.remove(o); if (o.isInstancedMesh) o.dispose?.(); if (o.userData.ownGeometry) o.geometry.dispose(); if (o.userData.ownMaterial) o.material.dispose(); }
-    this.electrons = null; this.labelSprites = [];
+    this.electrons = null; this.labelSprites = []; this.labelBalls = [];
+  }
+
+  rebuild(refit) {
+    this.clear();
     const m = this.model;
     if (!m) return;
     this.radius = m.kind === 'atom' ? this.buildAtom(m) : m.kind === 'gas' ? this.buildGas(m) : this.buildStructure(m);
@@ -157,7 +173,9 @@ export class Viewer {
       if (!ball) return crystal ? m.nn / 2 : vdw;
       return crystal ? Math.min(clamp(vdw * 0.27, 0.3, 0.62), m.nn * 0.27) : clamp(vdw * 0.27, 0.27, 0.6);
     };
-    const balls = m.atoms.map((a, i) => ({ x: pos[i].x, y: pos[i].y, z: pos[i].z, r: rOf(a), color: colorOf(a.el), el: a.el }));
+    // numbers: each atom's short name ("C1", "H3"), the names the description and the bond table use
+    const names = this.numbers && m.names?.length === m.atoms.length ? m.names : null;
+    const balls = m.atoms.map((a, i) => ({ x: pos[i].x, y: pos[i].y, z: pos[i].z, r: rOf(a), color: colorOf(a.el), el: a.el, text: names ? names[i] : a.el }));
     this.spheres(balls, 'atoms');
     if (ball) {
       const near = m.atoms.map(() => []);
@@ -193,7 +211,8 @@ export class Viewer {
       mesh.userData.part = 'cell'; mesh.userData.ownMaterial = true;
       this.root.add(mesh);
     }
-    if (this.labels && balls.length <= LABEL_LIMIT) this.addLabels(balls);
+    // space filling: the balls are 3 to 4 times bigger, the labels are not (they named the whole ball and piled up)
+    if (this.labels && balls.length <= LABEL_LIMIT) this.addLabels(balls, ball ? 1.5 : 0.8);
     return R;
   }
 
@@ -244,24 +263,88 @@ export class Viewer {
     return Math.max(...balls.map(s => Math.hypot(s.x, s.y, s.z) + s.r));
   }
 
-  addLabels(balls) {
-    for (const b of balls) {
-      const sp = new THREE.Sprite(this.spriteFor(b.el, b.color));
-      const k = b.r * 1.5; sp.scale.set(k, k, 1); sp.userData = { at: new THREE.Vector3(b.x, b.y, b.z), r: b.r };
+  /** One label per ball, size = its radius x scale (a third larger for "H10"); placeLabels() decides which are seen. */
+  addLabels(balls, scale = 1.5) {
+    this.labelBalls = balls.map(b => ({ c: new THREE.Vector3(b.x, b.y, b.z), r: b.r }));
+    balls.forEach((b, i) => {
+      const t = b.text ?? b.el, sp = new THREE.Sprite(this.spriteFor(t));
+      const k = b.r * scale * (t.length > 2 ? 1.27 : 1); sp.scale.set(k, k, 1); sp.renderOrder = 1; sp.userData = { at: this.labelBalls[i].c, r: b.r, k, i, text: t, ink: LABEL_INK };
       this.root.add(sp); this.labelSprites.push(sp);
+    });
+  }
+
+  /**
+   * Before each frame: every label sits on the side of its ball that faces the camera (on the part of it that shows, when
+   * a nearer ball covers the middle), at least LABEL_MIN_PX across. A label is hidden when no such point shows: it is behind another ball (depth-tested against every ball, so labels of hidden atoms
+   * no longer show through), and when it would cover a label nearer the camera (so labels never pile up). Turning the
+   * picture shows the others. Coordinates are the model's own (root), where the balls were placed.
+   */
+  placeLabels() {
+    const sps = this.labelSprites, balls = this.labelBalls || [];
+    const cam = this.root.worldToLocal(this.camera.position.clone()), H = this.canvas.clientHeight || 1;
+    const perPx = (2 * Math.tan((this.camera.fov * Math.PI) / 360)) / H;   // model units per CSS px, at distance 1
+    const toCam = new THREE.Vector3(), seg = new THREE.Vector3(), rel = new THREE.Vector3(), p = new THREE.Vector3(), shown = [];
+    // the camera's right and up in model space: a ball partly covered is labelled on the part that shows
+    const right = new THREE.Vector3(1, 0, 0).applyQuaternion(this.camera.quaternion), up = new THREE.Vector3(0, 1, 0).applyQuaternion(this.camera.quaternion);
+    const inv = this.root.quaternion.clone().invert(); right.applyQuaternion(inv); up.applyQuaternion(inv);
+    const OFFSETS = [[0, 0], [0.6, 0], [-0.6, 0], [0, 0.6], [0, -0.6]];
+    const blocked = (point, own) => {
+      seg.subVectors(point, cam); const len = seg.length(); seg.divideScalar(len);
+      for (let j = 0; j < balls.length; j++) {
+        if (j === own) continue;
+        const b = balls[j]; rel.subVectors(b.c, cam);
+        const t = Math.min(len, Math.max(0, rel.dot(seg)));
+        if (rel.lengthSq() - 2 * t * rel.dot(seg) + t * t < b.r * b.r * 0.98) return true;
+      }
+      return false;
+    };
+    for (const sp of sps) {
+      const { at, r, k, i } = sp.userData;
+      toCam.subVectors(cam, at).normalize();
+      let hidden = true;
+      for (const [dx, dy] of OFFSETS) {
+        // a point on the ball's surface facing the camera, moved across the visible disc; the label sits on the first that shows
+        p.copy(toCam).addScaledVector(right, dx).addScaledVector(up, dy).normalize();
+        if (p.dot(toCam) < 0.5) continue;
+        p.multiplyScalar(r * 1.04).add(at);
+        if (!blocked(p, i)) { hidden = false; break; }
+      }
+      if (hidden) p.copy(at).addScaledVector(toCam, r * 1.04);
+      sp.position.copy(p);
+      const d = sp.position.distanceTo(cam), size = Math.max(k, LABEL_MIN_PX * perPx * d);
+      sp.scale.set(size, size, 1);
+      sp.visible = !hidden;
+      if (!hidden) shown.push({ sp, d, size });
+    }
+    // nearest first: a label that would overlap one already kept (its letters' box, on screen) is hidden
+    shown.sort((p, q) => p.d - q.d);
+    const kept = [], v = new THREE.Vector3(), W = this.canvas.clientWidth || 1;
+    for (const s of shown) {
+      v.copy(s.sp.position); this.root.localToWorld(v); v.project(this.camera);
+      const px = s.size / (perPx * s.d), text = s.sp.userData.text.length;
+      const box = { x: (v.x + 1) * W / 2, y: (1 - v.y) * H / 2, w: px * LABEL_BOX_W[text > 1 ? 1 : 0] / 2, h: px * LABEL_BOX_H / 2 };
+      if (kept.some(o => Math.abs(o.x - box.x) < o.w + box.w && Math.abs(o.y - box.y) < o.h + box.h)) { s.sp.visible = false; continue; }
+      kept.push(box);
     }
   }
 
-  spriteFor(el, color) {
-    const id = el + color;
+  /**
+   * A label: white letters on a dark rounded badge the size of the letters' box that placeLabels() keeps apart. The badge
+   * carries the contrast, so a label reads the same on any sphere or stage behind it: a white "C" with a thin dark edge on
+   * a white hydrogen or grey carbon beside it was hard to read in space filling (BUG-103).
+   */
+  spriteFor(el) {
+    const id = el;
     if (!this.sprites.has(id)) {
       const c = document.createElement('canvas'); c.width = c.height = 128;
-      const g = c.getContext('2d'), col = new THREE.Color(color), light = 0.2126 * col.r + 0.7152 * col.g + 0.0722 * col.b > 0.32;
-      g.font = `700 ${el.length > 1 ? 62 : 76}px system-ui, sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle';
-      g.lineWidth = 9; g.strokeStyle = light ? 'rgba(255,255,255,.9)' : 'rgba(20,4,12,.9)'; g.strokeText(el, 64, 68);
-      g.fillStyle = light ? '#2a0413' : '#ffffff'; g.fillText(el, 64, 68);
+      const g = c.getContext('2d'), w = 128 * (el.length > 1 ? LABEL_BOX_W[1] : LABEL_BOX_W[0]), h = 128 * LABEL_BOX_H;
+      g.fillStyle = LABEL_BADGE; g.beginPath(); if (g.roundRect) g.roundRect(64 - w / 2, 66 - h / 2, w, h, 16); else g.rect(64 - w / 2, 66 - h / 2, w, h); g.fill();
+      g.font = `700 ${[76, 76, 62, 46, 36][Math.min(el.length, 4)]}px system-ui, sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle';
+      g.fillStyle = LABEL_INK; g.fillText(el, 64, 68);
       const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
-      this.sprites.set(id, new THREE.SpriteMaterial({ map: tex, depthWrite: false }));
+      // no depth test: placeLabels() already hides a label whose atom is behind another ball, so a shown label is drawn
+      // whole, never cut by a neighbouring sphere it sits against
+      this.sprites.set(id, new THREE.SpriteMaterial({ map: tex, depthWrite: false, depthTest: false }));
     }
     return this.sprites.get(id);
   }
@@ -310,7 +393,7 @@ export class Viewer {
   }
 
   // ------------------------------------------------------------ drawing
-  moving() { return this.motion && !document.hidden && !!this.model; }
+  moving() { return this.motion && !document.hidden && !!this.model && !this.lost; }   // lost: nothing is built to move (clear())
   requestRender() { if (!this.raf) this.raf = requestAnimationFrame(t => this.frame(t)); }
 
   frame(t) {
@@ -350,10 +433,7 @@ export class Viewer {
 
   render() {
     if (this.lost) return;
-    if (this.labelSprites?.length) {                               // keep each label on the side of its atom that faces the camera
-      const cam = this.root.worldToLocal(this.camera.position.clone());
-      for (const sp of this.labelSprites) sp.position.copy(sp.userData.at).add(cam.clone().sub(sp.userData.at).normalize().multiplyScalar(sp.userData.r * 1.04));
-    }
+    if (this.labelSprites?.length) this.placeLabels();
     this.renderer.render(this.scene, this.camera);
   }
 
@@ -369,12 +449,13 @@ export class Viewer {
     let lit = 0, minX = w, maxX = -1, minY = h, maxY = -1;
     for (let y = 0; y < h; y += 2) for (let x = 0; x < w; x += 2) if (px[(y * w + x) * 4 + 3] > 8) { lit++; if (x < minX) minX = x; if (x > maxX) maxX = x; if (y < minY) minY = y; if (y > maxY) maxY = y; }
     // radii: the largest drawn radius of each element's balls, read back from the instance matrices
-    const drawn = { spheres: 0, atoms: 0, nucleons: 0, protons: 0, neutrons: 0, protonsMarked: 0, electrons: 0, sticks: 0, labels: 0, rings: 0, cellEdges: 0, rimmed: true,
+    const drawn = { spheres: 0, atoms: 0, nucleons: 0, protons: 0, neutrons: 0, protonsMarked: 0, electrons: 0, sticks: 0, labels: 0, labelsShown: 0, numbered: 0, rings: 0, cellEdges: 0, rimmed: true,
       style: this.drawnStyle ?? null, radii: {} };
     const same = (a, i, c) => Math.abs(a[i * 3] - c.r) < 1e-4 && Math.abs(a[i * 3 + 1] - c.g) < 1e-4 && Math.abs(a[i * 3 + 2] - c.b) < 1e-4;
     const proton = new THREE.Color(PARTICLE.proton), neutron = new THREE.Color(PARTICLE.neutron);
     this.root.traverse(o => {
-      if (o.isSprite) { drawn.labels++; return; }
+      // labels: one made for every atom; labelsShown: those not hidden behind a ball or under a nearer label
+      if (o.isSprite) { drawn.labels++; if (o.visible) drawn.labelsShown++; if (/\d/.test(o.userData.text || '')) drawn.numbered++; return; }
       if (o.userData.part === 'ring') { drawn.rings++; return; }
       if (!o.isInstancedMesh) return;
       const part = o.userData.part;

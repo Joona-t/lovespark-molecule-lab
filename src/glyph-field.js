@@ -35,7 +35,9 @@
 
   var reduce = window.matchMedia('(prefers-reduced-motion: reduce)');
   function still() { return document.documentElement.dataset.motion === 'off'; }
-  var stats = window.molLabField = { frames: 0 };   // frames drawn, for the layout check
+  // frames drawn, for the layout check: published only in a browser driven by automation, as window.molLab is (RT-9)
+  var stats = { frames: 0 };
+  if (navigator.webdriver) window.molLabField = stats;
   var dpr = 1, W = 0, H = 0, cols = 0, rows = 0;
   var atlas = null, prev = null;
   var t0 = performance.now(), lastFrame = 0, raf = 0, scrollY = window.scrollY;

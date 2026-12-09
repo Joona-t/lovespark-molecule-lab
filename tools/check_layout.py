@@ -30,7 +30,8 @@ neutrons; sticks = 2 x the sum of bond orders (capped at 3) in ball and stick, n
 label per atom. Each state also checks what it is about: the message, the title, the strip of matches, the address, facts,
 notes, "Your lookups" and how many requests reached the stand-in PubChem.
 """
-import functools, http.server, io, json, math, os, re, socketserver, statistics, sys, threading
+import datetime
+import threading, functools, http.server, io, json, math, os, re, socketserver, statistics, sys, threading, time
 from collections import Counter
 from pathlib import Path
 from PIL import Image, ImageChops, ImageFilter
@@ -45,13 +46,107 @@ FAIL_FAST = "--fail-fast" in ARGS
 INJECT_KIND = os.environ.get("MOL_INJECT_DEFECT", "")
 INJECT = INJECT_KIND == "1"
 WRONG_DRAWING = INJECT_KIND == "2"
-THEMES = ["kr-seoul"] if SMOKE else ["kr-seoul", "kr-gingham", "kr-holo", "kr-neon"]
-ONLY = [a.split("=", 1)[1] for a in ARGS if a.startswith("--theme=")]      # --theme=kr-neon, to work on one theme
-THEMES = [t for t in THEMES if not ONLY or t in ONLY]
+ALL_THEMES = ["kr-seoul", "kr-gingham", "kr-holo", "kr-neon"]
+THEMES = ["kr-seoul"] if SMOKE else ALL_THEMES
+def opt_values(name):
+    """Every value of a repeatable option, as --name=VALUE or --name VALUE (both spellings, so PowerShell and sh agree)."""
+    out = [a.split("=", 1)[1] for a in ARGS if a.startswith(name + "=")]
+    out += [ARGS[i + 1] for i, a in enumerate(ARGS) if a == name and i + 1 < len(ARGS)]
+    return out
+
+
+# --theme kr-neon (repeatable): only that theme; CI runs one job per theme (0.4.0, a full run in one job did not fit its hour)
+ONLY = opt_values("--theme")
+assert all(t in ALL_THEMES for t in ONLY), f"--theme must be one of {', '.join(ALL_THEMES)}, not {ONLY}"
+THEMES = ONLY or THEMES                                                      # with --smoke, the named theme instead of Seoul
 FONTS = [""] if QUICK or SMOKE else ["", "dyslexic", "atkinson"]         # "" is the theme's own font
 SIZES = [(1440, 900)] if SMOKE else [(1440, 900), (768, 1024), (390, 844)]
+# --browser firefox | webkit: the same states in another engine (0.4.0). Chromium is the default and the full run; the
+# others are run with --smoke in the gates (tools/gates.sh, CI). Only Chromium takes the GPU flags below.
+BROWSER = next((a.split("=", 1)[1] for a in ARGS if a.startswith("--browser=")), None) or (ARGS[ARGS.index("--browser") + 1] if "--browser" in ARGS else "chromium")
+assert BROWSER in ("chromium", "firefox", "webkit"), f"--browser must be chromium, firefox or webkit, not {BROWSER!r}"
+# --slow: every page's CPU throttled 6 times through the DevTools protocol, as slow as CI's Linux runner or slower
+# (about 2 s a page state there); proves a wait follows the page's own signal and not a guess at how long it takes
+SLOW = "--slow" in ARGS
+TRACE = os.environ.get("MOL_TRACE") == "1"
+assert not SLOW or BROWSER == "chromium", "--slow throttles through the DevTools protocol, which only Chromium has"
+SLOW_KEEP = []                                      # the throttling lasts as long as its DevTools session: kept open
+TIMEOUT = 60000 if SLOW else 15000                  # a cap on a wait for a condition, not a guess: a pass never waits it out
+# --extra=motion (offline, touch): run only that extra, without the theme x font x size combinations
+EXTRA_ONLY = [a.split("=", 1)[1] for a in ARGS if a.startswith("--extra=")]
+# --only-state NAME (repeatable; --state=NAME is the same): run only that state, and the states it continues from. A state
+# with no address of its own (None below) goes on from the page the state before it left, so it is run after the states
+# before it, back to the nearest one that loads an address; that chain runs in a fresh browser context of its own, so
+# nothing from an earlier, unrelated state is carried in. "extra:offline" (motion, touch) runs that extra alone. Each named
+# target gets one line, "ONLY <name>: ok", "fail" or "unknown", for the mutation gate's kill map (tools/mutants.py).
+STATE_ONLY = opt_values("--only-state") + opt_values("--state")
+# What another engine cannot run, and why (0.4.0). Each is printed in the run's summary line; nothing is left out silently.
+# Measured in WebKit 26.4 (Playwright 1.60) on 2026-12-04.
+NOT_RUN = {
+    "pixel-ratio": "needs the DevTools protocol (a device pixel ratio override)",
+    "forced-colours": "forced colours are Windows High Contrast; only Chromium emulates them (Safari and Firefox on a Mac have none)",
+} if BROWSER != "chromium" else {}
+ENGINE_NOTES = [] if BROWSER == "chromium" else [
+    "focus after a mouse click is not asserted: WebKit (as Safari) does not focus a button on a click; focus after keys is",
+    "the clipboard is not read back: Playwright grants clipboard reading only in Chromium; the announcement is checked",
+    "Playwright's screenshot stylesheet, refused by the page's policy, is not counted: the page itself sets none",
+] if BROWSER == "webkit" else []
+# the statement pages, each checked alone in every theme, font and size (0.4.0)
+PAGES = ["credits.html", "privacy.html", "accessibility.html"]
 # the GPU path: Metal on macOS; elsewhere (CI on Linux) the software renderer
-ANGLE = ["--use-angle=metal"] if sys.platform == "darwin" else ["--use-angle=swiftshader", "--enable-unsafe-swiftshader"]
+# the GPU path on Windows is Direct3D 11 (measured on a Windows 11 machine, 0.4.0: the smoke run draws on the graphics card and passes)
+ANGLE = (["--use-angle=metal"] if sys.platform == "darwin" and not SLOW else ["--use-angle=d3d11"] if sys.platform == "win32" and not SLOW
+         else ["--use-angle=swiftshader", "--enable-unsafe-swiftshader"])
+# (--slow also draws in software, as CI's Linux runner does: there every WebGL frame costs CPU time, which the throttle multiplies)
+
+
+class NoStart(Exception):
+    """The browser under test could not start: not a page that passed or failed. The run ends with exit 3."""
+
+
+def launch(pw):
+    """The browser under test: Chromium with the GPU path, or Firefox or WebKit as they come. Every engine's launch is in
+    the same try (0.4.0, CHK-4: Chromium's was not, and in a worker process an uncaught failure made the pool start a new
+    worker for ever). It raises NoStart; the serial path and the worker pool both turn that into exit 3."""
+    try:
+        if BROWSER == "chromium":
+            return pw.chromium.launch(args=[*ANGLE, "--enable-gpu", "--ignore-gpu-blocklist"], timeout=90000)
+        return getattr(pw, BROWSER).launch(timeout=90000)
+    except Exception as e:
+        lines = str(e).splitlines() or [type(e).__name__]
+        raise NoStart(next((l.strip() for l in lines if "Error" in l or "failed" in l or "doesn't exist" in l), lines[0])[:300]) from None
+
+
+def no_start(why):
+    print(f"LAYOUT FAIL: {BROWSER} could not start, so no page state was checked: {why}", flush=True)
+    sys.exit(3)
+
+
+# A state that never ends (0.4.0, BUG-095). Playwright's evaluate has no timeout of its own: when WebKit's content process
+# died on a Windows machine, the call waited for an answer that never came and the run printed nothing for 42 minutes.
+# No Playwright call can be interrupted from another thread, so the watchdog ends the whole process: it names the state,
+# prints the verdict line and exits 4 (an ERROR for the mutation gate, never a kill). The cap is ten times the cap on one
+# wait: a passing state takes seconds, and a failing one runs out of its own waits long before it.
+STALL = 10 * TIMEOUT / 1000
+STALLED = 4
+
+
+class watchdog:
+    def __init__(self, tag, cap=STALL):
+        self.tag, self.cap = tag, cap
+
+    def __enter__(self):
+        self.timer = threading.Timer(self.cap, self.fire)
+        self.timer.daemon = True
+        self.timer.start()
+
+    def __exit__(self, *exc):
+        self.timer.cancel()
+
+    def fire(self):
+        print(f"FAIL {self.tag}: the browser stopped answering: the state did not end within {self.cap:.0f} s", flush=True)
+        print(f"LAYOUT FAIL: {BROWSER} stopped answering in {self.tag}; the run was ended there (exit {STALLED})", flush=True)
+        os._exit(STALLED)
 LONG = "(2S)-2-amino-3-(4-hydroxyphenyl)propanoic acid with a very long name"
 # BUG-001 (2026-12-04): the built-in shelf had a fixed height and scrolled inside itself, cutting a row of chips in half.
 DEFECT_CSS = ".chips{ max-height:132px; overflow-y:auto }"
@@ -62,9 +157,13 @@ DEFECT_HAZE = ".card::after{ content:''; position:absolute; inset:0; background:
 GUARD = "if (drawn !== C.hill)"
 # what each injected run must report, by the start of the problem text
 MUST_REPORT = {"1": ["content cut off inside", "low contrast"], "2": ["shows a molecule with the atoms"]}
+# none of those kinds comes from axe, so an injected run skips axe: it cannot change the verdict, and it is the slowest
+# part of a state (0.4.0, item 10). The header line of such a run says so.
+AXE_ON = not INJECT_KIND
 
-ELEMENTS = {e["symbol"]: e for e in json.loads((ROOT / "data" / "elements.json").read_text())["elements"]}
-SCHEMA = int(re.search(r"export const SCHEMA = (\d+);", (ROOT / "src" / "store.js").read_text()).group(1))
+VERSION = json.loads((ROOT / "package.json").read_text(encoding="utf-8"))["version"]
+ELEMENTS = {e["symbol"]: e for e in json.loads((ROOT / "data" / "elements.json").read_text(encoding="utf-8"))["elements"]}
+SCHEMA = int(re.search(r"export const SCHEMA = (\d+);", (ROOT / "src" / "store.js").read_text(encoding="utf-8")).group(1))
 
 
 def atom_of(symbol):
@@ -96,6 +195,51 @@ SEED = """([schema]) => new Promise((res, rej) => {
 STORED_KEYS = """() => new Promise(res => { const r = indexedDB.open('molecule-lab', 1); r.onerror = () => res(null);
   r.onsuccess = () => { const d = r.result, q = d.transaction('compounds').objectStore('compounds').getAllKeys(); q.onsuccess = () => { d.close(); res(q.result); }; }; })"""
 
+# for the Built-in only states (0.4.0 fix round): the switch is on; the address carries ?pubchem=off; every link to a page
+# of the site itself (not another site, not a place on this page) carries it too
+BUILTIN_ON = "() => document.getElementById('builtin').checked"
+ADDRESS_OFF = "() => new URLSearchParams(location.search).get('pubchem') === 'off'"
+LINKS_OFF = r"""() => [...document.querySelectorAll('a[href]')].map(a => a.getAttribute('href')).filter(h => !/^([a-z][\w+.-]*:|\/\/|#)/i.test(h))
+  .every(h => /[?&]pubchem=off(&|#|$)/.test(h))"""
+# the label sprites shown, as boxes on screen (the same box placeLabels in src/viewer.js keeps apart)
+LABEL_BOXES = """const v = window.molLab.viewer, H = v.canvas.clientHeight, W = v.canvas.clientWidth, perPx = 2 * Math.tan(v.camera.fov * Math.PI / 360) / H;
+  const all = v.labelSprites, shown = all.filter(s => s.visible);
+  const boxes = shown.map(s => { const p = s.getWorldPosition(s.position.clone()), d = p.distanceTo(v.camera.position), k = s.getWorldScale(s.scale.clone()).x, q = p.clone().project(v.camera);
+    const px = k / (perPx * d); return { x: (q.x + 1) * W / 2, y: (1 - q.y) * H / 2, w: px * (s.userData.text.length > 1 ? 0.8 : 0.58) / 2, h: px * 0.33, px }; });"""
+# some labels hidden (behind a ball, or under a nearer label), and no two shown ones on each other
+LABELS_APART = "() => { " + LABEL_BOXES + """
+  if (!shown.length || shown.length >= all.length) return false;
+  for (let i = 0; i < boxes.length; i++) for (let j = i + 1; j < boxes.length; j++) { const a = boxes[i], b = boxes[j];
+    if (Math.abs(a.x - b.x) < a.w + b.w && Math.abs(a.y - b.y) < a.h + b.h) return false; }
+  return true; }"""
+# every label shown at least 32 CSS px across (LABEL_MIN_PX in src/viewer.js)
+LABELS_BIG = "() => { " + LABEL_BOXES + """
+  return shown.length > 0 && boxes.every(b => b.px >= 31.5); }"""
+
+# ---- the screenshot readers' second pass (BUG-098..104)
+# BUG-098: at 320 px both Bonds tables fit their card ("Lengt", "Siz" and the units were cut at its edge in OpenDyslexic)
+TABLES_FIT = "() => { const b = [...document.querySelectorAll('.mscroll')]; return b.length === 2 && b.every(x => x.scrollWidth <= x.clientWidth + 1); }"
+# BUG-098: a table that is wider than its scroller says so in a line that is seen, just above it, and is a tab stop; one
+# that fits says nothing
+SCROLL_CUE = """() => [...document.querySelectorAll('.mscroll')].every(b => { const wide = b.scrollWidth > b.clientWidth + 1, cue = b.previousElementSibling;
+  const seen = !!cue && cue.matches('.mcue') && cue.getClientRects().length > 0 && /Scroll sideways to see the rest of the table/.test(cue.textContent);
+  return wide ? seen && b.tabIndex === 0 : !seen; })"""
+SCROLL_CUE_SOME = "() => [...document.querySelectorAll('.mscroll')].some(b => b.scrollWidth > b.clientWidth + 1)"
+# BUG-105: the search box's example ("C2H6O, salt, iron") shows whole: typed in as a value, it does not scroll the field
+PLACEHOLDER_WHOLE = "() => { const q = document.getElementById('q'), v = q.value; q.value = q.placeholder; const fits = q.scrollWidth <= q.clientWidth; q.value = v; return fits; }"
+# BUG-102: no word of "Cite this" breaks across lines (an address wraps only after / # = ? & . -), measured where its letters are painted
+CITE_WHOLE = r"""() => { const w = document.createTreeWalker(document.getElementById('cite-text'), NodeFilter.SHOW_TEXT);
+  for (let n = w.nextNode(); n; n = w.nextNode()) for (const m of n.textContent.matchAll(/[\p{L}\p{M}\p{N}]+/gu)) {
+    if (m[0].length < 2) continue;
+    const r = document.createRange(); r.setStart(n, m.index); r.setEnd(n, m.index + m[0].length);
+    const tops = [...r.getClientRects()].filter(q => q.width >= 1).map(q => q.top);
+    if (tops.length > 1 && Math.max(...tops) - Math.min(...tops) > 4) return false; }
+  return document.getElementById('cite-text').textContent.length > 0; }"""
+# BUG-103: each label shown, as a box of the page with the colour of its letters (the sprite's userData.ink), for painted_contrast
+LABEL_PAINT = "() => { " + LABEL_BOXES + """
+  const c = v.canvas.getBoundingClientRect(), hex = h => /^#[0-9a-f]{6}$/i.test(h || '') ? [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16)) : null;
+  return boxes.map((b, i) => ({ x: c.left + scrollX + b.x - b.w, y: c.top + scrollY + b.y - b.h, w: 2 * b.w, h: 2 * b.h, ink: hex(shown[i].userData.ink), who: `the atom label "${shown[i].userData.text}"` })); }"""
+
 # state name -> (address hash or None, steps to run, expected atoms drawn or None, what else must be true)
 STATES = [
     ("water", "", [], 3, {"sticks": 4}),
@@ -104,7 +248,9 @@ STATES = [
     ("iron-crystal-3", "#e=Fe&v=form", [("click", "#cells-more"), ("click", "#cells-more"), ("click", "#cells-more")], 91,
      {"fact": ("Melting point", "1811 K (1538 °C)"), "attr": ("#cells-more", "aria-disabled", "true"), "live": "3 cells wide is the largest block"}),
     ("magnesium-filled", "#e=Mg&v=form", [("click", "#style-fill")], 17, {"sticks": 0}),
-    ("mercury-no-form", "#e=Hg&v=form", [("click", "#style-ball")], 80 + 122, {"atom": "Hg", "fact": ("Neutrons", "122 (most common isotope, mercury-202)")}),
+    # mercury has no pure-element form: its atom is shown, with no drawing style to choose (the click on #style-ball this
+    # state had was never made: the control is hidden, and the click step skipped hidden controls until 0.4.0, CHK-1)
+    ("mercury-no-form", "#e=Hg&v=form", [], 80 + 122, {"atom": "Hg", "fact": ("Neutrons", "122 (most common isotope, mercury-202)"), "hidden": ["#style-ball"]}),
     ("neon-gas-labels", "#e=Ne&v=form", [("click", "#labels")], 12, {"labels": 12}),
     ("table-salt", "#c=sodium+chloride", [("click", "#labels")], 27, {"same": 0, "labels": 27, "fact": ("Ions", "Na⁺ and Cl⁻")}),
     ("sucrose-all-chips", "#c=sucrose", [("click", "#more")], 45, {}),
@@ -118,7 +264,7 @@ STATES = [
     # the shape of the second isomer is held back: for as long as it is on its way the status line is aria-busy, which is
     # what every click step waits for. 0.2.0 judged this state before the answer on one CI run in 1,944 (BUG-049)
     ("formula-second-isomer", None, [("search", "CH3OCH3"), ("clickheld", "#same-list li:nth-child(2) button", "/cid/8254/")], 9,
-     {"title": "dimethyl ether", "same": 2, "msg": "CH3OCH3: 9 atoms, 46.07 g/mol (C2H6O in Hill order)", "hash": "f=CH3OCH3&n=dimethyl+ether",
+     {"title": "dimethyl ether", "same": 2, "msg": "CH3OCH3: 9 atoms, 46.07 g/mol (C2H6O in Hill order)", "hash": "f=CH3OCH3&n=dimethyl+ether&cid=8254",
       "live": "Showing dimethyl ether, 2 of 2", "desc": "Oxygen is bonded to carbon 1 and carbon 2."}),
     # 0.3.0: from the moment of the click until the answer is shown, the status line says the page is working (BUG-049)
     ("pick-is-busy", None, [("busyclick", "#same-list li:nth-child(1) button")], 9, {"title": "ethanol", "same": 2, "hash": "f=CH3OCH3&n=ethanol"}),
@@ -182,7 +328,8 @@ STATES = [
      {"radii": {"Na": 0.51, "Cl": 0.905}, "fact": ("Ion sizes", "Na⁺ 1.02 Å, Cl⁻ 1.81 Å"), "desc": "14 sodium ions and 13 chloride ions"}),
     ("salt-filled-radii", None, [("click", "#style-fill")], 27, {"radii": {"Na": 1.02, "Cl": 1.81}, "sticks": 0}),
     # crystals from their COD records: quartz (every silicon with its 4 oxygens), graphite, selenium's chains, α-lanthanum
-    ("quartz", "#c=quartz", [("click", "#style-ball")], 24, {"note": "No molecules here"}),
+    # (quartz offers no drawing style; its click on #style-ball was never made, see mercury-no-form)
+    ("quartz", "#c=quartz", [], 24, {"note": "No molecules here"}),
     ("graphite-carbon", "#e=C&v=form", [], 36, {"note": "graphite"}),
     ("selenium-chains", "#e=Se&v=form", [], 14, {}),
     ("lanthanum-dhcp", "#e=La&v=form", [], 14, {"fact": ("Crystal", "double hexagonal close-packed")}),
@@ -235,6 +382,182 @@ STATES = [
     # without WebGL: no dead canvas or controls, and the skip link goes to the title (B13)
     ("no-webgl", "#c=water", [("nogl", True), ("press", ".skip", "Enter", "#title")], None, {"nogl": True, "title": "water", "hash": "c=water",
      "hidden": ["#view", "#nav", "#keys", "#styles", "#labels", "#reset"], "visible": ["#nogl", "#motion"], "after": [("nogl", False)]}),
+    # ---- 0.4.0 (change-set D): what each picture is, bonds and angles, sharing, built-in only, the WCAG overrides
+    # the record's identity: PubChem's CID, IUPAC name and InChIKey (built in: fetched in the build, tools/cache)
+    ("identity-builtin", "#c=caffeine", [], 24, {"facts_all": [("PubChem CID", "2519"), ("IUPAC name", "1,3,7-trimethylpurine-2,6-dione"),
+                                                               ("InChIKey", "RYYVLZVUVIJVGH-UHFFFAOYSA-N"), ("Retrieved", "on or before 2026-12-04")],
+                                                 "note": "is not at an energy minimum and may not represent the lowest energetic form"}),
+    # a record fetched now: one more request for its identifiers, and today's date
+    ("identity-lookup", None, [("search", "gammaium")], 24, {"title": "gammaium", "facts_all": [("PubChem CID", "2519"), ("InChIKey", "RYYVLZVUVIJVGH-UHFFFAOYSA-N")],
+                                                             "fact_today": "Retrieved"}),
+    # PubChem has no identifiers for this record (the stand-in answers 404): the record is still shown, and the facts say so
+    ("identity-missing", None, [("search", "deltaium")], 14, {"title": "deltaium", "facts_all": [("PubChem CID", "7416"), ("IUPAC name", "not retrieved"), ("InChIKey", "not retrieved")]}),
+    # a flat drawing says why there is no 3D shape, in PubChem's words
+    # (quoted whole since the 0.4.0 fix round: the quotation had stopped before "and contains only atom types recognized by
+    # the MMFF94s force field", CHEM-5)
+    ("flat-why", None, [("search", "flatium chloride")], 2, {"note": ["has a single covalent unit (i.e., not a salt or a mixture), and contains only atom types recognized by the MMFF94s force field"]}),
+    # "Cite this": the record, PubChem's citation, the version and the address; Copy citation keeps focus and says so
+    ("cite-pubchem", "#c=caffeine", [("click", "#cite > summary"), ("click", "#cite-copy")], 24,
+     # served from 127.0.0.1, so the citation gives the repository and says the copy ran locally (decision 13)
+     {"cite": [f"Caffeine. Molecule Lab {VERSION}, run locally from its source code: https://github.com/Joona-t/lovespark-molecule-lab.", "PubChem Identifier: CID 2519. URL: https://pubchem.ncbi.nlm.nih.gov/compound/2519#section=3D-Conformer. Retrieved on or before 2026-12-04.",
+               "InChIKey: RYYVLZVUVIJVGH-UHFFFAOYSA-N.", "Kim S, Chen J, Cheng T, et al. PubChem 2025 update.", "PubChem3D: A new resource for scientists."],
+      "live": "Citation copied", "clipboard": "PubChem Identifier: CID 2519", "visible": ["#cite", "#cite-text"], "cite_not": ["127.0.0.1"]}),
+    ("cite-crystal", "#c=sodium+chloride", [("click", "#cite > summary")], 27, {"cite": ["Jürgens", "doi:10.1021/ic991044f", "record 4300180", "Crystallography Open Database (COD)"],
+                                                                                 "visible": ["#cite", "#cite-text"],
+                                                                                 # BUG-099: a salt's legend names its ions as ions, as the description does
+                                                                                 "has_text": [("#legend", "Sodium ions (14 drawn)"), ("#legend", "Chloride ions (13 drawn)")],
+                                                                                 "true": [("() => !/Chlorine/.test(document.getElementById('legend').textContent)", "the legend should name chloride ions, not chlorine ions")]}),
+    # BUG-102: on a phone, the addresses in "Cite this" wrap only after / # = ? & . -, never inside a word ("compoun/d", "43001/80")
+    ("cite-phone", "#c=caffeine", [("viewport", 390, 844), ("click", "#cite > summary")], 24,
+     {"cite": ["https://pubchem.ncbi.nlm.nih.gov/compound/2519#section=3D-Conformer."], "true": [(CITE_WHOLE, "a word in Cite this is broken across lines on a phone")], "after": [("viewport",)]}),
+    ("cite-crystal-phone", "#c=sodium+chloride", [("viewport", 390, 844), ("click", "#cite > summary")], 27,
+     {"cite": ["https://www.crystallography.net/cod/4300180.html."], "true": [(CITE_WHOLE, "a word in Cite this is broken across lines on a phone")], "after": [("viewport",)]}),
+    # "Bonds and angles": tables measured on the shape, atoms named as on the picture (short names since the 0.4.0 fix
+    # round, decision 4: "C1 – N2", so no cell has to break a word on a phone)
+    ("measure-water", "#c=water", [("click", "#measure > summary")], 3, {"measure": ["O – H1", "0.969 Å", "H1 – O – H2", "104.0°", "not measured in a laboratory",
+                                                                                 "O is the only oxygen, so it has no number"]}),   # BUG-100
+    ("measure-numbers", "#c=caffeine", [("click", "#measure > summary"), ("click", "#labels"), ("click", "#numbers")], 24,
+     {"measure": ["C1 – ", "Angles at atoms with two or more bonds"], "labels": 24, "numbered": 24, "hash": "c=caffeine&l=numbers", "live": "Atom numbers shown"}),
+    ("measure-flat", None, [("search", "flatium chloride"), ("open", "#measure")], 2, {"measure": ["flat drawing laid in space"]}),
+    # Atom, Neighbours, Distance: one row per distance (2% tolerance), iron's 8 at 2.49 Å
+    ("measure-crystal", "#e=Fe&v=form", [("click", "#measure > summary")], 9, {"measure": ["coordination number", "2.49 Å", "Iron82.49 Å"]}),
+    # a shared link opens the exact record, drawn the way it was shared
+    ("link-restores", "#c=caffeine&s=fill&l=names", [], 24, {"sticks": 0, "labels": 24, "hash": "c=caffeine&s=fill&l=names"}),
+    ("link-block", "#e=Fe&v=form&b=3", [], 91, {"hash": "e=Fe&v=form&b=3"}),
+    # the record named by its number is shown under PubChem's own title for it, never the name in the link (decision 2,
+    # RT-1: until the 0.4.0 fix round this state asserted the link's made-up name as the title), and that name is not kept
+    ("link-cid", "#c=epsilonium&cid=8254", [], 9, {"title": "Dimethyl Ether", "hash": "c=Dimethyl+Ether&cid=8254", "facts_all": [("PubChem CID", "8254")]}),
+    ("link-name-not-kept", None, [("search", "epsilonium")], None, {"title": "Dimethyl Ether", "msg": "no compound called “epsilonium”", "mine_not": ["epsilonium"]}),
+    # each share button leaves a visible line beside the buttons, not only an announcement (RT-5, decision 7). In full
+    # screen only the picture is painted, so there the line is read, and seen once full screen is closed
+    ("copy-link", "#c=water&l=names", [("click", "#copy-link")], 3, {"live": "Link copied", "clipboard": "#c=water&l=names",
+                                                                     "visible": ["#share-status"], "has_text": [("#share-status", "Link copied")]}),
+    ("save-picture", "#c=caffeine", [("download", "#save")], 24, {"live": "Picture saved", "visible": ["#share-status"], "has_text": [("#share-status", "Picture saved as a PNG file")]}),
+    ("full-screen", "#c=water", [("click", "#full"), ("fullwait", True)], 3, {"attr": ("#full", "aria-pressed", "true"), "live": "Full screen.",
+                                                                          "has_text": [("#share-status", "Full screen. Press Escape or the button to leave.")]}),
+    ("full-screen-off", None, [("click", "#full"), ("fullwait", False)], 3, {"attr": ("#full", "aria-pressed", "false"), "live": "Full screen closed",
+                                                                         "visible": ["#share-status"], "has_text": [("#share-status", "Full screen closed")]}),
+    # Built-in only: nothing reaches PubChem, the built-ins and earlier lookups still open, and the page says what is off
+    ("builtin-only", "#c=water", [("click", "#builtin"), ("search", "C2H6O"), ("search", "zetaium")], None,
+     {"title": "ethanol", "msg": "PubChem is switched off", "requests_any": 0, "visible": ["#builtin-note"], "live": "Built-in only: PubChem switched off",
+      "after": [("click", "#builtin")]}),
+    ("builtin-address", "?pubchem=off#c=water", [("search", "etaium"), ("search", "C3H8O")], None,
+     {"title": "water", "msg": "PubChem is switched off", "requests_any": 0, "visible": ["#builtin-note"],
+      "after": [("click", "#builtin")]}),      # the switch: since the 0.4.0 fix round a link without ?pubchem=off keeps it on
+    # ---- the 0.4.0 fix round (integration pass): each is a defect the review found; tools/mutants.py puts each back
+    # decision 3: after a typed CH3OCH3, each molecule shows its own formula (C2H6O), never the typed text
+    ("isomer-formula-ethanol", "#c=water", [("search", "CH3OCH3"), ("click", "#same-list li:nth-child(1) button")], 9,
+     # BUG-104: the same Hill-order C2H6O carries the same label on both isomers (it was "Formula" here, "Formula (Hill order)" there)
+     {"title": "ethanol", "same": 2, "formula": "C2H6O", "facts_all": [("Formula (Hill order)", "C2H6O"), ("Formula", None)],
+      "true": [("() => document.getElementById('same-h').textContent.includes('CH3OCH3')", "the strip should still say what was typed, CH3OCH3")]}),
+    ("isomer-formula-ether", None, [("click", "#same-list li:nth-child(2) button")], 9,
+     {"title": "dimethyl ether", "same": 2, "formula": "C2H6O", "facts_all": [("Formula (Hill order)", "C2H6O"), ("Formula", None)]}),
+    # decision 2 (RT-1): the name in a link and its record disagree: PubChem's title is shown and cited, the link's name is
+    # neither shown nor kept, so a later typed "ibuprofen" never opens this record
+    ("link-names-disagree", "#c=ibuprofen&cid=8254", [("click", "#cite > summary")], 9,
+     {"title": "Dimethyl Ether", "hash": "c=Dimethyl+Ether&cid=8254", "facts_all": [("PubChem CID", "8254")], "cite": [f"Dimethyl Ether. Molecule Lab {VERSION}"], "cite_not": ["buprofen"]}),
+    ("link-name-not-stored", None, [("click", "#builtin"), ("search", "ibuprofen")], None,
+     {"title": "Dimethyl Ether", "msg": "PubChem is switched off", "requests_any": 0, "mine_not": ["ibuprofen"], "stored_not": ["ibuprofen"],
+      "after": [("click", "#builtin")]}),
+    # RT-8: a name in a link longer than 400 characters is never looked up
+    ("link-too-long", "#c=" + "a" * 401, [], 3, {"title": "water", "msg": "longer than 400 characters", "requests_any": 0}),
+    # decision 1 (RT-2): turned on while a lookup is held at PubChem, Built-in only stops it, and nothing more is sent
+    ("builtin-stops-held", "#c=water", [("type", "heldium"), ("held", "heldium"), ("mark",), ("clicknow", "#builtin"), ("release", "heldium"), ("idle",)], 3,
+     {"title": "water", "msg": "PubChem is switched off", "requests_since_mark": 0, "after": [("click", "#builtin")]}),
+    # and while a retry waits after a busy answer (503): the wait ends at once and no retry is sent. The wait is made long
+    # (retryMs) and the switch is turned on while the page says a retry is waiting (molLab.net.pausing), never after a guess
+    ("builtin-stops-retry", "#c=water", [("eval", "() => { window.molLabTune = { retryMs: 600000 }; }"), ("type", "pausium"),
+                                         ("wait", "() => window.molLab.net.pausing > 0"), ("mark",), ("clicknow", "#builtin"), ("idle",), TUNE_OFF], 3,
+     {"title": "water", "msg": "PubChem is switched off", "requests_since_mark": 0, "requests": {"pausium": 1}, "after": [("click", "#builtin")]}),
+    # remembered across a reload (CHK-2)
+    ("builtin-remembered", "#c=water", [("click", "#builtin"), ("reload",), ("search", "thetaium")], None,
+     {"msg": "PubChem is switched off", "requests_any": 0, "visible": ["#builtin-note"], "true": [(BUILTIN_ON, "Built-in only should still be on after a reload")],
+      "after": [("click", "#builtin")]}),
+    # a link without ?pubchem=off does not turn lookups back on: only the switch does (decision 1)
+    ("builtin-link-keeps-off", "#c=water", [("click", "#builtin"), ("goto", "#c=caffeine"), ("search", "iotaium")], None,
+     {"msg": "PubChem is switched off", "requests_any": 0, "true": [(BUILTIN_ON, "Built-in only should stay on after a link without ?pubchem=off"),
+                                                                   (ADDRESS_OFF, "the address should carry ?pubchem=off again")], "after": [("click", "#builtin")]}),
+    # and only the switch turns it off: the address loses ?pubchem=off, so a reload keeps it off (at the site's root the
+    # address kept it until the 0.4.0 integration pass, and a reload turned lookups off again)
+    ("builtin-switched-off", "#c=water", [("click", "#builtin"), ("click", "#builtin"), ("reload",)], 3,
+     {"true": [("() => !document.getElementById('builtin').checked", "Built-in only should stay off after it was turned off and the page reloaded"),
+               ("() => !location.search.includes('pubchem')", "the address should lose ?pubchem=off when Built-in only is turned off")]}),
+    # it rides on every link to a statement page and back (RT-3)
+    ("builtin-carried", "?pubchem=off#c=water", [("follow", '.foot-links a[href^="privacy.html"]'),
+                                                 ("assert", f"() => ({ADDRESS_OFF})() && ({LINKS_OFF})()", "on the privacy page, the address and every link to the site's own pages should carry ?pubchem=off"),
+                                                 ("follow", 'a:text-is("Back to Molecule Lab")'), ("search", "kappaium")], None,
+     {"msg": "PubChem is switched off", "requests_any": 0, "true": [(BUILTIN_ON, "Built-in only should be on back in the lab"),
+      (f"() => ({ADDRESS_OFF})() && ({LINKS_OFF})()", "back in the lab, the address and every link to the site's own pages should carry ?pubchem=off")],
+      "after": [("click", "#builtin")]}),
+    # a browser that keeps nothing (RT-6): the page says so, the address carries the choice, and a reload keeps it
+    ("builtin-storage-blocked", "#c=water", [("nostore", True), ("click", "#builtin"), ("reload",)], 3,
+     {"title": "water", "has_text": [("#builtin-note", "This browser does not keep the choice, so the address carries it")],
+      "true": [(BUILTIN_ON, "with storage blocked, Built-in only should still be on after a reload"), (ADDRESS_OFF, "the address should carry ?pubchem=off")],
+      "after": [("click", "#builtin"), ("nostore", False)]}),
+    # record links are plain text while it is on (RT-7), and links again when it is off
+    ("builtin-record-links", "#c=caffeine", [("click", "#builtin")], 24,
+     {"has_text": [("#source", "not a link while Built-in only is on")],
+      "true": [("() => !document.querySelector('#source a') && document.querySelector('#source .record-off')?.textContent === 'pubchem.ncbi.nlm.nih.gov/compound/2519'",
+                "with Built-in only on, the PubChem record should be plain text (pubchem.ncbi.nlm.nih.gov/compound/2519), not a link")]}),
+    ("builtin-record-links-back", None, [("click", "#builtin")], 24,
+     {"true": [("() => document.querySelectorAll('#source a[href=\"https://pubchem.ncbi.nlm.nih.gov/compound/2519\"]').length === 1 && !document.querySelector('#source .record-off')",
+                "with Built-in only off again, the PubChem record should be one link")]}),
+    ("builtin-cod-link", "#c=sodium+chloride", [("click", "#builtin")], 27,
+     {"true": [("() => !document.querySelector('#source a') && /^www\\.crystallography\\.net\\/cod\\/\\d+\\.html$/.test(document.querySelector('#source .record-off')?.textContent || '')",
+                "with Built-in only on, the COD record should be plain text, not a link")], "after": [("click", "#builtin")]}),
+    # a refused clipboard: the link is shown in a box, focused and selected, and the line says so (RT-5, decision 7)
+    ("copy-link-refused", "#c=water", [("eval", "() => { navigator.clipboard.writeText = () => Promise.reject(new DOMException('refused by the check', 'NotAllowedError')); }"),
+                                       ("click", "#copy-link", "#link-box")], 3,
+     {"visible": ["#share-status", "#link-box"], "has_text": [("#share-status", "Could not copy the link")],
+      "true": [("() => { const b = document.getElementById('link-box'); return document.activeElement === b && b.value === location.href && b.selectionStart === 0 && b.selectionEnd === b.value.length; }",
+                "the link box should hold the page's address, have focus and be fully selected")], "after": [("reload",)]}),
+    ("full-screen-refused", "#c=water", [("eval", "() => { Element.prototype.requestFullscreen = function () { return Promise.reject(new TypeError('refused by the check')); }; }"),
+                                         ("click", "#full")], 3,
+     {"visible": ["#share-status"], "has_text": [("#share-status", "Full screen is not available here")], "attr": ("#full", "aria-pressed", "false"), "after": [("reload",)]}),
+    # decision 6: on a phone, labels in space filling never cover each other and some are hidden; numbers are 32 px or more
+    ("labels-fill-phone", "#c=caffeine&s=fill&l=names", [("viewport", 390, 844)], 24,
+     {"labels": 24, "sticks": 0, "true": [(LABELS_APART, "in space filling, labels should be hidden behind atoms and never cover each other")], "after": [("viewport",)],
+      "label_contrast": 4.5}),   # BUG-103: every label shown reads at 4.5:1 against what is painted behind its letters
+    ("labels-numbers-phone", "#c=caffeine&l=numbers", [("viewport", 390, 844)], 24,
+     {"numbered": 24, "true": [(LABELS_BIG, "every atom-number label shown should be at least 32 px across")], "after": [("viewport",)]}),
+    # CHEM-3 (decision 8): zinc has 6 neighbours at one distance and 6 a little further, never 12 nearest neighbours
+    ("zinc-shells", "#e=Zn&v=form", [("click", "#measure > summary")], None,
+     {"measure": ["Zinc62.66 Å", "Zinc62.91 Å", "Zinc has 6 neighbours at 2.66 Å and 6 at 2.91 Å"],
+      "note": "Each atom has a stick to 12 others: 6 neighbours at 2.66 Å and 6 at 2.91 Å. Only the first 6 are its nearest neighbours.",
+      "true": [("() => !/Zinc12/.test(document.getElementById('measure-body').textContent)", "zinc should not be said to have 12 neighbours at one distance"),
+               # BUG-096: the picture joins both distances, so the note must not say the sticks join only nearest neighbours
+               ("() => !document.body.textContent.includes('The sticks join nearest neighbours')", "zinc's note should say its sticks join two distances, not nearest neighbours")]}),
+    # CHEM-1 (decision 9): H2 and F2 at their measured bond lengths, as many decimals as the source gives, cited to it
+    ("bond-length-h2", "#c=hydrogen", [("click", "#measure > summary"), ("click", "#cite > summary")], 2,
+     {"measure": ["H1 – H2", "0.741 Å", "experimental bond length from NIST CCCBDB", "H1 is hydrogen 1"],   # BUG-100: no carbon example "source": ["0.741 Å", "NIST CCCBDB", "Huber and Herzberg (1979)"], "source_not": ["Ashcroft"],
+      "cite": ["Bond length 0.741 Å", "CCCBDB", "Huber, K.P.; Herzberg, G."], "cite_not": ["Ashcroft"]}),
+    ("bond-length-f2", "#c=fluorine", [("click", "#measure > summary"), ("click", "#cite > summary")], 2,
+     {"measure": ["F1 – F2", "1.412 Å", "F1 is fluorine 1"], "source": ["1.412 Å", "NIST CCCBDB"], "source_not": ["Ashcroft"], "cite": ["Bond length 1.412 Å", "CCCBDB"], "cite_not": ["Ashcroft"]}),
+    # the theme and font menus show their whole choice at 320 px with the longest theme name ("Gingham Sticke", 0.4.0 fix round)
+    ("menus-narrow", "#c=water", [("viewport", 320, 640), ("eval", "() => { for (const [id, v] of [['theme', 'kr-gingham'], ['font', 'atkinson']]) { const s = document.getElementById(id); s.value = v; s.dispatchEvent(new Event('change')); } }")], 3,
+     {"true": [("() => document.documentElement.dataset.theme === 'kr-gingham'", "the theme menu should have switched the page to Gingham Sticker")], "after": [("reload",), ("viewport",)]}),
+    # the browser floor: the lab's script cannot load, and the page says it could not start (CHK-2)
+    ("floor", "#c=water", [("block", "src/app.js"), ("reload",), ("unblock", "src/app.js")], None,
+     {"floor": True, "title": "Molecule Lab could not start", "visible": ["#floor"], "after": [("reload",)],
+      # BUG-101: every part the lab's script fills or drives goes with the periodic table: no empty Facts card or version bar
+      "hidden": ["#ptable-scroll", ".facts", "#ver", ".find", "#viewer-box", ".tools", ".prefs"]}),
+    # WCAG 1.4.12 text spacing, 1.4.10 reflow at 320 px, 1.4.4 the page at 200%: nothing cut off, overlapping or off-screen
+    ("text-spacing", "#c=caffeine", [("click", "#measure > summary"), ("click", "#cite > summary"), ("textspacing",)], 24, {"after": [("reload",)]}),
+    ("reflow-320", "#c=caffeine", [("viewport", 320, 640), ("click", "#measure > summary"), ("click", "#cite > summary")], 24, {"after": [("viewport",)]}),
+    # BUG-076: the Bonds table at 320 px in the widest font (OpenDyslexic), where its columns are squeezed: a cell that may
+    # wrap inside a word ("Lengt/h", "doub/le") is caught here; in the default font the short names fit without squeezing
+    ("reflow-320-wide-font", "#c=caffeine", [("viewport", 320, 640), ("eval", "() => { const s = document.getElementById('font'); s.value = 'dyslexic'; s.dispatchEvent(new Event('change')); }"), ("click", "#measure > summary")], 24,
+     {"measure": ["double"], "true": [("() => document.documentElement.dataset.font === 'dyslexic'", "the font menu should have switched the page to OpenDyslexic"),
+                                      (TABLES_FIT, "at 320 px both Bonds and angles tables should fit the card, in OpenDyslexic too"),   # BUG-098
+                                      (SCROLL_CUE, "a table wider than its card should say it scrolls sideways, and one that fits should not"),
+                                      (PLACEHOLDER_WHOLE, "the search box's example should show whole at 320 px, in OpenDyslexic too")],   # BUG-105
+      "after": [("reload",), ("viewport",)]}),
+    # BUG-098: a molecule whose angles table cannot fit at 320 px (sucrose, "O10 – C11 – H12") says it scrolls, in a line that is seen
+    ("table-scroll-cue", "#c=sucrose", [("viewport", 320, 640), ("eval", "() => { const s = document.getElementById('font'); s.value = 'dyslexic'; s.dispatchEvent(new Event('change')); }"), ("click", "#measure > summary")], 45,
+     {"true": [(SCROLL_CUE_SOME, "sucrose's angles table should be wider than the card at 320 px in OpenDyslexic (the cue's test case)"),
+               (SCROLL_CUE, "a table wider than its card should say it scrolls sideways and be a tab stop, and one that fits should not")],
+      "after": [("reload",), ("viewport",)]}),
+    ("zoom-200", "#c=sodium+chloride", [("viewport", "half"), ("click", "#measure > summary")], 27, {"after": [("viewport",)]}),
 ]
 
 # what the stand-in PubChem answers for a formula search: real rows (2026-12-04) plus the junk the app has to filter out.
@@ -250,7 +573,7 @@ FORMULAS = {
     "ClNa": [ROW(5234, "Sodium Chloride", "[Na+].[Cl-]", units=2), ROW(23667643, "Sodium chloride na 22", "[Na+].[Cl-]", iso=1, units=2)],
     # PubChem's own answer, fetched 2026-12-04 (tools/cache/formula3-C6H12O6.json, in MANIFEST.json): 60 rows, galactose and
     # glucose share a connectivity and are one entry
-    "C6H12O6": json.loads((ROOT / "tools" / "cache" / "formula3-C6H12O6.json").read_text())["PropertyTable"]["Properties"],
+    "C6H12O6": json.loads((ROOT / "tools" / "cache" / "formula3-C6H12O6.json").read_text(encoding="utf-8"))["PropertyTable"]["Properties"],
     "CuH10O9S": [ROW(24463, "Copper sulfate pentahydrate", "O.O.O.O.O.[O-]S(=O)(=O)[O-].[Cu+2]", units=7),
                  ROW(21711858, "Copper(1+);sulfate;pentahydrate", "O.O.O.O.O.[O-]S(=O)(=O)[O-].[Cu+]", charge=-1, units=7)],
     # constructed (not PubChem's rows): ethanethiol is answered with no drawing, the "wrongly drawn" record with the caffeine
@@ -258,12 +581,17 @@ FORMULAS = {
     "C2H6S": [ROW(6343, "Ethanethiol", "CCS"), ROW(900000021, "Wrongly Drawn Sulfide", "C(C)S"), ROW(1068, "Dimethyl Sulfide", "CSC")],
 }
 CACHE = ROOT / "tools" / "cache"
-CAFFEINE = lambda: (CACHE / "3d-caffeine.sdf").read_text()
+CAFFEINE = lambda: (CACHE / "3d-caffeine.sdf").read_text(encoding="utf-8")
+# PubChem's own title for CID 8254, from its formula search (tools/cache/formula3-C2H6O.json, fetched 2026-12-04): what a
+# link #c=<any name>&cid=8254 must show (decision 2). No IUPAC name or InChIKey: those facts then say "not retrieved".
+TITLES = {r["CID"]: {"CID": r["CID"], "Title": r["Title"]} for r in json.loads((ROOT / "tools" / "cache" / "formula3-C2H6O.json").read_text(encoding="utf-8"))["PropertyTable"]["Properties"]
+          if r["CID"] == 8254}
+PROPS = {r["CID"]: r for r in json.loads((CACHE / "properties-builtins.json").read_text(encoding="utf-8"))["PropertyTable"]["Properties"]}
 
 
 def dimethyl_sulfide():
     """Constructed, not a PubChem record: the dimethyl ether record (CID 8254) with its one oxygen made sulfur (C2H6S)."""
-    lines = (CACHE / "3d-cid-8254.sdf").read_text().split("\n")
+    lines = (CACHE / "3d-cid-8254.sdf").read_text(encoding="utf-8").split("\n")
     n = int(lines[3][:3])
     oxygens = [i for i in range(4, 4 + n) if lines[i][31:34] == "O  "]
     assert len(oxygens) == 1, oxygens
@@ -287,15 +615,18 @@ def polyium():
     return "\n".join(lines + ["M  END", "$$$$", ""])
 
 
-CIDS = {"8254": lambda: (CACHE / "3d-cid-8254.sdf").read_text(), "900000021": CAFFEINE, "1068": dimethyl_sulfide}
-NAMES = {"polyium": polyium, "heavy%20water": lambda: (CACHE / "3d-cid-24602.sdf").read_text(), "nitrobenzene": lambda: (CACHE / "3d-cid-7416.sdf").read_text(),
-         "amino": CAFFEINE, "alphaium": CAFFEINE, "betaium": CAFFEINE, "slowium": CAFFEINE, "busium": CAFFEINE, "sharium": CAFFEINE}
-HOLD = {"slowium", "sharium"}          # answered only at a ("release", name) step
+CIDS = {"8254": lambda: (CACHE / "3d-cid-8254.sdf").read_text(encoding="utf-8"), "900000021": CAFFEINE, "1068": dimethyl_sulfide}
+NAMES = {"polyium": polyium, "heavy%20water": lambda: (CACHE / "3d-cid-24602.sdf").read_text(encoding="utf-8"), "nitrobenzene": lambda: (CACHE / "3d-cid-7416.sdf").read_text(encoding="utf-8"),
+         "gammaium": CAFFEINE, "deltaium": lambda: (CACHE / "3d-cid-7416.sdf").read_text(encoding="utf-8"),
+         "amino": CAFFEINE, "alphaium": CAFFEINE, "betaium": CAFFEINE, "slowium": CAFFEINE, "busium": CAFFEINE, "sharium": CAFFEINE,
+         "heldium": CAFFEINE, "pausium": CAFFEINE}
+HOLD = {"slowium", "sharium", "heldium"}   # answered only at a ("release", name) step
 HANG = {"hangium"}                     # never answered: the app has to time out
 ARMED = set()                          # held only while a ("clickheld", selector, key) step waits for them (BUG-049)
-BUSY = {"busium": 2}                   # answered "503 busy" this many times, then normally
+BUSY = {"busium": 2, "pausium": 1}     # answered "503 busy" this many times, then normally
 NET = {"off": False}
-SEEN, HELD, HUNG = Counter(), {}, []
+SEEN, HELD, HUNG, ABORTED = Counter(), {}, [], set()
+MARK = Counter()                       # SEEN["*"] at a ("mark",) step
 
 FLAT_SDF = "\n".join(["5234", "  -OEChem-12032621212D", "", "  2  0  0     0  0  0  0  0  0999 V2000",
                       "    2.0000    0.0000    0.0000 Cl  0  5  0  0  0  0  0  0  0  0  0  0",
@@ -305,13 +636,26 @@ FLAT_SDF = "\n".join(["5234", "  -OEChem-12032621212D", "", "  2  0  0     0  0 
 JS = r"""(x) => {
   const out = [], W = innerWidth, de = document.documentElement;
   // the content of a closed <details> keeps its boxes in Chrome (content-visibility: hidden) but is not painted
-  const shown = e => { if (!e.getClientRects().length || e.closest('details:not([open]) > :not(summary)')) return false;
+  // in full screen only the full-screen element is painted (0.4.0)
+  const shown = e => { if (!e.getClientRects().length || e.closest('details:not([open]) > :not(summary)') || (document.fullscreenElement && !document.fullscreenElement.contains(e))) return false;
     for (let a = e; a; a = a.parentElement) { const cs = getComputedStyle(a); if (cs.visibility === 'hidden' || cs.display === 'none' || +cs.opacity === 0) return false; } return true; };
   const name = e => (e.id ? '#' + e.id : e.tagName.toLowerCase() + (typeof e.className === 'string' && e.className ? '.' + e.className.trim().split(/\s+/)[0] : '')) + ' ' + JSON.stringify((e.textContent || '').trim().replace(/\s+/g, ' ').slice(0, 30));
   const inScroller = e => !!e.closest('[data-scroll-x]');
+  // the box each piece of text and control must stay in: in full screen, the viewer itself (0.4.0)
+  // a table in a sideways scroller (the periodic table, 0.4.0's Bonds and Angles tables) is its own box: its text may run
+  // past the card while the scroller scrolls, and 2b checks that such a scroller can be reached and named
+  const BOXES = '.viewer-box:fullscreen, [data-scroll-x] .ptable, [data-scroll-x] .mtable, .card, .foot p, .foot-links li, .top';
 
   // 1. the page never scrolls sideways
   if (Math.max(de.scrollWidth, document.body.scrollWidth) > W + 1) out.push(`page scrolls sideways (${Math.max(de.scrollWidth, document.body.scrollWidth)} in ${W})`);
+
+  // 2b. a sideways scroller that scrolls is a tab stop with a name (WCAG 2.1.1, 4.1.2): otherwise what it hides past the
+  //     edge cannot be reached from the keyboard
+  for (const sc of document.querySelectorAll('[data-scroll-x]')) {
+    if (!shown(sc) || sc.scrollWidth <= sc.clientWidth + 1) continue;
+    if (sc.tabIndex !== 0) out.push(`a scroller that scrolls is not a tab stop: ${name(sc)}`);
+    if (!(sc.getAttribute('aria-label') || '').trim()) out.push(`a scroller that scrolls has no name: ${name(sc)}`);
+  }
 
   // 2. nothing scrolls inside itself except the periodic table's scroller (a box that scrolls inside cuts its content)
   for (const e of document.querySelectorAll('body *')) {
@@ -329,7 +673,7 @@ JS = r"""(x) => {
     if (!n.textContent.trim() || !shown(p) || p.closest('.sr, .skip, select, datalist, script, style')) continue;
     const r = document.createRange(); r.selectNodeContents(n);
     const fs = parseFloat(getComputedStyle(p).fontSize);
-    const box = p.closest('[data-scroll-x] .ptable, .card, .foot p, .top');
+    const box = p.closest(BOXES);
     const b = box && box.getBoundingClientRect();
     for (const q of r.getClientRects()) {
       if (q.width < 1) continue;
@@ -341,9 +685,28 @@ JS = r"""(x) => {
   }
   for (const e of document.querySelectorAll('button, input, select, a, canvas, .stage, .seg, .stepper')) {
     if (!shown(e) || e.closest('.skip')) continue;
-    const q = e.getBoundingClientRect(), box = e.closest('[data-scroll-x] .ptable, .card, .foot p, .top'), b = box && box.getBoundingClientRect();
+    const q = e.getBoundingClientRect(), box = e.closest(BOXES), b = box && box.getBoundingClientRect();
     if (b && (q.left < b.left - 1 || q.right > b.right + 1)) out.push(`control runs out of its box: ${name(e)} (${q.left | 0} to ${q.right | 0}, box ${b.left | 0} to ${b.right | 0})`);
-    if (e.matches('button, input, select') && (q.height < 32 || q.width < 32)) out.push(`control too small to tap: ${name(e)} (${q.width | 0} x ${q.height | 0})`);
+    // a checkbox inside its label (Built-in only, 0.4.0): the label is what is pressed, at least 44 px tall, and the box
+    // itself at least 24 px (WCAG 2.5.8's floor)
+    const label = e.matches('input[type=checkbox]') && e.closest('label');
+    if (label) {
+      const l = label.getBoundingClientRect();
+      if (q.height < 24 || q.width < 24 || l.height < 44 || l.width < 44) out.push(`control too small to tap: ${name(e)} (${q.width | 0} x ${q.height | 0}, its label ${l.width | 0} x ${l.height | 0})`);
+    } else if (e.matches('button, input, select') && (q.height < 32 || q.width < 32)) out.push(`control too small to tap: ${name(e)} (${q.width | 0} x ${q.height | 0})`);
+  }
+
+  // 3b. a menu shows its whole choice (0.4.0 fix round: "Gingham Sticke" at 390 px): the chosen option's text, set in the
+  //     menu's own font and spacing, fits the menu's content box
+  for (const s of document.querySelectorAll('select')) {
+    if (!shown(s) || s.selectedIndex < 0) continue;
+    const cs = getComputedStyle(s), probe = document.createElement('span');
+    for (const k of ['font', 'letterSpacing', 'wordSpacing', 'textTransform']) probe.style[k] = cs[k];
+    probe.style.position = 'absolute'; probe.style.whiteSpace = 'pre'; probe.style.visibility = 'hidden';
+    probe.textContent = s.options[s.selectedIndex].text; document.body.append(probe);
+    const need = probe.getBoundingClientRect().width, room = s.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+    probe.remove();
+    if (need > room + 1) out.push(`a menu cuts off its choice: ${name(s)} "${s.options[s.selectedIndex].text}" (${need | 0} px in ${room | 0})`);
   }
 
   // 4. text on text
@@ -353,11 +716,36 @@ JS = r"""(x) => {
     if (Math.min(a.r, b.r) - Math.max(a.l, b.l) > 2 && Math.min(a.b, b.b) - Math.max(a.t, b.t) > 2) out.push(`text on text: ${name(a.e)} / ${name(b.e)}`);
   }
 
+  // 4b. no word broken across lines (0.4.0, decision 4: "singl/e", "Ato/m", "Coordinati/on" in the tables at 320 px). A word
+  //     is a run of letters, marks and digits (a decimal number counts as one word); a line may end at a space, a hyphen or
+  //     a dash, never inside a word. Measured from where the word's own letters are painted: more than one line of them is
+  //     a broken word. In table cells and headers, buttons, disclosure summaries and headings.
+  const doneText = new Set();
+  for (const host of document.querySelectorAll('td, th, caption, button, summary, h1, h2, h3, h4, h5, h6')) {
+    if (!shown(host)) continue;
+    const tw = document.createTreeWalker(host, NodeFilter.SHOW_TEXT);
+    for (let n = tw.nextNode(); n; n = tw.nextNode()) {
+      const p = n.parentElement;
+      if (doneText.has(n) || !shown(p) || p.closest('.sr, select, option')) continue;
+      doneText.add(n);
+      const fs = parseFloat(getComputedStyle(p).fontSize);
+      for (const m of n.textContent.matchAll(/\p{N}+(?:[.,]\p{N}+)+|[\p{L}\p{M}\p{N}]+/gu)) {
+        if (m[0].length < 2) continue;
+        const r = document.createRange(); r.setStart(n, m.index); r.setEnd(n, m.index + m[0].length);
+        const tops = [...r.getClientRects()].filter(q => q.width >= 1).map(q => q.top);
+        if (tops.length > 1 && Math.max(...tops) - Math.min(...tops) > fs * 0.5) out.push(`a word is broken across lines: ${name(host)} "${m[0]}"`);
+      }
+    }
+  }
+
   // 5. periodic table: number and symbol readable on every group colour (WCAG AA, 4.5:1)
   const ctx = document.createElement('canvas').getContext('2d', { willReadFrequently: true });
   const rgb = c => { ctx.clearRect(0, 0, 1, 1); ctx.fillStyle = '#000'; ctx.fillStyle = c; ctx.fillRect(0, 0, 1, 1); return [...ctx.getImageData(0, 0, 1, 1).data].slice(0, 3); };
   const lum = c => { const [r, g, b] = c.map(v => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
   const ratio = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); };
+  let st = null;
+  // x.floor: the lab's script never ran (the browser floor, src/floor.js): there is no lab to measure, only the message
+  if (!x.page && !x.floor) {                               // sections 5 to 6b are about the lab; a statement page has none of it
   const seen = new Set();
   for (const cell of document.querySelectorAll('.el')) {
     if (seen.has(cell.dataset.cat)) continue; seen.add(cell.dataset.cat);
@@ -383,7 +771,7 @@ JS = r"""(x) => {
   // 6. the 3D picture is there, fits its stage, and draws what the page says it shows. Counts come from the scene (drawn),
   //    and are compared with the model (what the app asked for), with what this check expects, and with the page's own
   //    buttons (style, labels).
-  const st = window.molLab.stats();
+  st = window.molLab.stats();
   // a toggle is pressed, or a radio button (drawn as a segmented pill: the input itself is transparent over its label) checked
   const pressed = id => { const b = document.getElementById(id); return !!b && (b.type === 'radio' ? b.checked && shown(b.parentElement) : shown(b) && b.getAttribute('aria-pressed') === 'true'); };
   if (x.nogl) {
@@ -419,11 +807,18 @@ JS = r"""(x) => {
       if (m.lines !== d.cellEdges) out.push(`3D scene draws ${d.cellEdges} cell edges, the model has ${m.lines}`);
       if (d.labels !== labels) out.push(`3D scene shows ${d.labels} labels, expected ${labels} (Labels ${pressed('labels') ? 'on' : 'off'})`);
       if (x.labels != null && d.labels !== x.labels) out.push(`3D scene shows ${d.labels} labels, expected ${x.labels}`);
+      // 0.4.0 fix round (decision 6): a label is made for every atom, and shown unless its atom is hidden or it would cover a
+      // nearer label; with Labels on, at least one shows
+      if (d.labelsShown > d.labels) out.push(`3D scene shows ${d.labelsShown} labels of ${d.labels} made`);
+      if (d.labels && d.atoms && !d.labelsShown) out.push(`3D scene makes ${d.labels} labels and shows none`);
+      // 0.4.0: with Numbers on, a label carries its atom's number, as in the description and the bond table
+      if (x.numbered != null && d.numbered !== x.numbered) out.push(`3D scene shows ${d.numbered} numbered labels, expected ${x.numbered}`);
+      if (!pressed('numbers') && d.numbered) out.push(`3D scene shows ${d.numbered} numbered labels with Numbers off`);
     }
   }
   // 6b. a molecule shown for a typed composition has that composition (BUG-013). Both sides are worked out here: the atoms
   //     of the model the app drew, and this check's own reading of the text in the strip ("CuSO4·5H2O", "CH3OCH3", "(CH3)2O").
-  //     The header's formula is not used: since 0.2.0 it repeats the typed text, so comparing it with the strip proves nothing.
+  //     (Until the 0.4.0 fix round the header repeated the typed text, so it was not used here; 6c now checks it on its own.)
   const sameF = document.querySelector('#same:not([hidden]) .same-f'), sel = window.molLab.state.sel;
   if (sameF && sel?.model?.atoms) {
     const key = n => JSON.stringify(Object.entries(n).filter(([, k]) => k).sort());
@@ -445,6 +840,19 @@ JS = r"""(x) => {
     for (const a of sel.model.atoms) drawn[a.el] = (drawn[a.el] || 0) + 1;
     if (key(drawn) !== key(typed)) out.push(`shows a molecule with the atoms ${key(drawn)} under "matches for ${sameF.textContent}" (${key(typed)})`);
   }
+  // 6c. the formula beside a compound's title is that molecule's own (decision 3: after a typed CH3OCH3 the page said
+  //     "Ethanol CH3OCH3"). Read as a reader sees it (no screen-reader words, no isotope mass numbers) and compared with the
+  //     atoms drawn, in every state that shows a compound.
+  if (sel?.type === 'compound' && sel.model?.atoms) {
+    const f = document.getElementById('formula').cloneNode(true);
+    f.querySelectorAll('.sr, sup').forEach(n => n.remove());
+    const said = {}, drawn = {};
+    for (const [, el, k] of f.textContent.replace(/\s+/g, '').matchAll(/([A-Z][a-z]?)(\d*)/g)) said[el] = (said[el] || 0) + (+k || 1);
+    for (const a of sel.model.atoms) drawn[a.el] = (drawn[a.el] || 0) + 1;
+    const key = n => JSON.stringify(Object.entries(n).sort());
+    if (key(said) !== key(drawn)) out.push(`the formula beside the title reads "${f.textContent.trim()}" for a molecule with the atoms ${key(drawn)}`);
+  }
+  }                                                        // end of the lab's own sections
   // 7. for the pixel contrast test: where each line of text is on the page, and the colour it is painted in
   const paint = [];
   for (const ln of lines) {
@@ -456,9 +864,19 @@ JS = r"""(x) => {
     const big = ln.fs >= 24 || (ln.fs >= 18.66 && +cs.fontWeight >= 700);
     paint.push({ x: ln.l + scrollX, y: ln.t + scrollY, w: ln.r - ln.l, h: ln.b - ln.t, ink: rgb(fill), need: big ? 3 : 4.5, who: name(ln.e) });
   }
+  if (x.floor) {
+    if (window.molLab) out.push('the floor state: the lab started although its script was refused');
+    return { problems: [...new Set(out)], paint, title: document.getElementById('title').textContent, msg: '', hash: location.hash.slice(1), live: '',
+      visible: Object.fromEntries((x.ask || []).map(sel => [sel, !!document.querySelector(sel) && shown(document.querySelector(sel))])) };
+  }
+  if (x.page) {
+    if (document.querySelectorAll('.card').length !== 1) out.push(`a statement page has ${document.querySelectorAll('.card').length} cards, not 1`);
+    if (!document.querySelector('h1')) out.push('a statement page has no heading');
+    return { problems: [...new Set(out)], paint };
+  }
   const stage = document.querySelector('.stage').getBoundingClientRect();
   if (!x.down && (stage.width < 240 || stage.height < 240)) out.push(`3D stage too small (${stage.width | 0} x ${stage.height | 0})`);
-  if (!x.down && !x.print && stage.height > innerHeight * 0.7 + 1) out.push(`3D stage is ${stage.height | 0} px tall, more than 70% of the window (${innerHeight}): it can fill a zoomed screen (B16)`);
+  if (!x.down && !x.print && !document.fullscreenElement && stage.height > innerHeight * 0.7 + 1) out.push(`3D stage is ${stage.height | 0} px tall, more than 70% of the window (${innerHeight}): it can fill a zoomed screen (B16)`);
 
   // forced colours (B10): states stay visible in the system's colours, the categories keep theirs, the stage stays dark
   if (x.forced) {
@@ -496,13 +914,16 @@ JS = r"""(x) => {
   const facts = [...document.querySelectorAll('#facts dt')].map(dt => [vis(dt), vis(dt.nextElementSibling)]);
   return { problems: [...new Set(out)], paint, stats: st, title: text('title'), msg: text('msg'),
     same: same.hidden ? 0 : same.querySelectorAll('.chip').length, pressed: same.querySelectorAll('.chip[aria-current="true"]').length, hash: location.hash.slice(1),
-    facts, notes: text('notes'), desc: text('desc'), mine: [...document.querySelectorAll('#mine .chip')].filter(shown).map(b => b.textContent), forget: shown(document.getElementById('forget')),
+    facts, notes: text('notes'), desc: text('desc'), formula: vis(document.getElementById('formula')), source: vis(document.getElementById('source')), mine: [...document.querySelectorAll('#mine .chip')].filter(shown).map(b => b.textContent), forget: shown(document.getElementById('forget')),
     live: text('live'), joins: shown(document.getElementById('joins')) ? text('joins-list') : null,
+    // read only as a reader sees them: shown, and their disclosure open (CHK-1: the citation was read while hidden)
+    measure: shown(document.getElementById('measure-body')) ? text('measure-body') : '(not shown)',
+    cite: shown(document.getElementById('cite-text')) ? text('cite-text') : '(not shown)', picture: window.molLab.picture,
     visible: Object.fromEntries((x.ask || []).map(sel => [sel, !!document.querySelector(sel) && shown(document.querySelector(sel))])) };
 }"""
 
 
-def serve():
+def serve(own=False):
     class Quiet(http.server.SimpleHTTPRequestHandler):
         def log_message(self, *a):
             pass
@@ -510,7 +931,8 @@ def serve():
     srv = socketserver.ThreadingTCPServer(("127.0.0.1", 0), functools.partial(Quiet, directory=str(ROOT)))
     srv.daemon_threads = True
     threading.Thread(target=srv.serve_forever, daemon=True).start()
-    return f"http://127.0.0.1:{srv.server_address[1]}/"
+    url = f"http://127.0.0.1:{srv.server_address[1]}/"
+    return (url, srv) if own else url
 
 
 CORS = {"access-control-allow-origin": "*", "content-type": "chemical/x-mdl-sdfile"}
@@ -524,6 +946,7 @@ def pubchem(route):
         if k in url:
             SEEN[k] += 1
     if NET["off"] or "offlinium" in url or "fastformula/C3H8O/" in url:
+        ABORTED.add(url)                                            # refused on purpose: see console_problem
         return route.abort()
     if any(k in url for k in HANG):
         HUNG.append(route)                                          # never answered (aborted when the page closes)
@@ -546,10 +969,18 @@ def answer(route):
         if not rows:
             return missing()
         return route.fulfill(status=200, headers={**CORS, "content-type": "application/json"}, body=json.dumps({"PropertyTable": {"Properties": rows}}))
+    if "/property/Title,IUPACName,InChIKey/JSON" in url:
+        # identifiers of a record: PubChem's real rows for the built-ins (fetched in the build, tools/cache), PubChem's own
+        # title for CID 8254 (decision 2: a link names its record by the record's title), none for the rest
+        cid = int(url.split("/cid/")[1].split("/")[0])
+        row = PROPS.get(cid) or TITLES.get(cid)
+        if not row:
+            return missing()
+        return route.fulfill(status=200, headers={**CORS, "content-type": "application/json"}, body=json.dumps({"PropertyTable": {"Properties": [row]}}))
     if "/cid/" in url:
         cid = url.split("/cid/")[1].split("/")[0]
         if cid == "24463":                                          # copper sulfate pentahydrate: no 3D record, its real flat one (BUG-013)
-            flat = FLAT_SDF if WRONG_DRAWING else (CACHE / "2d-cid-24463.sdf").read_text()
+            flat = FLAT_SDF if WRONG_DRAWING else (CACHE / "2d-cid-24463.sdf").read_text(encoding="utf-8")
             return missing() if "record_type=3d" in url else route.fulfill(status=200, headers=CORS, body=flat)
         return route.fulfill(status=200, headers=CORS, body=CIDS[cid]()) if cid in CIDS else missing()
     if "flatium" in url:
@@ -558,6 +989,28 @@ def answer(route):
         if f"/name/{k}" in url or (k == "amino" and k in url):     # "amino": the long name
             return missing() if "record_type=2d" in url else route.fulfill(status=200, headers=CORS, body=body())
     return missing()
+
+
+def console_problem(m):
+    """A console message that is a problem, or None. The browser logs every 404 and 503 the stand-in PubChem gives, and
+    every request it refuses on purpose: expected. Firefox words a request the stand-in aborts as "Cross-Origin Request
+    Blocked ... (Reason: CORS request did not succeed)", its message for a request that got no answer at all (decision 14;
+    the states formula-offline and offline). That is let through only for the very requests the stand-in aborted; any other
+    reason (a missing or wrong allow-origin header: a real cross-origin fault) is still a problem."""
+    if m.type != "error":
+        return None
+    t = m.text
+    if "ERR_FAILED" in t or "404" in t or "Error creating WebGL context" in t or "status of 503" in t:
+        return None
+    if BROWSER == "webkit" and t.startswith("Refused to apply a stylesheet because its hash"):
+        return None
+    # Playwright's Firefox hands the text over wrapped: [JavaScript Error: "Cross-Origin Request Blocked: ..."] (first seen
+    # on the Windows machine's Firefox run, 2026-12-04; the unwrapped form never arrives)
+    inner = t.removeprefix('[JavaScript Error: "')
+    if (BROWSER == "firefox" and inner.startswith("Cross-Origin Request Blocked") and "(Reason: CORS request did not succeed)" in t
+            and any(u in t for u in ABORTED)):
+        return None
+    return f"console error: {t}"
 
 
 def lum(c):
@@ -574,7 +1027,7 @@ def painted_contrast(page, paint):
     The box is widened by 2 px on each side: a one-letter text node ("H" in H<sub>2</sub>O) is a box the width of the
     letter, and a dense letter can cover a quarter of it, so its measure depended on how it fell on the pixel grid (0.3.0).
     """
-    img = Image.open(io.BytesIO(page.screenshot(full_page=True))).convert("RGB")
+    img = Image.open(io.BytesIO(full_shot(page))).convert("RGB")
     out = []
     for t in paint:
         box = (max(0, int(t["x"]) - 2), max(0, int(t["y"])), min(img.width, int(t["x"] + t["w"]) + 3), min(img.height, int(t["y"] + t["h"]) + 1))
@@ -588,20 +1041,91 @@ def painted_contrast(page, paint):
     return out
 
 
+def new_page(ctx):
+    """A page of ctx; with --slow, its CPU throttled 6 times (Chrome DevTools protocol)."""
+    page = ctx.new_page()
+    if SLOW:
+        cdp = ctx.new_cdp_session(page)
+        cdp.send("Emulation.setCPUThrottlingRate", {"rate": 6})
+        SLOW_KEEP.append(cdp)
+    return page
+
+
+def frames(page, n=2):
+    """n animation frames painted: whatever the page does in response to an event it has already received is drawn."""
+    page.evaluate("n => new Promise(r => { const f = k => k ? requestAnimationFrame(() => f(k - 1)) : r(); f(n); })", n)
+
+
+def until(page, js, arg=None):
+    """Wait for a condition the page shows; True when it came, False if it never did within the cap (the caller then
+    reports what is wrong). Never a guess at a time: a passing page returns as soon as the condition holds."""
+    try:
+        page.wait_for_function(js, arg=arg, timeout=TIMEOUT)
+        return True
+    except Exception:
+        return False
+
+
+# the stage's drawing buffer has caught up with its size on screen (the viewer's ResizeObserver has run)
+SIZED = """() => { const v = window.molLab.viewer, c = document.getElementById('view');
+  if (!v || !c.clientWidth) return true;
+  const want = Math.round(c.clientWidth * Math.min(devicePixelRatio || 1, 2));
+  return Math.abs(c.width - want) <= 1; }"""
+# what each emulated media feature must read in the page before the step is over
+MEDIA_JS = """(m) => {
+  const q = { reduced_motion: v => matchMedia(`(prefers-reduced-motion: ${v === 'null' ? 'no-preference' : v})`).matches,
+              forced_colors: v => matchMedia(`(forced-colors: ${v === 'null' ? 'none' : v})`).matches,
+              media: v => v === 'null' ? !matchMedia('print').matches : matchMedia(v).matches,
+              color_scheme: v => v === 'null' || matchMedia(`(prefers-color-scheme: ${v})`).matches };
+  if (!Object.entries(m).every(([k, v]) => !q[k] || q[k](v))) return false;
+  const shot = document.getElementById('shot');
+  // the app's own answer to print: the picture redrawn for paper (printSheet in src/app.js) is shown, or hidden again
+  if ('media' in m && shot && window.molLab && window.molLab.viewer && !window.molLab.viewer.lost) {
+    if (m.media === 'print' && shot.hidden) return false;
+    if (m.media === 'null' && !shot.hidden) return false;
+  }
+  return true; }"""
+
+
+def full_shot(page, path=None):
+    """The whole page as PNG bytes (and saved to path). A page taller than the renderer's largest texture cannot be taken
+    in one shot (SwiftShader, CI's software WebGL, stops at 8192 px; the 320 px state is 10,452 px tall): it is then
+    taken in clipped tiles of 4000 px and stitched. Only when the page is taller than that, so results elsewhere stay the same."""
+    # decided before, not by trying: a failed attempt takes the GPU process down, and Chromium then blocks WebGL for the
+    # page ("Web page caused context loss and was blocked", the next state's picture never starts)
+    h, w, limit = page.evaluate("""() => { const v = window.molLab && window.molLab.viewer;
+      let m = v && v.renderer && v.renderer.capabilities.maxTextureSize;
+      if (!m) { const g = document.createElement('canvas').getContext('webgl2'); m = g ? g.getParameter(g.MAX_TEXTURE_SIZE) : 8192; }
+      return [document.documentElement.scrollHeight, document.documentElement.scrollWidth, m / (devicePixelRatio || 1)]; }""")
+    if h <= limit:
+        png = page.screenshot(full_page=True)
+    else:
+        tiles = [Image.open(io.BytesIO(page.screenshot(full_page=True, clip={"x": 0, "y": y, "width": w, "height": min(4000, h - y)}))).convert("RGB")
+                 for y in range(0, h, 4000)]
+        img = Image.new("RGB", (tiles[0].width, sum(t.height for t in tiles)))
+        y = 0
+        for t in tiles:
+            img.paste(t, (0, y)); y += t.height
+        buf = io.BytesIO(); img.save(buf, "PNG"); png = buf.getvalue()
+    if path:
+        Path(path).write_bytes(png)
+    return png
+
+
 def settle(page):
     """The page has finished starting, two frames have been painted, and no transition is still part-way (BUG-006)."""
-    page.evaluate("""() => window.molLab.ready.then(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))))
+    page.evaluate("""() => (window.molLab ? window.molLab.ready : Promise.resolve()).then(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))))
         .then(() => Promise.all(document.getAnimations().filter(a => a.effect && a.effect.getComputedTiming().endTime !== Infinity).map(a => a.finished.catch(() => {}))))""")
 
 
 
 def wait_held(page, key):
     """Until the stand-in PubChem holds a request for key (events are delivered while Playwright waits)."""
-    for _ in range(200):
-        if HELD.get(key):
-            return
-        page.wait_for_timeout(25)
-    raise TimeoutError(f"no request for {key} reached the stand-in PubChem")
+    end = time.monotonic() + TIMEOUT / 1000           # the same cap as every other wait (60 s under --slow), not a fixed 5 s
+    while not HELD.get(key):
+        if time.monotonic() > end:
+            raise TimeoutError(f"no request for {key} reached the stand-in PubChem within {TIMEOUT // 1000} s")
+        page.wait_for_timeout(25)                     # a poll, not a guess: the condition (a held request) is on this side, not the page's
 
 
 # where focus is after an action (0.3.0, B5): on the element wanted, and that element on screen
@@ -616,6 +1140,9 @@ TITLE_VIEW = """() => { const h = document.querySelector('.lab-head').getBoundin
 # sessionStorage, so it holds across the reload that starts the app again)
 NOGL = """try { if (sessionStorage.getItem('ml-check-nogl') === '1') { const g = HTMLCanvasElement.prototype.getContext;
   HTMLCanvasElement.prototype.getContext = function (k, ...a) { return /webgl/i.test(k) ? null : g.call(this, k, ...a); }; } } catch (e) {}"""
+# a browser that keeps nothing (storage blocked, RT-6): every use of localStorage throws while the session flag is set
+NOSTORE = """try { if (sessionStorage.getItem('ml-check-nostore') === '1') Object.defineProperty(window, 'localStorage',
+  { configurable: true, get() { throw new DOMException('The check blocks storage', 'SecurityError'); } }); } catch (e) {}"""
 CAMERA = "() => { const v = window.molLab.viewer, p = v.camera.position.clone().sub(v.controls.target); return [Math.atan2(p.x, p.z), p.length(), window.molLab.viewer.motion]; }"
 AXE = ROOT / "tools" / "vendor" / "axe.min.js"
 AXE_RUN = """() => axe.run(document, { runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa', 'best-practice'] },
@@ -629,6 +1156,8 @@ CDP = {}
 
 def focus_on(page, sel, what):
     """[] when focus is on sel and on screen, else one problem line."""
+    if BROWSER == "webkit" and what.startswith("a click"):
+        return []                                     # WebKit does not focus a button on a mouse click (ENGINE_NOTES)
     f = page.evaluate(FOCUS, sel)
     if not f["ok"]:
         return [f"after {what}, focus is on {f['who']}, expected {sel}"]
@@ -642,7 +1171,11 @@ def run_step(page, base, step):
     kind, arg = step[0], (step[1] if len(step) > 1 else None)
     out = []
     if kind == "click":
-        if page.locator(arg).is_visible():
+        # a control that is not on the page is a problem of the state, never a step skipped in silence (CHK-1: the step
+        # used to do nothing, so cite-crystal passed with "Cite this" hidden for every crystal)
+        if not page.locator(arg).is_visible():
+            out.append(f"{arg} is not on the page, so it could not be clicked")
+        else:
             # a control at its limit (aria-disabled) can still be pressed, and must say why: Playwright waits for it to be
             # enabled unless forced
             page.click(arg, force=page.get_attribute(arg, "aria-disabled") == "true")
@@ -653,14 +1186,21 @@ def run_step(page, base, step):
             out += focus_on(page, step[2] if len(step) > 2 else arg, f"a click on {arg}")
     elif kind in ("search", "type"):
         before = page.evaluate("() => [document.getElementById('title').textContent, location.hash]")
+        sent = page.evaluate("() => window.molLab.submits")
         page.fill("#q", arg)
         page.press("#q", "Enter")
+        # one Enter, one search: Safari spent an Enter on closing the suggestion list (BUG-061); a double search is as wrong
+        if not until(page, "n => window.molLab.submits >= n", sent + 1):
+            out.append(f"Enter in the search box with {arg[:20]!r} did not search")
+        elif page.evaluate("() => window.molLab.submits") != sent + 1:
+            out.append(f"one Enter with {arg[:20]!r} searched {page.evaluate('() => window.molLab.submits') - sent} times")
         if kind == "search":
             # the search form is aria-busy until the answer is on screen. Waiting for the message alone raced:
             # a name lookup reads the browser's store before it says anything, so the old message passed (BUG-017)
             page.wait_for_function(IDLE)
             settle(page)
-            # only a typed search that changed what is shown moves focus, to the title, in view; otherwise it stays in the box (B5, B6)
+            # a typed search that changed what is shown moves focus to the title, in view; otherwise it stays in the box (B5, B6).
+            # (The page's other deliberate focus moves, the offer button, Forget all and the skip link, have steps of their own.)
             after = page.evaluate("() => [document.getElementById('title').textContent, location.hash]")
             if after != before:
                 out += focus_on(page, "#title", f"the search {arg[:20]!r}")
@@ -674,7 +1214,7 @@ def run_step(page, base, step):
         ARMED.add(key)
         page.click(arg)
         wait_held(page, key)
-        page.wait_for_timeout(120)                    # well past two frames: a wait that guessed would have judged by now
+        page.wait_for_timeout(120)                    # timed on purpose: the busy signal must hold through it (a wait that guessed would have judged by now)
         if not page.evaluate("() => document.getElementById('msg').hasAttribute('aria-busy')"):
             out.append(f"while the answer to a click on {arg} was on its way, the status line was not marked busy")
         if page.evaluate(IDLE):
@@ -699,7 +1239,10 @@ def run_step(page, base, step):
         wait_held(page, arg)
     elif kind == "release":
         for r in HELD.pop(arg, []):
-            answer(r)
+            try:
+                answer(r)
+            except Exception:
+                pass                                  # the page aborted it already (Built-in only turned on, RT-2)
     elif kind == "net":
         NET["off"] = arg == "off"
     elif kind == "eval":
@@ -718,13 +1261,14 @@ def run_step(page, base, step):
         page.keyboard.press(arg)
         page.wait_for_function(IDLE)
         settle(page)
-        out += focus_on(page, step[2], f"{arg}")
+        out += focus_on(page, step[2], f"a click on {arg}")
     elif kind == "back":
         page.go_back()
         page.wait_for_function(IDLE)
     elif kind == "media":
         page.emulate_media(**arg)
-        page.wait_for_timeout(100)                    # the app's media listeners run, then the page settles below
+        if not until(page, MEDIA_JS, {k: (v if v is not None else "null") for k, v in arg.items()}):
+            out.append(f"after {arg}, the page did not follow the emulated media")
     elif kind == "nogl":
         page.evaluate("on => on ? sessionStorage.setItem('ml-check-nogl', '1') : sessionStorage.removeItem('ml-check-nogl')", arg)
         page.reload()
@@ -741,7 +1285,7 @@ def run_step(page, base, step):
             cdp.detach()
         want = min(arg or 1, 2)
         try:
-            page.wait_for_function("r => window.molLab.viewer.renderer.getPixelRatio() === r", arg=want, timeout=3000)
+            page.wait_for_function("r => window.molLab.viewer.renderer.getPixelRatio() === r", arg=want, timeout=TIMEOUT)
         except Exception:
             got = page.evaluate("() => window.molLab.viewer.renderer.getPixelRatio()")
             out.append(f"at device pixel ratio {arg or 1} the picture is drawn at {got}, expected {want}")
@@ -751,13 +1295,13 @@ def run_step(page, base, step):
     elif kind == "lose":
         page.evaluate("() => { window.molLabLose = window.molLab.viewer.renderer.getContext().getExtension('WEBGL_lose_context'); window.molLabLose.loseContext(); }")
         try:
-            page.wait_for_function("() => !document.getElementById('lost').hidden", timeout=3000)
+            page.wait_for_function("() => !document.getElementById('lost').hidden", timeout=TIMEOUT)
         except Exception:
             out.append("after the graphics context was lost, the page did not say so")
     elif kind == "restore":
         page.evaluate("() => window.molLabLose.restoreContext()")
         try:
-            page.wait_for_function("() => document.getElementById('lost').hidden", timeout=3000)
+            page.wait_for_function("() => document.getElementById('lost').hidden", timeout=TIMEOUT)
         except Exception:
             out.append("after the graphics context came back, the lost-picture message stayed")
     elif kind == "turn":
@@ -775,7 +1319,7 @@ def run_step(page, base, step):
         a = page.evaluate(CAMERA)
         box = page.locator(sel).bounding_box()
         page.mouse.move(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
-        page.mouse.down(); page.wait_for_timeout(900); page.mouse.up()
+        page.mouse.down(); page.wait_for_timeout(900); page.mouse.up()   # timed on purpose: what a hold of 0.9 s does
         z = page.evaluate(CAMERA)
         turned = (z[0] - a[0]) % (2 * math.pi)
         if turned < 3 * math.pi / 18 - 1e-3:
@@ -783,12 +1327,15 @@ def run_step(page, base, step):
         page.evaluate("() => window.molLab.viewer.step('reset')")
     elif kind == "wheel":
         # without focus the wheel scrolls the page and leaves the picture alone; with focus (or Ctrl) it zooms (B16)
-        page.evaluate("() => { document.activeElement?.blur(); document.getElementById('view').scrollIntoView({ block: 'center' }); }")
-        page.wait_for_timeout(50)
+        page.evaluate("() => { document.activeElement?.blur(); document.getElementById('view').scrollIntoView({ block: 'center', behavior: 'instant' }); }")
+        frames(page)
         box = page.locator("#view").bounding_box()
         page.mouse.move(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
         a, y0 = page.evaluate(CAMERA), page.evaluate("() => scrollY")
-        page.mouse.wheel(0, 240); page.wait_for_timeout(250)
+        page.mouse.wheel(0, 240)
+        # the page scrolls, or cannot (already at the bottom); if it never does, that is reported below
+        until(page, "y0 => scrollY !== y0 || document.documentElement.scrollHeight <= innerHeight + scrollY + 10", y0)
+        frames(page)                                  # and the picture has drawn whatever the wheel did to it
         z, y1 = page.evaluate(CAMERA), page.evaluate("() => scrollY")
         if abs(z[1] - a[1]) > 1e-3:
             out.append("the wheel over the picture zoomed it although the picture had no focus (it should scroll the page)")
@@ -798,21 +1345,123 @@ def run_step(page, base, step):
         box = page.locator("#view").bounding_box()                 # focusing can scroll: aim at the picture again
         page.mouse.move(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
         a, y0 = page.evaluate(CAMERA), page.evaluate("() => scrollY")
-        page.mouse.wheel(0, 240); page.wait_for_timeout(250)
+        page.mouse.wheel(0, 240)
+        until(page, f"d0 => Math.abs(({CAMERA})()[1] - d0) > 1e-3", a[1])   # the picture zooms (if never, reported below)
+        frames(page)                                  # a scroll of the page, if the wheel wrongly made one, has landed
         z, y1 = page.evaluate(CAMERA), page.evaluate("() => scrollY")
         if abs(z[1] - a[1]) < 1e-3:
             out.append("the wheel over the focused picture did not zoom it")
         if y1 != y0:
             out.append("the wheel over the focused picture scrolled the page as well")
         page.evaluate("() => { window.molLab.viewer.step('reset'); scrollTo(0, 0); }")
+    # ---- 0.4.0 (change-set D)
+    elif kind == "download":
+        # Save picture: a real download, read back as a file. The PNG must decode, be the size the page says, carry the
+        # picture, and have ink in every line of its caption strip (the strip is drawn with fillText, so ink in each
+        # line's band is the text the rendering path drew; the words themselves are in window.molLab.picture.lines)
+        with page.expect_download(timeout=TIMEOUT) as d:
+            page.click(arg)
+        page.wait_for_function(IDLE)
+        settle(page)
+        out += picture_file(page, Path(d.value.path()).read_bytes(), d.value.suggested_filename)
+        out += focus_on(page, arg, f"a click on {arg}")
+    elif kind == "viewport":
+        # ("viewport", w, h) sets the window; ("viewport", "half") is the page at 200% zoom: half the CSS pixels, never
+        # under 320 (WCAG 1.4.10's width); ("viewport",) puts the combination's own size back
+        if arg == "half":
+            vp = VIEW[page]
+            page.set_viewport_size({"width": max(320, vp[0] // 2), "height": max(256, vp[1] // 2)})
+        elif arg is None:
+            page.set_viewport_size({"width": VIEW[page][0], "height": VIEW[page][1]})
+        else:
+            page.set_viewport_size({"width": arg, "height": step[2]})
+        frames(page)                                  # layout at the new size, then the viewer's ResizeObserver
+        if not until(page, SIZED):
+            out.append("after the window changed size, the picture's drawing buffer did not follow")
+    elif kind == "textspacing":
+        # WCAG 1.4.12's overrides, through the CSSOM (the page's policy refuses an injected <style>): line height 1.5,
+        # paragraphs 2 em apart, letters 0.12 em and words 0.16 em
+        for rule in ["* { line-height: 1.5 !important; letter-spacing: .12em !important; word-spacing: .16em !important; }", "p { margin-bottom: 2em !important; }"]:
+            page.evaluate("css => { const s = [...document.styleSheets].find(s => s.href && s.href.endsWith('/styles.css')); s.insertRule(css, s.cssRules.length); }", rule)
+        frames(page)
+        if not until(page, SIZED):
+            out.append("after the text-spacing overrides, the picture's drawing buffer did not follow the stage")
+    elif kind == "fullwait":
+        page.wait_for_function("on => !!document.fullscreenElement === on", arg=arg)
+        frames(page)
+        if not until(page, SIZED):
+            out.append("after full screen changed, the picture's drawing buffer did not follow the stage")
+    elif kind == "open":
+        # open a disclosure (it may be open already, from the state before): a click on its summary only when closed
+        if not page.evaluate("sel => document.querySelector(sel).open", arg):
+            page.click(f"{arg} > summary")
+            page.wait_for_function(IDLE)
+            out += focus_on(page, f"{arg} > summary", f"a click on {arg}'s summary")
+    elif kind == "goto":
+        page.goto(base + arg)
+        page.reload()
+    # ---- the fix round of 0.4.0 (integration pass)
+    elif kind == "clicknow":
+        # a click whose work is held on purpose (a held request, a long retry wait): the page's idle signal cannot come
+        # until the stand-in releases it, so this step does not wait for it; a later ("idle",) does
+        page.click(arg)
+    elif kind == "mark":
+        MARK["*"] = SEEN["*"]                         # requests_since_mark counts the requests after this point
+    elif kind == "nostore":
+        # this browser keeps nothing: localStorage throws (a session flag, so it holds across the reload that starts the app)
+        page.evaluate("on => on ? sessionStorage.setItem('ml-check-nostore', '1') : sessionStorage.removeItem('ml-check-nostore')", arg)
+        page.reload()
+    elif kind == "follow":
+        # a real link to another page of the site (or back): clicked, and the new page loaded and settled
+        if not page.locator(arg).is_visible():
+            out.append(f"{arg} is not on the page, so it could not be followed")
+        else:
+            with page.expect_navigation():
+                page.click(arg)
+            page.wait_for_load_state("load")
+    elif kind == "assert":
+        # ("assert", js, what): js is true here, in the middle of the state (on a statement page, before going back)
+        if not page.evaluate(arg):
+            out.append(f"{step[2]}")
     elif kind == "block":
         page.route(base + arg, lambda r: r.abort())
     elif kind == "unblock":
         page.unroute(base + arg)
     else:
         raise ValueError(f"unknown step {kind}")
-    if kind not in ("held", "net", "type", "wait", "eval", "seed"):
+    if kind not in ("held", "net", "type", "wait", "eval", "seed", "clicknow", "mark", "assert"):
         settle(page)
+    return out
+
+
+VIEW = {}                                             # page -> its combination's (width, height), for ("viewport",)
+
+
+def picture_file(page, data, filename):
+    """The saved PNG (0.4.0): a real image of the picture with its caption strip under it."""
+    out, info = [], page.evaluate("() => window.molLab.picture")
+    if not data.startswith(b"\x89PNG\r\n\x1a\n"):
+        return [f"Save picture gave {filename!r}, which is not a PNG"]
+    if not info:
+        return ["Save picture gave a file but the page did not record what it drew"]
+    img = Image.open(io.BytesIO(data)).convert("RGB")
+    if img.size != (info["width"], info["height"]) or len(data) != info["bytes"]:
+        out.append(f"the saved picture is {img.size} and {len(data)} bytes, the page drew {info['width']}x{info['height']} and {info['bytes']} bytes")
+    if not filename.endswith("-molecule-lab.png"):
+        out.append(f"the saved picture is named {filename!r}")
+    H = info["height"] - info["strip"]
+    px = img.crop((0, 0, img.width, H)).getdata()
+    inked = sum(1 for p in px if sum(p) < 600)
+    if inked < len(px) * 0.01:
+        out.append(f"the saved picture is nearly empty ({inked} inked pixels)")
+    for i, line in enumerate(info["lines"]):
+        band = img.crop((0, H + 18 + i * 40, img.width, H + 18 + i * 40 + 36)).getdata()
+        ink = sum(1 for p in band if lum(p) < 0.1)
+        if ink < 120:
+            out.append(f"line {i + 1} of the saved picture's caption ({line!r}) has no text drawn ({ink} dark pixels)")
+    title = page.evaluate("() => document.getElementById('title').textContent")
+    if not info["lines"][0].lower().startswith(title.lower()) or not info["lines"][-1].startswith(f"Molecule Lab {VERSION}"):
+        out.append(f"the saved picture's caption is {info['lines']}, expected it to name {title!r} and Molecule Lab {VERSION}")
     return out
 
 
@@ -850,14 +1499,20 @@ def check_want(tag, res, page, want):
         got = ((res["stats"] or {}).get("drawn") or {}).get("radii", {}).get(el)
         if got is None or abs(got - r) > 0.005:
             out.append(f"{el} balls are drawn with radius {got}, expected {r}")
-    if "note" in want and want["note"] not in res["notes"]:
-        out.append(f"notes should mention {want['note']!r}")
+    for t in [want["note"]] if isinstance(want.get("note"), str) else want.get("note", []):
+        if t not in res["notes"]:
+            out.append(f"notes should mention {t!r}")
     if "nonote" in want and want["nonote"] in res["notes"]:
         out.append(f"notes should not mention {want['nonote']!r}: {res['notes'][:120]!r}")
     if "mine_first" in want:                                         # [] means no names at all
         first = want["mine_first"]
         if (res["mine"][:len(first)] if first else res["mine"]) != first:
             out.append(f"Your lookups start {res['mine'][:3]}, expected {first or 'none'}")
+    # in every state (BUG-097): one chip per compound; "dimethyl ether" and "Dimethyl Ether" side by side were one record
+    mine = res.get("mine") or []                                     # a page with no shelf (the browser floor) has none
+    twice = sorted({n for n in mine if [m.casefold() for m in mine].count(n.casefold()) > 1})
+    if twice:
+        out.append(f"Your lookups show the same compound more than once: {twice}")
     for name in want.get("mine_not", []):
         if name in res["mine"]:
             out.append(f"Your lookups should not list {name!r}")
@@ -902,8 +1557,57 @@ def check_want(tag, res, page, want):
             out.append(f"the search box selects {f[2]} to {f[3]}{'' if f[4] else ' without focus'}, expected the fault at {want['invalid'][0]} to {want['invalid'][1]}")
     if "ring" in want:
         out += page.evaluate(RING, want["ring"])
+    # 0.4.0 (change-set D)
+    for k, v in want.get("facts_all", []):
+        got = dict(res["facts"]).get(k)
+        if got != v:
+            out.append(f"Facts say {k}: {got!r}, expected {v!r}")
+    if "fact_today" in want:                                         # a record fetched now carries today's date (UTC)
+        today = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%d")
+        got = dict(res["facts"]).get(want["fact_today"])
+        if got != today:
+            out.append(f"Facts say {want['fact_today']}: {got!r}, expected today, {today}")
+    for t in want.get("cite", []):
+        if t not in res["cite"]:
+            out.append(f"the citation should say {t!r}: {res['cite'][:160]!r}")
+    for t in want.get("measure", []):
+        if t not in res["measure"]:
+            out.append(f"Bonds and angles should say {t!r}: {res['measure'][:160]!r}")
+    if "clipboard" in want and BROWSER == "chromium":     # only Chromium grants clipboard reading (ENGINE_NOTES)
+        got = page.evaluate("() => navigator.clipboard.readText().catch(e => 'unreadable: ' + e)")
+        if want["clipboard"] not in got:
+            out.append(f"the clipboard holds {got[:120]!r}, expected it to contain {want['clipboard']!r}")
     if "picture" in want:
         out += picture_contrast(page, want["picture"])
+    # ---- the fix round of 0.4.0 (integration pass)
+    if "requests_since_mark" in want and SEEN["*"] - MARK["*"] != want["requests_since_mark"]:
+        out.append(f"{SEEN['*'] - MARK['*']} requests reached PubChem after Built-in only was turned on, expected {want['requests_since_mark']}")
+    if "formula" in want and res["formula"].strip() != want["formula"]:
+        out.append(f"the formula beside the title reads {res['formula'].strip()!r}, expected {want['formula']!r}")
+    for t in want.get("source", []):
+        if t not in res["source"]:
+            out.append(f"the source line should say {t!r}: {res['source'][:160]!r}")
+    for t in want.get("source_not", []):
+        if t in res["source"]:
+            out.append(f"the source line should not say {t!r}: {res['source'][:160]!r}")
+    for t in want.get("cite_not", []):
+        if t in res["cite"]:
+            out.append(f"the citation should not say {t!r}: {res['cite'][:160]!r}")
+    for sel, t in want.get("has_text", []):                          # what a sighted reader sees in that element
+        got = page.evaluate("sel => { const e = document.querySelector(sel); return e ? (e.value ?? '') + e.textContent : null; }", sel)
+        if got is None or t not in got:
+            out.append(f"{sel} should say {t!r}, says {got!r}")
+    if "label_contrast" in want:                                     # BUG-103: measured on a screenshot, as page text is
+        paint = page.evaluate(LABEL_PAINT)
+        if not paint:
+            out.append("no atom label is shown to measure")
+        for t in paint:
+            if t["ink"] is None:
+                out.append(f"{t['who']} does not say the colour of its letters (userData.ink), so its contrast cannot be measured")
+        out += painted_contrast(page, [{**t, "need": want["label_contrast"]} for t in paint if t["ink"]])
+    for js, what in want.get("true", []):                            # anything else, as one sentence that must hold
+        if not page.evaluate(js):
+            out.append(what)
     return [f"{tag}: {p}" for p in out]
 
 
@@ -972,8 +1676,8 @@ def picture_contrast(page, mode):
 
 def expectations(expect, want):
     x = {"atoms": expect, "down": bool(want.get("down")), "forced": bool(want.get("forced")), "print": bool(want.get("print")),
-         "nogl": bool(want.get("nogl")), "ask": [*want.get("visible", []), *want.get("hidden", [])]}
-    for k in ("sticks", "labels"):
+         "nogl": bool(want.get("nogl")), "floor": bool(want.get("floor")), "ask": [*want.get("visible", []), *want.get("hidden", [])]}
+    for k in ("sticks", "labels", "numbered"):
         if k in want:
             x[k] = want[k]
     if "atom" in want:
@@ -981,85 +1685,134 @@ def expectations(expect, want):
     return x
 
 
-def run_combo(browser, base, combo):
+def chain(name):
+    """The states run for --only-state NAME: NAME and the states before it, back to the nearest one that loads an address."""
+    i = next(k for k, s in enumerate(STATES) if s[0] == name)
+    j = i
+    while j > 0 and STATES[j][1] is None:
+        j -= 1
+    return [s for s in STATES[j:i + 1] if s[0] not in NOT_RUN]
+
+
+def run_combo(browser, base, combo, states=None):
     """Every state in one theme x font x size: (problems, page states run, stopped early by --fail-fast, axe's
-    needs-review counts by rule)."""
+    needs-review counts by rule). states: only these (a chain from chain()), and no statement pages."""
     theme, font, (w, h) = combo
     problems, runs, stop, review = [], 0, False, Counter()
-    ctx = browser.new_context(viewport={"width": w, "height": h}, reduced_motion="reduce")
-    ctx.set_default_timeout(15000)
+    # service workers are blocked here: a cached copy must never stand in for the files under test (the offline state,
+    # run_offline, is the one place they run). Copy link and Copy citation write to the clipboard; the check reads it back
+    ctx = browser.new_context(viewport={"width": w, "height": h}, reduced_motion="reduce", service_workers="block", accept_downloads=True)
+    if BROWSER == "chromium":
+        ctx.grant_permissions(["clipboard-read", "clipboard-write"])
+    ctx.set_default_timeout(TIMEOUT)
     ctx.route("https://pubchem.ncbi.nlm.nih.gov/**", pubchem)
     if WRONG_DRAWING:
-        unguarded = (ROOT / "src" / "app.js").read_text().replace(GUARD, "if (false)")
+        unguarded = (ROOT / "src" / "app.js").read_text(encoding="utf-8").replace(GUARD, "if (false)")
         ctx.route(base + "src/app.js", lambda r: r.fulfill(status=200, headers={"content-type": "text/javascript"}, body=unguarded))
     ctx.add_init_script(f"try {{ localStorage.setItem('ml-theme', '{theme}'); localStorage.setItem('ml-font', '{font}'); }} catch (e) {{}}")
     ctx.add_init_script(NOGL)
-    if font == FONTS[0]:
+    ctx.add_init_script(NOSTORE)
+    if font == FONTS[0] and AXE_ON:
         ctx.add_init_script(path=str(AXE))               # axe-core in every page; the page's own policy does not apply to it
-    page = ctx.new_page()
+    page = new_page(ctx)
+    VIEW[page] = (w, h)
     errors = []
     page.on("pageerror", lambda e: errors.append(f"page error: {e}"))
     # the browser logs every 404 and 503 the stand-in PubChem gives, and every request it refuses: expected
-    page.on("console", lambda m: errors.append(f"console error: {m.text}") if m.type == "error" and "ERR_FAILED" not in m.text and "404" not in m.text and "Error creating WebGL context" not in m.text and "status of 503" not in m.text else None)
+    page.on("console", lambda m: errors.append(console_problem(m)) if console_problem(m) else None)
     NET["off"] = False
     HELD.clear()
-    for state, hash_, steps, expect, want in STATES:
+    for state, hash_, steps, expect, want in STATES if states is None else states:
         tag = f"{theme}/{font}/{w}x{h}/{state}"
-        SEEN.clear()
+        if state in NOT_RUN:
+            continue
+        if TRACE:                                     # MOL_TRACE=1: each state's name and seconds, to find a slow one
+            print(f"TRACE {tag} {datetime.datetime.now():%H:%M:%S} ({len(problems)} problems so far)", file=sys.stderr, flush=True)
+        SEEN.clear(); MARK.clear()
         before = len(problems)
         at = None
-        try:
-            if page.evaluate("() => matchMedia('print').matches || matchMedia('(forced-colors: active)').matches"):
-                page.emulate_media(media="null", forced_colors="null")
-            if hash_ is not None:
-                page.goto(base + hash_)
-                page.reload()
-            settle(page)
-            if INJECT:
-                # through the CSSOM: the page's own security policy refuses injected <style> tags
-                for rule in [DEFECT_CSS] + DEFECT_HAZE.replace("} ", "}|").split("|"):
-                    page.evaluate("css => { const s = [...document.styleSheets].find(s => s.href && s.href.endsWith('/styles.css')); s.insertRule(css, s.cssRules.length); }", rule)
-            found = []
-            for at, step in enumerate(steps):
-                found += run_step(page, base, step)
-            page.evaluate("() => document.fonts.ready")
-            res = page.evaluate(JS, expectations(expect, want))
-            if font == FONTS[0]:
-                found += check_want(tag, res, page, want)
-                axe = page.evaluate(AXE_RUN)
-                for v in axe["violations"]:
-                    found.append(f"axe {v['id']} ({v['impact']}): {v['n']} element{'s' if v['n'] > 1 else ''}, " + "; ".join(v["nodes"]))
-                for v in axe["incomplete"]:
-                    review[v["id"]] += v["n"]
-            else:                                        # the picture and axe do not change with the font: measured once
-                found += check_want(tag, res, page, {k: v for k, v in want.items() if k != "picture"})
-        except Exception as e:                       # a wait that never ends is a failure of this state, not of the check
-            where = f" at step {at + 1} {steps[at][:2]}" if at is not None else ""
-            problems.append(f"{tag}: the state did not finish{where}: {str(e).splitlines()[0]}")
-            NET["off"] = False
+        with watchdog(tag):                           # a call that never returns ends the run (BUG-095)
             try:
-                page.evaluate("() => { delete window.molLabTune; }")
-            except Exception:
-                pass
-        else:
-            runs += 1
-            for prob in res["problems"] + (painted_contrast(page, res["paint"]) if font == FONTS[0] else []):
-                problems.append(f"{tag}: {prob}")
-            problems.extend(p if p.startswith(tag) else f"{tag}: {p}" for p in found)
-            if SHOTS and font == FONTS[0] and (w, h) != (768, 1024):
-                SHOTS.mkdir(parents=True, exist_ok=True)
-                page.screenshot(path=str(SHOTS / f"{theme}-{w}-{state}.png"), full_page=True)
-        # undo what the state set up for the next one (no-webgl), once everything above has looked at this page
-        try:
-            for step in want.get("after", []):
-                run_step(page, base, step)
-        except Exception as e:
-            problems.append(f"{tag}: could not undo the state's set-up: {str(e).splitlines()[0]}")
-        problems.extend(f"{tag}: {e}" for e in errors)
-        errors.clear()
+                if page.evaluate("() => matchMedia('print').matches || matchMedia('(forced-colors: active)').matches"):
+                    page.emulate_media(media="null", forced_colors="null")
+                if hash_ is not None:
+                    # one fresh load of the address. goto then reload was a hash change first: the page started that work
+                    # (a lookup) and the reload cancelled it, which Safari reports as a page error (BUG-064)
+                    page.goto("about:blank")
+                    page.goto(base + hash_)
+                settle(page)
+                if INJECT:
+                    # through the CSSOM: the page's own security policy refuses injected <style> tags
+                    for rule in [DEFECT_CSS] + DEFECT_HAZE.replace("} ", "}|").split("|"):
+                        page.evaluate("css => { const s = [...document.styleSheets].find(s => s.href && s.href.endsWith('/styles.css')); s.insertRule(css, s.cssRules.length); }", rule)
+                found = []
+                for at, step in enumerate(steps):
+                    found += run_step(page, base, step)
+                page.evaluate("() => document.fonts.ready")
+                res = page.evaluate(JS, expectations(expect, want))
+                if font == FONTS[0]:
+                    found += check_want(tag, res, page, want)
+                    found += run_axe(page, review)
+                else:                                        # the picture and axe do not change with the font: measured once
+                    found += check_want(tag, res, page, {k: v for k, v in want.items() if k != "picture"})
+            except Exception as e:                       # a wait that never ends is a failure of this state, not of the check
+                where = f" at step {at + 1} {steps[at][:2]}" if at is not None else ""
+                # the first line says what timed out; the last line of Playwright's call log says why (not stable, covered, ...)
+                lines = str(e).splitlines() or [type(e).__name__]
+                why = next((l.strip() for l in reversed(lines) if l.strip().startswith("- ")), "")
+                problems.append(f"{tag}: the state did not finish{where}: {lines[0]}" + (f" (last: {why[2:160]})" if why else ""))
+                NET["off"] = False
+                try:
+                    page.evaluate("() => { delete window.molLabTune; }")
+                except Exception:
+                    pass
+            else:
+                runs += 1
+                # a measurement that cannot be taken is this state's problem, not the end of every state after it
+                try:
+                    for prob in res["problems"] + (painted_contrast(page, res["paint"]) if font == FONTS[0] else []):
+                        problems.append(f"{tag}: {prob}")
+                    if SHOTS and font == FONTS[0] and (w, h) != (768, 1024):
+                        SHOTS.mkdir(parents=True, exist_ok=True)
+                        full_shot(page, SHOTS / f"{theme}-{w}-{state}.png")
+                except Exception as e:
+                    problems.append(f"{tag}: the page could not be measured: {str(e).splitlines()[0]}")
+                problems.extend(p if p.startswith(tag) else f"{tag}: {p}" for p in found)
+            # undo what the state set up for the next one (no-webgl), once everything above has looked at this page
+            try:
+                for step in want.get("after", []):
+                    problems.extend(f"{tag}: undoing the state: {p}" for p in run_step(page, base, step))
+            except Exception as e:
+                problems.append(f"{tag}: could not undo the state's set-up: {str(e).splitlines()[0]}")
+            problems.extend(f"{tag}: {e}" for e in errors)
+            errors.clear()
         if FAIL_FAST and len(problems) > before:
             stop = True
             break
+    # the statement pages, each in this theme, font and size: the same layout, contrast and axe checks (0.4.0)
+    for name in PAGES if not stop and states is None else []:
+        tag = f"{theme}/{font}/{w}x{h}/page:{name}"
+        with watchdog(tag):
+            try:
+                page.goto(base + name)
+                page.evaluate("() => document.fonts.ready")
+                res = page.evaluate(JS, {"page": True, "atoms": None, "ask": []})
+                found = res["problems"] + (painted_contrast(page, res["paint"]) if font == FONTS[0] else [])
+                if font == FONTS[0]:
+                    found += run_axe(page, review)
+                    if page.evaluate("() => document.documentElement.dataset.theme || 'kr-seoul'") != theme:
+                        found.append(f"the page does not follow the saved theme {theme}")
+            except Exception as e:
+                found = [f"the page did not finish: {str(e).splitlines()[0]}"]
+            else:
+                runs += 1
+                if SHOTS and font == FONTS[0] and (w, h) != (768, 1024):
+                    try:
+                        full_shot(page, SHOTS / f"{theme}-{w}-page-{name.split('.')[0]}.png")
+                    except Exception as e:
+                        found.append(f"the page could not be photographed: {str(e).splitlines()[0]}")
+            problems.extend(f"{tag}: {p}" for p in found + errors)
+            errors.clear()
     for r in HUNG + [r for rs in HELD.values() for r in rs]:
         try:
             r.abort()
@@ -1070,48 +1823,190 @@ def run_combo(browser, base, combo):
     return problems, runs, stop, review
 
 
+def run_axe(page, review):
+    """axe-core on the page as it is: violations are problems, "needs review" items are counted. Skipped in an injected run."""
+    if not AXE_ON:
+        return []
+    found, axe = [], page.evaluate(AXE_RUN)
+    for v in axe["violations"]:
+        found.append(f"axe {v['id']} ({v['impact']}): {v['n']} element{'s' if v['n'] > 1 else ''}, " + "; ".join(v["nodes"]))
+    for v in axe["incomplete"]:
+        review[v["id"]] += v["n"]
+    return found
+
+
+def run_offline(browser, base):
+    """The offline copy (0.4.0): with service workers allowed, one visit, then no network at all. A reload shows the lab
+    with its built-in data and the 3D picture, a built-in compound opens, and a statement page opens too. Nothing else in
+    the check lets a service worker run.
+    The outage is real: this run has its own copy of the site and shuts it down, and PubChem is refused. Playwright's
+    offline emulation is not used: in WebKit it fails every navigation, even one the service worker answers (BUG-064)."""
+    problems = []
+    base, srv = serve(own=True)
+    ctx = browser.new_context(viewport={"width": 1440, "height": 900}, reduced_motion="reduce", service_workers="allow")
+    ctx.route("https://pubchem.ncbi.nlm.nih.gov/**", pubchem)   # the stand-in, as everywhere: nothing leaves this machine
+    page = new_page(ctx)
+    errors = []
+    page.on("pageerror", lambda e: errors.append(f"offline: page error: {e}"))
+    # after the outage every file of the site must come from the offline copy: a failed one is a file the copy lacks
+    # (src/page.js in 0.4.0, BUG-066). Before this, a failed script showed only as a console line the check ignores
+    down = []
+    page.on("requestfailed", lambda r: errors.append(f"offline: {r.url[len(base):] or 'the page itself'} did not load with no network") if down and r.url.startswith(base) else None)
+    try:
+        # an offline copy kept by an older version, on this origin before the visit (CHK-2): the new version's worker must
+        # delete it when it takes over (sw.js deletes old copies in activate, before clients.claim())
+        page.goto(base + "credits.html")
+        page.evaluate("() => caches.open('molecule-lab-0.0.0').then(c => c.put('old', new Response('an older version')))")
+        page.goto(base + "#c=caffeine"); settle(page)
+        # the worker is active, then it controls this page: two conditions, each waited for and asserted. (CHK-7: one
+        # wait_for_function on the promise returned as soon as it settled, even on false, so control was never checked)
+        page.evaluate("() => navigator.serviceWorker.ready.then(() => true)")
+        if not until(page, "() => !!navigator.serviceWorker.controller"):
+            raise RuntimeError("the service worker is active but does not control the page")
+        if "molecule-lab-0.0.0" in page.evaluate("() => caches.keys()"):
+            problems.append("offline: the copy of an older version was not deleted when the new one took over")
+        # every file of the offline copy's list (SHELL in sw.js) is in the copy before the site goes away
+        shell = re.findall(r"'([^']+)'", re.search(r"const SHELL = \[(.*?)\];", (ROOT / "sw.js").read_text(encoding="utf-8"), re.S).group(1))
+        missing = page.evaluate("""files => caches.keys().then(names => Promise.all(files.map(f => caches.match(new URL(f, location.href).href)
+            .then(r => r ? null : f)))).then(r => r.filter(Boolean))""", shell)
+        if missing:
+            problems.append(f"offline: {len(missing)} of the {len(shell)} files in sw.js's SHELL are not in the offline copy: {', '.join(missing[:6])}")
+        cached = page.evaluate("() => caches.keys().then(k => Promise.all(k.map(n => caches.open(n).then(c => c.keys().then(r => [n, r.length])))))")
+        srv.shutdown(); srv.server_close()             # the site is gone: nothing answers on its port
+        down.append(1)
+        NET["off"] = True                              # and PubChem refuses every request
+        page.reload(); settle(page)
+        got = page.evaluate("() => [document.getElementById('title').textContent, window.molLab.stats()?.drawn.atoms, document.getElementById('ver').textContent]")
+        if got[0] != "caffeine" or got[1] != 24:
+            problems.append(f"offline: after a reload with no network the page shows {got[0]!r} with {got[1]} atoms drawn, expected caffeine with 24 (cache: {cached})")
+        if VERSION not in got[2]:
+            problems.append(f"offline: the footer says {got[2]!r}, expected version {VERSION}")
+        page.click('#picks .chip[data-key="glucose"]'); page.wait_for_function(IDLE); settle(page)
+        if page.evaluate("() => document.getElementById('title').textContent") != "glucose":
+            problems.append("offline: a built-in compound did not open with no network")
+        page.goto(base + "privacy.html")
+        if "Privacy" not in page.title():
+            problems.append(f"offline: the privacy page did not open with no network (title {page.title()!r})")
+    except Exception as e:
+        problems.append(f"offline: the state did not finish: {str(e).splitlines()[0]}")
+    NET["off"] = False
+    try:
+        srv.shutdown(); srv.server_close()             # when a step failed before the outage
+    except Exception:
+        pass
+    ctx.close()
+    return problems + errors, (0 if problems or errors else 1), False, Counter()
+
+
+def run_touch(browser, base):
+    """A touch screen (0.4.0, 2.5.x): the hint speaks of fingers, one finger on the picture scrolls the page (touch-action
+    pan-y) and two fingers turn it; every control is at least 44 px on a phone."""
+    problems = []
+    opts = {"viewport": {"width": 390, "height": 844}, "has_touch": True, "reduced_motion": "reduce", "service_workers": "block"}
+    if BROWSER != "firefox":
+        opts["is_mobile"] = True                       # Firefox has no mobile emulation in Playwright
+    ctx = browser.new_context(**opts)
+    ctx.route("https://pubchem.ncbi.nlm.nih.gov/**", pubchem)   # the stand-in: nothing leaves this machine
+    page = new_page(ctx)
+    try:
+        page.goto(base + "#c=caffeine"); settle(page)
+        hint = page.evaluate("() => document.getElementById('keys').textContent")
+        if "one finger scrolls the page" not in hint or "Two fingers turn" not in hint:
+            problems.append(f"touch: the hint does not speak of fingers: {hint!r}")
+        if page.evaluate("() => getComputedStyle(document.getElementById('view')).touchAction") != "pan-y":
+            problems.append("touch: the picture does not leave one-finger scrolling to the page (touch-action is not pan-y)")
+        if BROWSER == "chromium":                      # a real one-finger swipe on the picture, through the DevTools protocol
+            cdp = page.context.new_cdp_session(page)
+            page.evaluate("() => { document.getElementById('view').scrollIntoView({ block: 'center' }); }")
+            box = page.locator("#view").bounding_box()
+            x, y0, y1 = box["x"] + box["width"] / 2, box["y"] + box["height"] * 0.8, box["y"] + box["height"] * 0.2
+            before = page.evaluate("() => [scrollY, window.molLab.viewer.camera.position.toArray()]")
+            cdp.send("Input.dispatchTouchEvent", {"type": "touchStart", "touchPoints": [{"x": x, "y": y0}]})
+            for k in range(1, 11):
+                cdp.send("Input.dispatchTouchEvent", {"type": "touchMove", "touchPoints": [{"x": x, "y": y0 + (y1 - y0) * k / 10}]})
+            cdp.send("Input.dispatchTouchEvent", {"type": "touchEnd", "touchPoints": []})
+            until(page, "y0 => scrollY > y0", before[0])  # the page scrolls (if it never does, that is reported below)
+            frames(page)                                  # and the picture has drawn whatever the swipe did to it
+            after = page.evaluate("() => [scrollY, window.molLab.viewer.camera.position.toArray()]")
+            if after[0] <= before[0]:
+                problems.append(f"touch: a one-finger swipe on the picture did not scroll the page (scrollY {before[0]} -> {after[0]})")
+            if max(abs(a - b) for a, b in zip(after[1], before[1])) > 1e-6:
+                problems.append("touch: a one-finger swipe turned the picture (one finger should scroll the page)")
+            cdp.detach()
+        small = page.evaluate("""() => [...document.querySelectorAll('#share button, #nav button, #numbers, #cite-copy, .foot-links a, #builtin')]
+            .filter(b => b.getClientRects().length).map(b => { const r = (b.closest('label') || b).getBoundingClientRect(); return [b.id || b.textContent.trim(), r.width | 0, r.height | 0]; })
+            .filter(([, w, h]) => w < 44 || h < 44)""")
+        for who, bw, bh in small:
+            problems.append(f"touch: {who!r} is {bw} x {bh}, under 44 x 44")
+    except Exception as e:
+        problems.append(f"touch: the state did not finish: {str(e).splitlines()[0]}")
+    ctx.close()
+    return problems, (0 if problems else 1), False, Counter()
+
+
+# the page says motion is off (or on): the attribute the glyph field watches and the Motion button, both set by
+# setMotion() in src/app.js in one task. Stillness is measured only after this
+OFF = "() => document.documentElement.dataset.motion === 'off' && document.getElementById('motion').getAttribute('aria-pressed') === 'false'"
+ON = "() => document.documentElement.dataset.motion === 'on' && document.getElementById('motion').getAttribute('aria-pressed') === 'true'"
+
+
 def run_motion(browser, base):
     """With reduced motion off, the electrons move and a structure turns. One Motion control stops the model and the
     glyph background together, is remembered, follows a live change of the system setting, and turning by key stops
     the spin (B11, B26)."""
-    problems = []
-    ctx = browser.new_context(viewport={"width": 1440, "height": 900}, reduced_motion="no-preference")
-    page = ctx.new_page()
-    page.goto(base + "#e=C&v=atom"); settle(page); page.wait_for_timeout(600)
-    if not page.evaluate("() => window.molLab.viewer.phase > 0.1"):
+    problems, errors = [], []
+    # service workers blocked, as in every run but the offline one (CHK-8: Playwright's default let sw.js register here)
+    ctx = browser.new_context(viewport={"width": 1440, "height": 900}, reduced_motion="no-preference", service_workers="block")
+    ctx.route("https://pubchem.ncbi.nlm.nih.gov/**", pubchem)   # the stand-in: nothing leaves this machine
+    page = new_page(ctx)
+    page.on("pageerror", lambda e: errors.append(f"motion: page error: {e}"))
+    page.on("console", lambda m: errors.append("motion: " + console_problem(m)) if console_problem(m) else None)
+    try:
+        motion_steps(page, base, problems)
+    except Exception as e:
+        problems.append(f"motion: the state did not finish: {str(e).splitlines()[0]}")
+    ctx.close()
+    return problems + errors, (0 if problems or errors else 1), False, Counter()
+
+
+def motion_steps(page, base, problems):
+    page.goto(base + "#e=C&v=atom"); settle(page)
+    if not until(page, "() => window.molLab.viewer.phase > 0.1"):
         problems.append("motion: electrons did not move with motion on")
-    page.goto(base + "#c=water"); page.reload(); settle(page); page.wait_for_timeout(600)
-    if not page.evaluate("() => Math.abs(window.molLab.viewer.root.rotation.y) > 0.05"):
+    page.goto(base + "#c=water"); page.reload(); settle(page)
+    if not until(page, "() => Math.abs(window.molLab.viewer.root.rotation.y) > 0.05"):
         problems.append("motion: the molecule did not turn with motion on")
+    # timed on purpose: stillness is what is measured, over 0.5 s, once the page has said motion is off
     still = lambda: page.evaluate("""() => new Promise(r => { const f = window.molLab.field(), y = window.molLab.viewer.root.rotation.y;
         setTimeout(() => r([window.molLab.field() - f, window.molLab.viewer.root.rotation.y - y]), 500); })""")
-    moved = still()
-    if moved[0] <= 0:
+    # movement is waited for (it can be shown as soon as it happens); stillness is timed, since only time can show it
+    if not until(page, "f0 => window.molLab.field() > f0", page.evaluate("() => window.molLab.field()")):
         problems.append("motion: the glyph background did not move with motion on")
     # turning by key stops the spin, and the Motion control says so
-    page.focus("#view"); page.keyboard.press("ArrowLeft"); page.wait_for_timeout(100)
-    if still()[1] != 0 or page.get_attribute("#motion", "aria-pressed") != "false":
+    page.focus("#view"); page.keyboard.press("ArrowLeft")
+    if not until(page, OFF) or still()[1] != 0:
         problems.append("motion: turning the picture by key did not stop the spin (or Motion still says on)")
     # one control for both, remembered across a reload
     page.reload(); settle(page)
     if page.get_attribute("#motion", "aria-pressed") != "true":
         problems.append("motion: a turn by key was remembered as a choice to stop motion")
-    page.click("#motion"); page.wait_for_timeout(100)
-    got = still()
+    page.click("#motion")
+    got = still() if until(page, OFF) else ["Motion still on", 0]
     if got != [0, 0]:
         problems.append(f"motion: with Motion off, the background drew {got[0]} frames and the model turned {got[1]:.3f}")
-    page.reload(); settle(page); page.wait_for_timeout(300)
-    if page.get_attribute("#motion", "aria-pressed") != "false" or still() != [0, 0]:
+    page.reload(); settle(page)
+    if not page.evaluate(OFF) or still() != [0, 0]:
         problems.append("motion: Motion off was not remembered after a reload")
-    page.click("#motion"); page.wait_for_timeout(300)
-    if still()[1] == 0:
+    page.click("#motion")
+    if not until(page, ON) or not until(page, "y0 => window.molLab.viewer.root.rotation.y !== y0", page.evaluate("() => window.molLab.viewer.root.rotation.y")):
         problems.append("motion: Motion on again did not start the model")
     # a live change of the system setting is followed, and wins over the old choice
-    page.emulate_media(reduced_motion="reduce"); page.wait_for_timeout(200)
-    if page.get_attribute("#motion", "aria-pressed") != "false" or still() != [0, 0]:
+    page.emulate_media(reduced_motion="reduce")
+    if not until(page, OFF) or still() != [0, 0]:
         problems.append("motion: turning on Reduce motion in the system did not stop the page")
-    ctx.close()
-    return problems, 0, False, Counter()
+
+
+EXTRA = {"motion": run_motion, "offline": run_offline, "touch": run_touch}
 
 
 # One worker process: its own local server (own port) and its own browser, kept for every task it is given.
@@ -1119,9 +2014,15 @@ WORKER = {}
 
 
 def worker_start():
+    """A worker's browser. A launch that fails is recorded, never raised: a Pool whose initializer raises starts a new
+    worker for ever and never returns (CHK-4). worker_task then answers NoStart, and main() ends the run with exit 3."""
     from multiprocessing.util import Finalize
     pw = sync_playwright().start()
-    WORKER.update(pw=pw, base=serve(), browser=pw.chromium.launch(args=[*ANGLE, "--enable-gpu", "--ignore-gpu-blocklist"]))
+    WORKER.update(pw=pw, base=serve())
+    try:
+        WORKER["browser"] = launch(pw)
+    except NoStart as e:
+        WORKER["nostart"] = str(e)
     Finalize(None, worker_stop, exitpriority=10)    # runs when the pool closes the worker normally: no browser left behind
 
 
@@ -1133,17 +2034,29 @@ def worker_stop():
             pass
 
 
+def do_task(browser, base, task):
+    """One task: a combination (theme, font, size), an extra's name, or ("only", combination, state) for --only-state."""
+    if isinstance(task, str):
+        with watchdog(task, 4 * STALL):              # an extra is several states in a row
+            return EXTRA[task](browser, base)
+    if task[0] == "only":
+        return run_combo(browser, base, task[1], chain(task[2]))
+    return run_combo(browser, base, task)
+
+
 def worker_task(task):
+    if "nostart" in WORKER:
+        return ("NOSTART", WORKER["nostart"])
     try:
-        if task == "motion":
-            return run_motion(WORKER["browser"], WORKER["base"])
-        return run_combo(WORKER["browser"], WORKER["base"], task)
+        return do_task(WORKER["browser"], WORKER["base"], task)
     except Exception as e:                           # a crashed browser is a failure of the run, never a silent gap
         return [f"{task}: the worker failed: {str(e).splitlines()[0] if str(e) else type(e).__name__}"], 0, False, Counter()
 
 
 def jobs_wanted(combos):
     """--jobs N; by default half the CPU count (each worker is a whole browser with a GPU process), at most the combinations."""
+    if BROWSER != "chromium":
+        return 1                                     # one combination (--smoke) and a browser that may fail to start: serial
     arg = next((a.split("=", 1)[1] for a in ARGS if a.startswith("--jobs=")), None)
     if arg is None and "--jobs" in ARGS:
         arg = ARGS[ARGS.index("--jobs") + 1]
@@ -1151,51 +2064,104 @@ def jobs_wanted(combos):
     return max(1, min(n, combos + 1))
 
 
+def task_target(task):
+    """The --only-state name a task answers for (None for a task of the normal run)."""
+    if isinstance(task, str):
+        return "extra:" + task if STATE_ONLY else None
+    return task[2] if task[0] == "only" else None
+
+
 def main():
-    app_js = (ROOT / "src" / "app.js").read_text()
+    # the problem lines carry “quotes”, ⁺ and Å: on Windows a pipe (the mutation gate reads this run through one) is in the
+    # locale's code page, where printing them raised UnicodeEncodeError (0.4.0). Always UTF-8, whatever the platform
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+    sys.stderr.reconfigure(encoding="utf-8", errors="replace")
+    app_js = (ROOT / "src" / "app.js").read_text(encoding="utf-8")
     if WRONG_DRAWING and app_js.count(GUARD) != 1:
         print(f"INJECT 2 BROKEN: the guard {GUARD!r} is in src/app.js {app_js.count(GUARD)} times, not once; update GUARD")
         sys.exit(1)
     combos = [(t, f, s) for t in THEMES for f in FONTS for s in SIZES]
-    tasks = [*combos, "motion"]
-    jobs = jobs_wanted(len(combos))
+    if EXTRA_ONLY:
+        assert all(e in EXTRA for e in EXTRA_ONLY), f"--extra must be one of {', '.join(EXTRA)}"
+        combos = []
+    tasks = [*combos, *(EXTRA_ONLY or EXTRA)]
+    unknown = []
+    if STATE_ONLY:                                   # --only-state: each named state's chain in every combination, alone
+        names = {s[0] for s in STATES}
+        unknown = [t for t in STATE_ONLY if not (t in names and t not in NOT_RUN) and not (t.startswith("extra:") and t[6:] in EXTRA)]
+        tasks = [("only", c, t) for t in STATE_ONLY if t in names and t not in NOT_RUN for c in combos]
+        tasks += [t[6:] for t in STATE_ONLY if t.startswith("extra:") and t[6:] in EXTRA]
+    jobs = jobs_wanted(max(0, len(tasks) - 1) if STATE_ONLY else len(combos))
     problems, runs, stop, review = [], 0, False, Counter()
+    failed_targets = set()
+
+    def take(task, got):
+        nonlocal runs, stop, review
+        problems.extend(got[0]); runs += got[1]; stop = got[2]; review += got[3]
+        if got[0] and task_target(task):
+            failed_targets.add(task_target(task))
+
     if jobs == 1:                                    # the serial path: one browser, every combination in order
         with sync_playwright() as p:
             base = serve()
-            browser = p.chromium.launch(args=[*ANGLE, "--enable-gpu", "--ignore-gpu-blocklist"])
+            try:
+                browser = launch(p)
+            except NoStart as e:
+                no_start(e)
             for task in tasks:
                 if stop:
                     break
-                got = run_motion(browser, base) if task == "motion" else run_combo(browser, base, task)
-                problems += got[0]; runs += got[1]; stop = got[2]; review += got[3]
+                take(task, do_task(browser, base, task))
             browser.close()
     else:
         # worker processes, each with its own server and browser. Results are merged in the order of the task list, and
         # the printed lines are sorted, so the output is the serial run's whatever order the workers finish in.
+        # A process pool that notices a dead worker (BUG-095): multiprocessing.Pool loses the task of a worker that exits
+        # and waits for its answer for ever; ProcessPoolExecutor raises BrokenProcessPool. A worker exits that way only
+        # through the watchdog, which has already printed the state that stopped answering.
         import multiprocessing as mp
-        pool = mp.get_context("spawn").Pool(jobs, initializer=worker_start)
-        try:
-            for got in pool.imap(worker_task, tasks):
-                if stop:
-                    continue
-                problems += got[0]; runs += got[1]; stop = got[2]; review += got[3]
-        finally:
-            pool.close(); pool.join()
+        from concurrent.futures import ProcessPoolExecutor
+        from concurrent.futures.process import BrokenProcessPool
+        nostart = None
+        with ProcessPoolExecutor(jobs, mp_context=mp.get_context("spawn"), initializer=worker_start) as pool:
+            try:
+                for task, got in zip(tasks, pool.map(worker_task, tasks)):
+                    if isinstance(got, tuple) and got and got[0] == "NOSTART":
+                        nostart = got[1]
+                        pool.shutdown(wait=False, cancel_futures=True)
+                        break
+                    if stop:
+                        continue
+                    take(task, got)
+            except BrokenProcessPool:
+                for line in sorted(set(problems)):
+                    print("FAIL", line)
+                print(f"LAYOUT FAIL: a worker's {BROWSER} stopped answering and the run was ended (exit {STALLED})", flush=True)
+                os._exit(STALLED)                    # the other workers' browsers go with the process
+        if nostart:
+            no_start(nostart)
     seen = sorted(set(problems))
     for line in seen:
         print("FAIL", line)
     if review:                                       # axe's "needs review": listed for a person to look at, not failures
         print("AXE NEEDS REVIEW: " + ", ".join(f"{k} x{n}" for k, n in sorted(review.items())))
+    for t in STATE_ONLY:                             # one line per named target, read by tools/mutants.py
+        print(f"ONLY {t}: {'unknown' if t in unknown else 'fail' if t in failed_targets else 'ok'}")
     combos = len(THEMES) * len(FONTS) * len(SIZES)
-    print(f"{'LAYOUT FAIL' if seen else 'LAYOUT OK'}: {len(seen)} problems in {runs} page states ({combos} theme x font x size combinations, {len(STATES)} states each)"
-          + (" (stopped at the first failing state)" if stop else ""))
+    print(f"{'LAYOUT FAIL' if seen or unknown else 'LAYOUT OK'}: {len(seen)} problems in {runs} page states ({combos} theme x font x size combinations, "
+          f"{len(STATES)} states and {len(PAGES)} statement pages each, plus the motion, offline and touch extras; {BROWSER})"
+          + (f" [only: {', '.join(STATE_ONLY)}, each with the states it continues from]" if STATE_ONLY else "")
+          + (" (stopped at the first failing state)" if stop else "")
+          + "".join(f"\n  not run in {BROWSER}: {k}, {v}" for k, v in NOT_RUN.items()) + "".join(f"\n  in {BROWSER}: {n}" for n in ENGINE_NOTES) + ("" if AXE_ON else " [axe skipped: an injected run, and no kind it must report comes from axe]"))
     if INJECT_KIND in MUST_REPORT:
         kinds = {k: sum(1 for line in seen if line.split(": ", 1)[-1].startswith(k) or f": {k}" in line) for k in MUST_REPORT[INJECT_KIND]}
         ok = all(kinds.values())
         print(f"INJECT {INJECT_KIND} {'OK: failed as expected' if ok else 'BROKEN: the check did not report it'} "
               f"({len(seen)} problems: " + ", ".join(f"{n} {k!r}" for k, n in kinds.items()) + ")")
         sys.exit(0 if ok else 1)
+    if unknown:
+        print(f"unknown --only-state names: {', '.join(unknown)}")
+        sys.exit(2)
     sys.exit(1 if seen else 0)
 
 

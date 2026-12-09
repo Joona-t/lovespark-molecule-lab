@@ -469,109 +469,109 @@
  "rule": "candidates are records of the right space group at normal pressure (none stated, or at most 110 kPa); a record whose\ncell edge a (or c) is more than 1% from the median of the candidates is set aside as a different phase or a bad\nrecord. Records that state a temperature outside 288 to 303 K are left out first. Then: prefer a record that states a temperature between 288 and 303 K; among those, one that states an\nuncertainty for a, then the temperature closest to 298 K, then the lowest COD number. Otherwise the Wyckoff record.",
  "sources": {
   "cod-search-BrK": {
-   "citation": "Crystallography Open Database (COD), CC0. Grazulis S et al. Crystallography Open Database (COD): an open-access collection of crystal structures and platform for world-wide collaboration. Nucleic Acids Res 2012;40:D420-D427",
+   "citation": "Crystallography Open Database (COD), each record under the notice in its file. Grazulis S et al. Crystallography Open Database (COD): an open-access collection of crystal structures and platform for world-wide collaboration. Nucleic Acids Res 2012;40:D420-D427",
    "retrieved": "2026-12-04",
    "sha256": "3a6f08df13fd41e99cfdafe9c3fac6452ee594f9bb2171e20146d92ed29f2e21",
    "url": "http://qiserver.ugr.es/cod/result.php?formula=Br%20K&format=csv"
   },
   "cod-search-C": {
-   "citation": "Crystallography Open Database (COD), CC0. Grazulis S et al. Crystallography Open Database (COD): an open-access collection of crystal structures and platform for world-wide collaboration. Nucleic Acids Res 2012;40:D420-D427",
+   "citation": "Crystallography Open Database (COD), each record under the notice in its file. Grazulis S et al. Crystallography Open Database (COD): an open-access collection of crystal structures and platform for world-wide collaboration. Nucleic Acids Res 2012;40:D420-D427",
    "retrieved": "2026-12-04",
    "sha256": "ff4ea1eb72e7f1cf2080f629a08f0e4b3b12e25430579086ccd23ad67fd52d7b",
    "url": "http://qiserver.ugr.es/cod/result.php?formula=C&format=csv"
   },
   "cod-search-ClCs": {
-   "citation": "Crystallography Open Database (COD), CC0. Grazulis S et al. Crystallography Open Database (COD): an open-access collection of crystal structures and platform for world-wide collaboration. Nucleic Acids Res 2012;40:D420-D427",
+   "citation": "Crystallography Open Database (COD), each record under the notice in its file. Grazulis S et al. Crystallography Open Database (COD): an open-access collection of crystal structures and platform for world-wide collaboration. Nucleic Acids Res 2012;40:D420-D427",
    "retrieved": "2026-12-04",
    "sha256": "f7ee8a9846a73a3610423699e79ba0b0d4ec737c786c5b78f6031a4facf77bc7",
    "url": "http://qiserver.ugr.es/cod/result.php?formula=Cl%20Cs&format=csv"
   },
   "cod-search-ClK": {
-   "citation": "Crystallography Open Database (COD), CC0. Grazulis S et al. Crystallography Open Database (COD): an open-access collection of crystal structures and platform for world-wide collaboration. Nucleic Acids Res 2012;40:D420-D427",
+   "citation": "Crystallography Open Database (COD), each record under the notice in its file. Grazulis S et al. Crystallography Open Database (COD): an open-access collection of crystal structures and platform for world-wide collaboration. Nucleic Acids Res 2012;40:D420-D427",
    "retrieved": "2026-12-04",
    "sha256": "9d6a924972be432c104b4d21167f705075bbc4f16a51c795edcde4500e11a2ca",
    "url": "http://qiserver.ugr.es/cod/result.php?formula=Cl%20K&format=csv"
   },
   "cod-search-ClNa": {
-   "citation": "Crystallography Open Database (COD), CC0. Grazulis S et al. Crystallography Open Database (COD): an open-access collection of crystal structures and platform for world-wide collaboration. Nucleic Acids Res 2012;40:D420-D427",
+   "citation": "Crystallography Open Database (COD), each record under the notice in its file. Grazulis S et al. Crystallography Open Database (COD): an open-access collection of crystal structures and platform for world-wide collaboration. Nucleic Acids Res 2012;40:D420-D427",
    "retrieved": "2026-12-04",
    "sha256": "f49da8f905d5506c3287d2d24ac73de1147faf9a23b556147e3ce66fd472a3eb",
    "url": "http://qiserver.ugr.es/cod/result.php?formula=Cl%20Na&format=csv"
   },
   "cod-search-Cs": {
-   "citation": "Crystallography Open Database (COD), CC0. Grazulis S et al. Crystallography Open Database (COD): an open-access collection of crystal structures and platform for world-wide collaboration. Nucleic Acids Res 2012;40:D420-D427",
+   "citation": "Crystallography Open Database (COD), each record under the notice in its file. Grazulis S et al. Crystallography Open Database (COD): an open-access collection of crystal structures and platform for world-wide collaboration. Nucleic Acids Res 2012;40:D420-D427",
    "retrieved": "2026-12-04",
    "sha256": "ed9991b3e126a4a727ef1d0be4821cb2ca38f31c3c7a9449fc76332e58581396",
    "url": "http://qiserver.ugr.es/cod/result.php?formula=Cs&format=csv"
   },
   "cod-search-FLi": {
-   "citation": "Crystallography Open Database (COD), CC0. Grazulis S et al. Crystallography Open Database (COD): an open-access collection of crystal structures and platform for world-wide collaboration. Nucleic Acids Res 2012;40:D420-D427",
+   "citation": "Crystallography Open Database (COD), each record under the notice in its file. Grazulis S et al. Crystallography Open Database (COD): an open-access collection of crystal structures and platform for world-wide collaboration. Nucleic Acids Res 2012;40:D420-D427",
    "retrieved": "2026-12-04",
    "sha256": "2355b76e12aa93cc9c8eda6ed0b986517a037fb7eb699d8b79bd464d21424e3f",
    "url": "http://qiserver.ugr.es/cod/result.php?formula=F%20Li&format=csv"
   },
   "cod-search-FNa": {
-   "citation": "Crystallography Open Database (COD), CC0. Grazulis S et al. Crystallography Open Database (COD): an open-access collection of crystal structures and platform for world-wide collaboration. Nucleic Acids Res 2012;40:D420-D427",
+   "citation": "Crystallography Open Database (COD), each record under the notice in its file. Grazulis S et al. Crystallography Open Database (COD): an open-access collection of crystal structures and platform for world-wide collaboration. Nucleic Acids Res 2012;40:D420-D427",
    "retrieved": "2026-12-04",
    "sha256": "ceba20fc0a98e59d37e6b25ebabb79f011c30649b4f96374c6367392fd208ea2",
    "url": "http://qiserver.ugr.es/cod/result.php?formula=F%20Na&format=csv"
   },
   "cod-search-La": {
-   "citation": "Crystallography Open Database (COD), CC0. Grazulis S et al. Crystallography Open Database (COD): an open-access collection of crystal structures and platform for world-wide collaboration. Nucleic Acids Res 2012;40:D420-D427",
+   "citation": "Crystallography Open Database (COD), each record under the notice in its file. Grazulis S et al. Crystallography Open Database (COD): an open-access collection of crystal structures and platform for world-wide collaboration. Nucleic Acids Res 2012;40:D420-D427",
    "retrieved": "2026-12-04",
    "sha256": "65ae86d3b3f801b2f260404d6a238f913b5d008ed51a3815245326fc1bf16315",
    "url": "http://qiserver.ugr.es/cod/result.php?formula=La&format=csv"
   },
   "cod-search-MgO": {
-   "citation": "Crystallography Open Database (COD), CC0. Grazulis S et al. Crystallography Open Database (COD): an open-access collection of crystal structures and platform for world-wide collaboration. Nucleic Acids Res 2012;40:D420-D427",
+   "citation": "Crystallography Open Database (COD), each record under the notice in its file. Grazulis S et al. Crystallography Open Database (COD): an open-access collection of crystal structures and platform for world-wide collaboration. Nucleic Acids Res 2012;40:D420-D427",
    "retrieved": "2026-12-04",
    "sha256": "94cd1b4218c41133b478689d123dd10c5b00c2d3748a9f755adc12fa8d1de698",
    "url": "http://qiserver.ugr.es/cod/result.php?formula=Mg%20O&format=csv"
   },
   "cod-search-Na": {
-   "citation": "Crystallography Open Database (COD), CC0. Grazulis S et al. Crystallography Open Database (COD): an open-access collection of crystal structures and platform for world-wide collaboration. Nucleic Acids Res 2012;40:D420-D427",
+   "citation": "Crystallography Open Database (COD), each record under the notice in its file. Grazulis S et al. Crystallography Open Database (COD): an open-access collection of crystal structures and platform for world-wide collaboration. Nucleic Acids Res 2012;40:D420-D427",
    "retrieved": "2026-12-04",
    "sha256": "ae8a99bae84e76869a6823f1f094500d1a7bc7f87f0474fdab98d54af518eca4",
    "url": "http://qiserver.ugr.es/cod/result.php?formula=Na&format=csv"
   },
   "cod-search-Nd": {
-   "citation": "Crystallography Open Database (COD), CC0. Grazulis S et al. Crystallography Open Database (COD): an open-access collection of crystal structures and platform for world-wide collaboration. Nucleic Acids Res 2012;40:D420-D427",
+   "citation": "Crystallography Open Database (COD), each record under the notice in its file. Grazulis S et al. Crystallography Open Database (COD): an open-access collection of crystal structures and platform for world-wide collaboration. Nucleic Acids Res 2012;40:D420-D427",
    "retrieved": "2026-12-04",
    "sha256": "35531df2632d84755b5d357206b78491dc6bb915a59fd1624ae9e7e6198842f3",
    "url": "http://qiserver.ugr.es/cod/result.php?formula=Nd&format=csv"
   },
   "cod-search-O2Si": {
-   "citation": "Crystallography Open Database (COD), CC0. Grazulis S et al. Crystallography Open Database (COD): an open-access collection of crystal structures and platform for world-wide collaboration. Nucleic Acids Res 2012;40:D420-D427",
+   "citation": "Crystallography Open Database (COD), each record under the notice in its file. Grazulis S et al. Crystallography Open Database (COD): an open-access collection of crystal structures and platform for world-wide collaboration. Nucleic Acids Res 2012;40:D420-D427",
    "retrieved": "2026-12-04",
    "sha256": "d154b43f399649ed6c8109b19940ae3b4df7af6cf88326a5763366f21f19fff7",
    "url": "http://qiserver.ugr.es/cod/result.php?formula=O2%20Si&format=csv"
   },
   "cod-search-Pr": {
-   "citation": "Crystallography Open Database (COD), CC0. Grazulis S et al. Crystallography Open Database (COD): an open-access collection of crystal structures and platform for world-wide collaboration. Nucleic Acids Res 2012;40:D420-D427",
+   "citation": "Crystallography Open Database (COD), each record under the notice in its file. Grazulis S et al. Crystallography Open Database (COD): an open-access collection of crystal structures and platform for world-wide collaboration. Nucleic Acids Res 2012;40:D420-D427",
    "retrieved": "2026-12-04",
    "sha256": "e46885fcc99fbbce2453489ccae2586197129f97db02840ca3ff13e56c04d739",
    "url": "http://qiserver.ugr.es/cod/result.php?formula=Pr&format=csv"
   },
   "cod-search-Rb": {
-   "citation": "Crystallography Open Database (COD), CC0. Grazulis S et al. Crystallography Open Database (COD): an open-access collection of crystal structures and platform for world-wide collaboration. Nucleic Acids Res 2012;40:D420-D427",
+   "citation": "Crystallography Open Database (COD), each record under the notice in its file. Grazulis S et al. Crystallography Open Database (COD): an open-access collection of crystal structures and platform for world-wide collaboration. Nucleic Acids Res 2012;40:D420-D427",
    "retrieved": "2026-12-04",
    "sha256": "751c4eb9bb9dbd8d2fbda93144d1d18e55c75b124e098f93e962e9ad74163947",
    "url": "http://qiserver.ugr.es/cod/result.php?formula=Rb&format=csv"
   },
   "cod-search-SZn": {
-   "citation": "Crystallography Open Database (COD), CC0. Grazulis S et al. Crystallography Open Database (COD): an open-access collection of crystal structures and platform for world-wide collaboration. Nucleic Acids Res 2012;40:D420-D427",
+   "citation": "Crystallography Open Database (COD), each record under the notice in its file. Grazulis S et al. Crystallography Open Database (COD): an open-access collection of crystal structures and platform for world-wide collaboration. Nucleic Acids Res 2012;40:D420-D427",
    "retrieved": "2026-12-04",
    "sha256": "4bd32a35ca8c9ae426b5808fda5d85f8338113fef67f2748c2213a4eef749297",
    "url": "http://qiserver.ugr.es/cod/result.php?formula=S%20Zn&format=csv"
   },
   "cod-search-Se": {
-   "citation": "Crystallography Open Database (COD), CC0. Grazulis S et al. Crystallography Open Database (COD): an open-access collection of crystal structures and platform for world-wide collaboration. Nucleic Acids Res 2012;40:D420-D427",
+   "citation": "Crystallography Open Database (COD), each record under the notice in its file. Grazulis S et al. Crystallography Open Database (COD): an open-access collection of crystal structures and platform for world-wide collaboration. Nucleic Acids Res 2012;40:D420-D427",
    "retrieved": "2026-12-04",
    "sha256": "e6d7f7c065b1dc82ec5c4c32cd37dd853ccde184bf30585b4bb959e89087e363",
    "url": "http://qiserver.ugr.es/cod/result.php?formula=Se&format=csv"
   },
   "cod-search-Te": {
-   "citation": "Crystallography Open Database (COD), CC0. Grazulis S et al. Crystallography Open Database (COD): an open-access collection of crystal structures and platform for world-wide collaboration. Nucleic Acids Res 2012;40:D420-D427",
+   "citation": "Crystallography Open Database (COD), each record under the notice in its file. Grazulis S et al. Crystallography Open Database (COD): an open-access collection of crystal structures and platform for world-wide collaboration. Nucleic Acids Res 2012;40:D420-D427",
    "retrieved": "2026-12-04",
    "sha256": "1304892f4d3d1c60060185a401a6651a12307dd084fe3269c21efb01c14ce84d",
    "url": "http://qiserver.ugr.es/cod/result.php?formula=Te&format=csv"

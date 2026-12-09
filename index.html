@@ -3,13 +3,16 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' https://pubchem.ncbi.nlm.nih.gov; img-src 'self' data: blob:; style-src 'self'; script-src 'self'; object-src 'none'; base-uri 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' https://pubchem.ncbi.nlm.nih.gov; img-src 'self' data:; style-src 'self'; script-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta name="referrer" content="no-referrer">
 <meta name="description" content="Molecule Lab: type a name or a composition and see the molecule in 3D, with a clickable periodic table. Free, no ads, no tracking.">
 <title>Molecule Lab · LoveSpark</title>
 <script src="src/boot.js"></script>
 <link rel="stylesheet" href="styles.css">
 </head>
 <body>
+<noscript><p class="floor">Molecule Lab needs JavaScript to draw molecules. With JavaScript switched off, nothing on this page can work.</p></noscript>
+<p id="floor" class="floor" role="alert" hidden>Molecule Lab could not start in this browser. It needs a browser that runs JavaScript modules; the 3D picture also needs WebGL 2. Recent versions of Chrome, Edge, Firefox and Safari do.</p>
 <canvas id="glyphField" aria-hidden="true"></canvas>
 <a class="skip" id="skip" href="#view">Skip to the 3D viewer</a>
 
@@ -48,6 +51,10 @@
       <button class="btn" type="submit">Build it</button>
     </form>
     <p id="msg" class="msg" role="status" aria-live="polite"></p>
+    <div class="switch-row">
+      <label class="check"><input type="checkbox" id="builtin" aria-describedby="builtin-note"><span>Built-in only: never ask PubChem</span></label>
+    </div>
+    <p id="builtin-note" class="hint" hidden></p>
     <div id="down" class="down" hidden>
       <button id="reload" class="btn" type="button">Reload</button>
     </div>
@@ -79,10 +86,11 @@
       <label><input type="radio" name="view" id="view-atom" value="atom" checked><span>The atom</span></label>
       <label title="The pure element at room temperature and normal pressure"><input type="radio" name="view" id="view-form" value="form"><span>The pure element</span></label>
     </fieldset>
+    <div id="viewer-box" class="viewer-box">
     <div id="stage" class="stage">
       <span id="view-name" class="sr">3D picture:</span>
       <canvas id="view" tabindex="0" role="img" aria-labelledby="view-name title" aria-describedby="desc keys"></canvas>
-      <p id="nogl" class="nogl" hidden>This browser could not start 3D graphics. The description and facts below still work.</p>
+      <p id="nogl" class="nogl" hidden>This browser could not start 3D graphics (WebGL 2). The description and facts below still work.</p>
       <p id="lost" class="nogl" role="status" hidden>The 3D picture was lost by the graphics driver. It comes back by itself when the browser restores it.</p>
       <img id="shot" class="shot" alt="" hidden>
     </div>
@@ -93,6 +101,14 @@
       <button type="button" class="navb" data-step="down" aria-label="Tilt down" title="Tilt down"><span aria-hidden="true">▼</span></button>
       <button type="button" class="navb" data-step="in" aria-label="Zoom in" title="Zoom in"><span aria-hidden="true">+</span></button>
       <button type="button" class="navb" data-step="out" aria-label="Zoom out" title="Zoom out"><span aria-hidden="true">−</span></button>
+    </div>
+    <div id="share" class="share" role="group" aria-label="Share and save">
+      <button type="button" class="tog" id="copy-link">Copy link</button>
+      <button type="button" class="tog" id="save">Save picture</button>
+      <button type="button" class="tog" id="full" aria-pressed="false"><span id="full-label">Full screen</span></button>
+    </div>
+    <p id="share-status" class="hint share-status" hidden></p>
+    <input id="link-box" class="link-box" type="text" readonly hidden aria-label="The link to this view" aria-describedby="share-status">
     </div>
     <p id="keys" class="hint"></p>
     <div class="tools" role="group" aria-label="Viewer controls">
@@ -107,6 +123,7 @@
         <button type="button" id="cells-more" aria-label="Bigger block">+</button>
       </div>
       <button type="button" class="tog" id="labels" aria-pressed="false" aria-describedby="labels-why">Labels</button>
+      <button type="button" class="tog" id="numbers" aria-pressed="false" hidden>Numbers</button>
       <button type="button" class="tog" id="motion" aria-pressed="true">Motion</button>
       <button type="button" class="tog" id="reset">Reset view</button>
     </div>
@@ -117,6 +134,10 @@
       <summary>Every atom and what it is bonded to</summary>
       <p id="joins-list"></p>
     </details>
+    <details id="measure" class="joins" hidden>
+      <summary>Bonds and angles</summary>
+      <div id="measure-body"></div>
+    </details>
   </section>
 
   <section class="card facts" aria-labelledby="facts-h">
@@ -124,6 +145,11 @@
     <dl id="facts" class="dl"></dl>
     <div id="notes" class="notes"></div>
     <p id="source" class="source"></p>
+    <details id="cite" class="joins cite">
+      <summary>Cite this</summary>
+      <div id="cite-text" class="cite-text"></div>
+      <button type="button" class="tog" id="cite-copy">Copy citation</button>
+    </details>
     <p id="print-link" class="print-only"></p>
   </section>
 
@@ -139,11 +165,19 @@
 </main>
 
 <footer class="foot">
-  <p><strong>Private by design.</strong> Nothing is collected. Looking something up sends only the name or formula you typed to PubChem, the open chemistry database of the US National Institutes of Health. Lookups are kept in this browser so they work offline next time.</p>
-  <p>Element data and 3D shapes: PubChem. Crystal data: the Crystallography Open Database and ASE. Atomic weights and isotopes: CIAAW. 3D drawing: three.js. Themes and glyph field: Glyph Grid Studio and LoveSpark. Made by Joona and Claude. Free, MIT licensed. <a href="CREDITS.md">Credits and sources</a></p>
+  <p><strong>Private by design.</strong> Nothing is collected. Looking up something that is not built in asks PubChem, the open chemistry database of the US National Institutes of Health. The request carries the name you typed, the formula in Hill order, or a record’s number; like any web request it also shows PubChem your IP address and this site’s address, but not which page you are on. “Built-in only” sends nothing to PubChem; this site’s own server still serves the page. Lookups are kept in this browser, and once the page has loaded the browser keeps a copy of the lab and its built-in data, so both open without a connection next time.</p>
+  <p>Element data and 3D shapes: PubChem. Crystal data: the Crystallography Open Database and ASE. Atomic weights and isotopes: CIAAW. 3D drawing: three.js. Themes and glyph field: Glyph Grid Studio and LoveSpark. Made by Joona and Claude. Free, MIT licensed.</p>
+  <ul class="foot-links">
+    <li><a href="credits.html">Credits and sources</a></li>
+    <li><a href="privacy.html">Privacy</a></li>
+    <li><a href="accessibility.html">Accessibility</a></li>
+    <li><a href="https://github.com/Joona-t/lovespark-molecule-lab/issues/new/choose" target="_blank" rel="noopener noreferrer">Report a problem<span class="sr"> (opens in a new tab)</span></a></li>
+  </ul>
+  <p id="ver" class="foot-small"></p>
 </footer>
 
 <script src="src/glyph-field.js" defer></script>
 <script type="module" src="src/app.js"></script>
+<script src="src/floor.js" defer></script>
 </body>
 </html>

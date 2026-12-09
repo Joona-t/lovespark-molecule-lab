@@ -21,7 +21,15 @@ gate() {                                     # gate NAME COMMAND...: runs it, pr
 # the app's vendored three.js, and the check's vendored axe-core (tools/vendor, paths relative to that folder)
 sums() { if command -v sha256sum >/dev/null 2>&1; then sha256sum -c "$@"; else shasum -a 256 -c "$@"; fi; }
 sum_check() { sums vendor/SHA256SUMS && (cd tools/vendor && sums SHA256SUMS); }
-rebuild() { "$PY" tools/build_data.py --offline && git diff --exit-code --stat data/; }
+# the rebuild must reproduce data/ as it is on disk, byte for byte, untracked files included. The build runs in a copy of
+# the repo (without .git and research/) and that copy's data/ is compared with this one: the gate never writes to the
+# working tree (CHK-6: it rebuilt data/ in place and deleted the only copy of what was there, so a second run passed).
+rebuild() {
+  copy=$(mktemp -d) || return 1
+  tar --exclude=./.git --exclude=./research -cf - . | (cd "$copy" && tar -xf -) \
+    && (cd "$copy" && "$PY" tools/build_data.py --offline) && diff -r data "$copy/data"; r=$?
+  rm -r "$copy"; return $r
+}
 # no home folders or local paths in anything tracked or about to be. A path inside a web address (…nih.gov/home/about/…) is not a local path:
 # the first group requires the slash to start a path, not continue a host name.
 # The brackets match the same text but keep this line from matching itself.
@@ -32,11 +40,14 @@ gate "unit tests" units
 gate "offline rebuild is byte-identical" rebuild
 gate "vendor checksums" sum_check
 gate "no local paths" paths
+gate "docs match the code" "$PY" tools/check_docs.py
 gate "layout check (full)" "$PY" tools/check_layout.py
+gate "smoke run in Firefox" "$PY" tools/check_layout.py --smoke --browser firefox
+gate "smoke run in WebKit" "$PY" tools/check_layout.py --smoke --browser webkit
 gate "injected defect 1" env MOL_INJECT_DEFECT=1 "$PY" tools/check_layout.py --quick
 gate "injected defect 2" env MOL_INJECT_DEFECT=2 "$PY" tools/check_layout.py --quick
 gate "mutation gate" "$PY" tools/mutants.py
 
-total=8
+total=11
 if [ -z "$failed" ]; then echo "GATES OK: $passed of $total passed in $(( $(date +%s) - start )) s"; exit 0; fi
 echo "GATES FAIL: $passed of $total passed, failed:$failed ($(( $(date +%s) - start )) s)"; exit 1

@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self'; style-src 'self'; script-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta name="referrer" content="no-referrer">
+<meta name="description" content="Molecule Lab: credits and sources.">
+<title>Credits and sources · Molecule Lab</title>
+<script src="src/boot.js"></script>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body class="page">
+<!-- made by tools/build_pages.py from CREDITS.md; edit that file, not this one -->
+<a class="skip" href="#main">Skip to the text</a>
+<header class="top">
+  <div class="brand">
+    <img src="assets/mascot.png" alt="" width="58" height="58">
+    <div>
+      <p class="kicker">LoveSpark</p>
+      <p class="brand-name"><a href="index.html">Molecule Lab</a></p>
+    </div>
+  </div>
+  <div class="prefs">
+    <label class="pref"><span>Theme</span>
+      <select id="theme">
+        <option value="kr-seoul">Seoul Y2K</option><option value="kr-gingham">Gingham Sticker</option>
+        <option value="kr-holo">Holo Mochi</option><option value="kr-neon">Neon Usagi</option>
+      </select>
+    </label>
+    <label class="pref"><span>Font</span>
+      <select id="font">
+        <option value="">Theme font</option><option value="dyslexic">OpenDyslexic</option>
+        <option value="atkinson">Atkinson Hyperlegible</option>
+      </select>
+    </label>
+  </div>
+</header>
+<main class="wrap page-wrap" id="main" tabindex="-1">
+<article class="card prose">
+<p><a href="index.html">Back to Molecule Lab</a></p>
+<h1>Credits and sources</h1>
+<p>Molecule Lab is made by Joona and Claude. It stands on the work below. Anything marked <code>[unverified]</code> was not confirmed from the files in this repo.</p>
+<h2>Data</h2>
+<ul>
+<li><strong>PubChem</strong>, US National Library of Medicine, National Institutes of Health. Kim S, Chen J, Cheng T, et al. PubChem 2025 update. <em>Nucleic Acids Research</em> 53(D1) (2025) D1516–D1525, doi:10.1093/nar/gkae1059. Through PUG REST (<code>https:/<wbr>/<wbr>pubchem<wbr>.ncbi<wbr>.nlm<wbr>.nih<wbr>.gov/<wbr>rest/<wbr>pug</code>):
+<ul>
+<li>in the build (<code>tools/<wbr>build_data<wbr>.py</code>; responses cached in <code>tools/<wbr>cache/</code>): the element table (<code>periodictable/<wbr>JSON</code>): names, symbols, categories, electron configurations, melting and boiling points, density and discovery, each checked against the sources below; the computed 3D conformers of the built-in molecules (<code>compound/<wbr>name/<wbr>&lt;name&gt;/<wbr>SDF?<wbr>record_type=<wbr>3d</code>; 40 of the 42 have one); and their IUPAC names and InChIKeys, all in one request (<code>compound/<wbr>cid/<wbr>&lt;cid,<wbr>cid,<wbr>...&gt;/<wbr>property/<wbr>IUPACName,<wbr>InChIKey/<wbr>JSON</code>);
+</li>
+<li>from the page (<code>src/<wbr>app<wbr>.js</code>), only for what is not built in: a name (<code>compound/<wbr>name/<wbr>&lt;name&gt;/<wbr>SDF?<wbr>record_type=<wbr>3d</code>, then <code>compound/<wbr>name/<wbr>&lt;name&gt;/<wbr>SDF?<wbr>record_type=<wbr>2d</code> for a flat drawing when there is no 3D shape), a composition in Hill order (<code>compound/<wbr>fastformula/<wbr>&lt;formula&gt;/<wbr>property/<wbr>Title,<wbr>Charge,<wbr>IsotopeAtomCount,<wbr>CovalentUnitCount,<wbr>ConnectivitySMILES/<wbr>JSON?<wbr>MaxRecords=<wbr>60</code>), a record by its number (<code>compound/<wbr>cid/<wbr>&lt;cid&gt;/<wbr>SDF?<wbr>record_type=<wbr>3d</code>, then <code>compound/<wbr>cid/<wbr>&lt;cid&gt;/<wbr>SDF?<wbr>record_type=<wbr>2d</code>), and the title, IUPAC name and InChIKey of a record just fetched (<code>compound/<wbr>cid/<wbr>&lt;cid&gt;/<wbr>property/<wbr>Title,<wbr>IUPACName,<wbr>InChIKey/<wbr>JSON</code>).
+</li>
+<li>The 3D shapes are PubChem3D computed conformers: Bolton EE, Chen J, Kim S, et al. PubChem3D: A new resource for scientists. <em>Journal of Cheminformatics</em> 3 (2011) 32, doi:10.1186/1758-2946-3-32. What the page says about them is quoted from PubChem's PubChem3D documentation, <a href="https://pubchem.ncbi.nlm.nih.gov/docs/pubchem3d">https://pubchem.ncbi.nlm.nih.gov/docs/pubchem3d</a> (read 2026-12-04).
+</li>
+<li>The citation the page offers ("Cite this") follows PubChem's citation guidelines, <a href="https://pubchem.ncbi.nlm.nih.gov/docs/citation-guidelines">https://pubchem.ncbi.nlm.nih.gov/docs/citation-guidelines</a> (read 2026-12-04).
+</li></ul>
+</li>
+<li><strong>Crystal structures of the elements</strong>: the reference states in ASE, the Atomic Simulation Environment, copied to <code>tools/<wbr>ase_reference_states<wbr>.json</code>. They give the crystal type, cell edge and c/a ratio for the plain metal crystals (bcc, fcc, hcp, simple cubic). ASE credits its list to Ashcroft and Mermin, <em>Solid State Physics</em> (1976): the comment above <code>reference_states</code> in <code>ase/<wbr>data/<wbr>__init__.py</code> reads "This data is from Ashcroft and Mermin." (read 2026-12-04). Those records do not state a temperature, and the page says so. Every element crystal is checked in the build: the density worked out from its cell must be within 3% of the listed density; where ASE's cell fails (carbon, sodium, rubidium, caesium) a COD record replaces it or the crystal is not drawn.
+</li>
+<li><strong>Bond lengths of H2 and F2</strong>, which PubChem keeps no 3D record for: the experimental equilibrium bond lengths (CCCBDB marks them "re") H–H 0.741 Å and F–F 1.412 Å, from the NIST Computational Chemistry Comparison and Benchmark Database (CCCBDB, below), which cites Huber KP and Herzberg G, <em>Molecular Spectra and Molecular Structure IV: Constants of Diatomic Molecules</em> (Van Nostrand Reinhold, 1979), doi:10.1007/978-1-4757-0961-2, for both. Read 2026-12-04 from <a href="https://cccbdb.nist.gov/expgeom2x.asp?casno=1333740&amp;charge=0">https://cccbdb.nist.gov/expgeom2x.asp?casno=1333740&amp;charge=0</a> and <a href="https://cccbdb.nist.gov/expgeom2x.asp?casno=7782414&amp;charge=0">https://cccbdb.nist.gov/expgeom2x.asp?casno=7782414&amp;charge=0</a>; the values, the page addresses and their checksums are in <code>tools/<wbr>reference/<wbr>geometry<wbr>.json</code>. Until 0.4.0 these two came from ASE's reference states, whose source for them is not known.
+</li>
+<li><strong>Crystal records (cells, atom positions, temperatures)</strong>: the Crystallography Open Database (COD), <a href="http://www.crystallography.net/">http://www.crystallography.net/</a>. Gražulis S et al., <em>Nucleic Acids Research</em> 40 (Database issue) (2012) D420–D427, doi:10.1093/nar/gkr900. Searched and fetched 2026-12-04 through the COD mirror at <code>qiserver<wbr>.ugr<wbr>.es</code>; the CIF files are in <code>tools/<wbr>cache/<wbr>cod-*.cif</code> and the chosen record, the rule that chose it and every candidate are in <code>tools/<wbr>reference/<wbr>crystals<wbr>.json</code>. Each record carries its own notice, which is kept in the file. The two records contributed to COD directly (4300180 and 1562978) say "All data on this site have been placed in the public domain by the contributors." The other sixteen came to COD from the American Mineralogist Crystal Structure Database or, for 2300370, from IUCr Journals, and say "The file may be used within the scientific community so long as proper attribution is given to the journal article from which the data were obtained." That is why each record below names its article, and why the page cites it beside the record. The records and the papers they come from:
+<ul>
+<li>sodium chloride, COD 4300180: Jürgens, Irran, Schneider, Schnick, <em>Inorganic Chemistry</em> 39 (2000) 665–670, doi:10.1021/ic991044f
+</li>
+<li>potassium chloride, COD 9003112: Walker et al., <em>American Mineralogist</em> 89 (2004) 204–210
+</li>
+<li>sodium fluoride, COD 1562978: Shirako et al., <em>Journal of Solid State Chemistry</em> 191 (2012) 167–174, doi:10.1016/j.jssc.2012.03.004
+</li>
+<li>magnesium oxide, COD 9006456: Dubrovinsky and Saxena, <em>Physics and Chemistry of Minerals</em> 24 (1997) 547–550, doi:10.1007/s002690050070
+</li>
+<li>zinc sulfide, COD 9000107: Skinner, <em>American Mineralogist</em> 46 (1961) 1399–1411
+</li>
+<li>diamond, COD 9011997: Hom, Kiszenick and Post, <em>Journal of Applied Crystallography</em> 8 (1975) 457–458, doi:10.1107/S0021889875010965
+</li>
+<li>alpha quartz, COD 2300370: Lignie et al., <em>Journal of Applied Crystallography</em> 45 (2012) 272–278, doi:10.1107/S0021889812003081
+</li>
+<li>rubidium, COD 9012876: Kelly and Pearson, <em>Canadian Journal of Physics</em> 33 (1955) 17–24, doi:10.1139/p55-003
+</li>
+<li>lithium fluoride (9008667), potassium bromide (9008650), caesium chloride (9008789), graphite (9008569), sodium (9008545), selenium (9008579), tellurium (9008580), lanthanum (9008525), praseodymium (9008527), neodymium (9008526): Wyckoff, <em>Crystal Structures</em>, volume 1 (1963)
+</li></ul>
+</li>
+<li><strong>Ionic radii</strong>: Shannon RD, <em>Acta Crystallographica A</em> 32 (1976) 751–767, doi:10.1107/S0567739476001551, as tabulated by the Database of Ionic Radii (Atomistic Simulation Group, Imperial College London), read 2026-12-04. The rows used are in <code>tools/<wbr>reference/<wbr>ionic_radii<wbr>.json</code>.
+</li>
+<li><strong>Atomic weights, isotopes and radioactive elements</strong>: CIAAW (IUPAC Commission on Isotopic Abundances and Atomic Weights), Standard Atomic Weights 2024, Abridged Standard Atomic Weights 2024, Isotopic Compositions of the Elements 2024, and the list of radioactive elements with their most stable known isotopes; Prohaska T et al., <em>Pure and Applied Chemistry</em> 94 (2022) 573–600, doi:10.1515/pac-2019-0603. Read 2026-12-04 from <code>ciaaw<wbr>.org</code>; the values used are in <code>tools/<wbr>reference/<wbr>atomic_weights<wbr>.json</code> and <code>isotopes<wbr>.json</code>.
+</li>
+<li><strong>Lawrencium's electron configuration</strong>: NIST Atomic Spectra Database (version 5.12), Kramida A, Ralchenko Yu, Reader J and NIST ASD Team, doi:10.18434/T4W30F, read 2026-12-04. Only this one value is used; no NIST table is copied.
+</li>
+<li><strong>Element order in a binary formula (NaCl, not ClNa)</strong>: IUPAC, <em>Nomenclature of Inorganic Chemistry: Recommendations 2005</em> (the Red Book), Table VI and rule IR-2.15.3.1. The order is in <code>tools/<wbr>reference/<wbr>element_sequence<wbr>.json</code>.
+</li>
+<li><strong>Element colours</strong>: Jmol's default ("CPK") element colours, <code>jmol.sourceforge<wbr>.net</code>, read 2026-12-04 (<code>tools/<wbr>reference/<wbr>colours<wbr>.json</code>). PubChem's colour is used only where Jmol has none.
+</li>
+<li><strong>Crystal classes of the elements</strong>: Wikipedia, "Periodic table (crystal structure)", CC BY-SA 4.0, read 2026-12-04.
+</li>
+<li><strong>Discovery years</strong>: Wikipedia, "Timeline of chemical element discoveries", CC BY-SA 4.0, read 2026-12-04. Used where PubChem's year differs from the timeline.
+</li>
+<li><strong>Melting and boiling notes</strong> (arsenic sublimes, helium needs pressure to freeze, carbon's triple point): Los Alamos National Laboratory's periodic table pages for arsenic and helium; Wikipedia, "Carbon", "Helium" and "International Temperature Scale of 1990" (aluminium's freezing point, a fixed point of ITS-90), all read 2026-12-04. The sentence each note rests on is quoted in <code>tools/<wbr>reference/<wbr>phase_notes<wbr>.json</code>.
+</li>
+<li><strong>The geometry check</strong> (<code>docs/<wbr>GEOMETRY-CHECK<wbr>.md</code>, made by <code>tools/<wbr>geometry_check<wbr>.py</code>): experimental bond lengths and angles of five molecules from the NIST Computational Chemistry Comparison and Benchmark Database, NIST Standard Reference Database Number 101, Release 22, May 2022, Editor: Russell D. Johnson III, <a href="http://cccbdb.nist.gov/">http://cccbdb.nist.gov/</a>, doi:10.18434/T47C7Z, read 2026-12-04. Only the values are used (<code>tools/<wbr>reference/<wbr>geometry<wbr>.json</code>); no table is copied. The five molecules' values are not shown on the page; the H2 and F2 bond lengths are (above).
+</li></ul>
+<p>Copies of these pages are kept out of the repository (<code>tools/<wbr>reference/<wbr>pages/</code> is ignored); only the values used, with their address, date and checksum, are committed. <code>tools/<wbr>fetch_reference<wbr>.py --pages</code> rebuilds the reference files from those copies.</p>
+<h2>Code</h2>
+<ul>
+<li><strong>three.js</strong> 0.187.0 (<code>REVISION =<wbr> &#x27;187&#x27;</code> in <code>vendor/<wbr>three<wbr>.core<wbr>.js</code>), MIT licence, copyright the three.js authors. Licence: <code>vendor/<wbr>THREE-LICENSE</code>. Vendored files: <code>three.module<wbr>.js</code>, <code>three<wbr>.core<wbr>.js</code>, <code>OrbitControls<wbr>.js</code>.
+</li></ul>
+<h2>Fonts</h2>
+<p>All under the SIL Open Font License 1.1. Each family's licence text is in <code>fonts/</code>, and <code>fonts/<wbr>SOURCES<wbr>.md</code> gives the upstream file, version, glyph count and what was changed.</p>
+<ul>
+<li><strong>Molecule Lab Text</strong>: a Latin subset of Lexend 1.007, The Lexend Project Authors, renamed because Lexend's licence reserves the name "RevReading Lexend". <code>fonts/<wbr>OFL-lexend<wbr>.txt</code>.
+</li>
+<li><strong>Molecule Lab Display</strong>: a Latin subset of Black Han Sans 1.001, The Black Han Sans Project Authors (Zess Type), renamed because its licence reserves the name "Black Han Sans(검은고딕)". <code>fonts/<wbr>OFL-blackhansans<wbr>.txt</code>.
+</li>
+<li><strong>Atkinson Hyperlegible</strong> 1.006, Braille Institute of America, a Latin subset. <code>fonts/<wbr>OFL-atkinson<wbr>.txt</code>.
+</li>
+<li><strong>OpenDyslexic</strong> 0.990, Abbie Gonzalez, the upstream files unchanged. <code>fonts/<wbr>OFL-opendyslexic<wbr>.txt</code>.
+</li></ul>
+<h2>Design</h2>
+<ul>
+<li><strong>Themes and glyph field</strong>: from Joona's own Glyph Grid Studio and 3D Agentic Studio (the four LoveSpark Korean themes: Seoul Y2K, Gingham Sticker, Holo Mochi, Neon Usagi). The glyph field (<code>src/<wbr>glyph-field<wbr>.js</code>) is ported from the studio, by way of lovespark.love.
+</li>
+<li><strong>The LoveSpark mascot</strong> (<code>assets/<wbr>mascot<wbr>.png</code>): Sparky, LoveSpark's own artwork by Joona.
+</li></ul>
+</article>
+</main>
+<footer class="foot">
+  <ul class="foot-links">
+    <li><a href="index.html">Molecule Lab</a></li>
+    <li><a href="credits.html">Credits and sources</a></li>
+    <li><a href="privacy.html">Privacy</a></li>
+    <li><a href="accessibility.html">Accessibility</a></li>
+    <li><a href="https://github.com/Joona-t/lovespark-molecule-lab/issues/new/choose" target="_blank" rel="noopener noreferrer">Report a problem<span class="sr"> (opens in a new tab)</span></a></li>
+  </ul>
+</footer>
+<script src="src/page.js" defer></script>
+</body>
+</html>

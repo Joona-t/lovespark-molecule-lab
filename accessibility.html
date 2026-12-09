@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self'; style-src 'self'; script-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta name="referrer" content="no-referrer">
+<meta name="description" content="Molecule Lab: accessibility.">
+<title>Accessibility · Molecule Lab</title>
+<script src="src/boot.js"></script>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body class="page">
+<!-- made by tools/build_pages.py from ACCESSIBILITY.md; edit that file, not this one -->
+<a class="skip" href="#main">Skip to the text</a>
+<header class="top">
+  <div class="brand">
+    <img src="assets/mascot.png" alt="" width="58" height="58">
+    <div>
+      <p class="kicker">LoveSpark</p>
+      <p class="brand-name"><a href="index.html">Molecule Lab</a></p>
+    </div>
+  </div>
+  <div class="prefs">
+    <label class="pref"><span>Theme</span>
+      <select id="theme">
+        <option value="kr-seoul">Seoul Y2K</option><option value="kr-gingham">Gingham Sticker</option>
+        <option value="kr-holo">Holo Mochi</option><option value="kr-neon">Neon Usagi</option>
+      </select>
+    </label>
+    <label class="pref"><span>Font</span>
+      <select id="font">
+        <option value="">Theme font</option><option value="dyslexic">OpenDyslexic</option>
+        <option value="atkinson">Atkinson Hyperlegible</option>
+      </select>
+    </label>
+  </div>
+</header>
+<main class="wrap page-wrap" id="main" tabindex="-1">
+<article class="card prose">
+<p><a href="index.html">Back to Molecule Lab</a></p>
+<h1>Accessibility</h1>
+<p>Molecule Lab aims to meet the Web Content Accessibility Guidelines (WCAG) 2.2 at level AA. Measured against them, version 0.4.0 <strong>partially conforms</strong>: the criteria the page touches are met in the automated checks below, but it has not yet been tried with real screen readers, by people who use them, or on real phones. The full criterion-by-criterion report is <code>docs/<wbr>ACCESSIBILITY-CONFORMANCE<wbr>.md</code>.</p>
+<h2>What is built in</h2>
+<ul>
+<li><strong>The picture has words.</strong> The 3D picture is an image named after what it shows, and a description under it counts the atoms and bonds and says what each atom is bonded to. For a big molecule the bonds are summed by kind, and every atom is listed in a disclosure. <strong>Bonds and angles</strong> gives every bond length and angle as a table, with the atoms named as in the description; <strong>Labels</strong>, then <strong>Numbers</strong>, shows those same names on the picture.
+</li>
+<li><strong>Nothing needs dragging.</strong> Buttons turn, tilt and zoom the picture (hold one to keep going); with the picture focused, the arrow keys turn it, + and − zoom and 0 resets. On a touch screen, two fingers turn and pinch, and one finger scrolls the page.
+</li>
+<li><strong>Focus stays where you acted</strong>, and a status message says what changed. Apart from the arrow keys moving through the periodic table, five actions move focus on purpose, each to where the next step is: a typed search and the "Did you mean H2O?" button move it to the title of what is now shown; <strong>Forget all</strong> moves it to the search box, since the list it was in is gone; the skip link moves it to the picture (or the title, without WebGL); and when the browser refuses <strong>Copy link</strong>, focus goes to a box under the buttons that holds the link, selected, ready to copy by hand.
+</li>
+<li><strong>Colour is never the only cue.</strong> Each element category has its own corner mark; protons carry a "+".
+</li>
+<li><strong>Errors say where.</strong> A formula that does not compile names the character where it went wrong, and the field is marked.
+</li>
+<li><strong>Motion</strong> has one control for the model and the moving background. It starts off when your system asks for reduced motion.
+</li>
+<li><strong>Three fonts</strong>: the theme font, OpenDyslexic and Atkinson Hyperlegible; four colour themes, one of them dark. Windows High Contrast keeps every state visible.
+</li>
+<li><strong>Full screen, Copy link and Save picture</strong> are ordinary buttons, at least 44 pixels square, and say what they did.
+</li>
+<li><strong>Works offline and without PubChem</strong>: after one visit the lab opens without a connection, and with Built-in only on nothing is sent to PubChem (the site's own server still serves the page; <code>privacy<wbr>.html</code> says what is sent where).
+</li></ul>
+<h2>How it is checked</h2>
+<p>Every change runs <code>tools/<wbr>check_layout<wbr>.py</code>: every page state in four themes, three fonts and three screen sizes (desktop, tablet, phone) in Chromium, with axe-core 4.11.1 on each (no rules turned off), the contrast of every line of text measured on the painted pixels, where focus is after every action, sideways scrolling, text cut off or overlapping, and target sizes. It also runs the WCAG text-spacing overrides, a 320 pixel wide window, the page at 200% zoom, a touch screen, forced colours and print. A smoke run of every state (one theme, font and size) also runs in WebKit, Safari's engine. A Firefox smoke run is in the gates and in CI, but Firefox could not start in the sandbox where 0.4.0 was checked, so it has no result yet.</p>
+<h2>Known limits</h2>
+<ul>
+<li>Not tested with real screen readers (VoiceOver, NVDA, JAWS, TalkBack), or by people who use them.
+</li>
+<li>Not tested on real phones or tablets; only emulated sizes and touch.
+</li>
+<li>Windows High Contrast is tested only through Chromium's forced-colours emulation, and printing only through print emulation.
+</li>
+<li>The 3D picture itself cannot be explored atom by atom with a screen reader; the description, the list of every atom's bonds and the bonds and angles tables carry the same information as text.
+</li></ul>
+<h2>Tell us</h2>
+<p>If something does not work for you, use <strong>Report a problem</strong> (the project's issue page on GitHub) and choose "Accessibility problem". Say what you were trying to do, and with what browser and assistive technology.</p>
+</article>
+</main>
+<footer class="foot">
+  <ul class="foot-links">
+    <li><a href="index.html">Molecule Lab</a></li>
+    <li><a href="credits.html">Credits and sources</a></li>
+    <li><a href="privacy.html">Privacy</a></li>
+    <li><a href="accessibility.html">Accessibility</a></li>
+    <li><a href="https://github.com/Joona-t/lovespark-molecule-lab/issues/new/choose" target="_blank" rel="noopener noreferrer">Report a problem<span class="sr"> (opens in a new tab)</span></a></li>
+  </ul>
+</footer>
+<script src="src/page.js" defer></script>
+</body>
+</html>

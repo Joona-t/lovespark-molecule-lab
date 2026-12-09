@@ -1,0 +1,206 @@
+{
+  "PropertyTable": {
+    "Properties": [
+      {
+        "CID": 176,
+        "InChIKey": "QTBSBXVTEAMEQO-UHFFFAOYSA-N",
+        "IUPACName": "acetic acid"
+      },
+      {
+        "CID": 180,
+        "InChIKey": "CSCPPACGZOOCGX-UHFFFAOYSA-N",
+        "IUPACName": "propan-2-one"
+      },
+      {
+        "CID": 222,
+        "InChIKey": "QGZKDVFQNNGYKY-UHFFFAOYSA-N",
+        "IUPACName": "azane"
+      },
+      {
+        "CID": 241,
+        "InChIKey": "UHOVQNZJYSORNB-UHFFFAOYSA-N",
+        "IUPACName": "benzene"
+      },
+      {
+        "CID": 280,
+        "InChIKey": "CURLTUGMZLYLDI-UHFFFAOYSA-N",
+        "IUPACName": "carbon dioxide"
+      },
+      {
+        "CID": 281,
+        "InChIKey": "UGFAIRIUMAVXCW-UHFFFAOYSA-N",
+        "IUPACName": "carbon monoxide"
+      },
+      {
+        "CID": 297,
+        "InChIKey": "VNWKTOKETHGBQD-UHFFFAOYSA-N",
+        "IUPACName": "methane"
+      },
+      {
+        "CID": 311,
+        "InChIKey": "KRKNYBCHXYNGOX-UHFFFAOYSA-N",
+        "IUPACName": "2-hydroxypropane-1,2,3-tricarboxylic acid"
+      },
+      {
+        "CID": 313,
+        "InChIKey": "VEXZGXHMUGYJMC-UHFFFAOYSA-N",
+        "IUPACName": "chlorane"
+      },
+      {
+        "CID": 356,
+        "InChIKey": "TVMXDCGIABBOFY-UHFFFAOYSA-N",
+        "IUPACName": "octane"
+      },
+      {
+        "CID": 402,
+        "InChIKey": "RWSOTUBLDIXVET-UHFFFAOYSA-N",
+        "IUPACName": "sulfane"
+      },
+      {
+        "CID": 702,
+        "InChIKey": "LFQSCWFLJHTTHZ-UHFFFAOYSA-N",
+        "IUPACName": "ethanol"
+      },
+      {
+        "CID": 750,
+        "InChIKey": "DHMQDGOQFOQNFH-UHFFFAOYSA-N",
+        "IUPACName": "2-aminoacetic acid"
+      },
+      {
+        "CID": 767,
+        "InChIKey": "BVKZGUZCCUSVTD-UHFFFAOYSA-N",
+        "IUPACName": "carbonic acid"
+      },
+      {
+        "CID": 784,
+        "InChIKey": "MHAJPDPJQMAIIY-UHFFFAOYSA-N",
+        "IUPACName": "hydrogen peroxide"
+      },
+      {
+        "CID": 807,
+        "InChIKey": "PNDPGZBMCMUPRI-UHFFFAOYSA-N",
+        "IUPACName": "molecular iodine"
+      },
+      {
+        "CID": 887,
+        "InChIKey": "OKKJLVBELUTLKV-UHFFFAOYSA-N",
+        "IUPACName": "methanol"
+      },
+      {
+        "CID": 944,
+        "InChIKey": "GRYLNZFGIOXLOG-UHFFFAOYSA-N",
+        "IUPACName": "nitric acid"
+      },
+      {
+        "CID": 947,
+        "InChIKey": "IJGRMHOSHXDMSA-UHFFFAOYSA-N",
+        "IUPACName": "molecular nitrogen"
+      },
+      {
+        "CID": 962,
+        "InChIKey": "XLYOFNOQVPJJNP-UHFFFAOYSA-N",
+        "IUPACName": "oxidane"
+      },
+      {
+        "CID": 977,
+        "InChIKey": "MYMOFIZGZYHOMD-UHFFFAOYSA-N",
+        "IUPACName": "molecular oxygen"
+      },
+      {
+        "CID": 1118,
+        "InChIKey": "QAOWNCQODCNURD-UHFFFAOYSA-N",
+        "IUPACName": "sulfuric acid"
+      },
+      {
+        "CID": 1119,
+        "InChIKey": "RAHZWNYVWXNFOC-UHFFFAOYSA-N",
+        "IUPACName": "sulfur dioxide"
+      },
+      {
+        "CID": 1176,
+        "InChIKey": "XSQUKJJJFZCRTK-UHFFFAOYSA-N",
+        "IUPACName": "urea"
+      },
+      {
+        "CID": 2244,
+        "InChIKey": "BSYNRYMUTXBXSQ-UHFFFAOYSA-N",
+        "IUPACName": "2-acetyloxybenzoic acid"
+      },
+      {
+        "CID": 2519,
+        "InChIKey": "RYYVLZVUVIJVGH-UHFFFAOYSA-N",
+        "IUPACName": "1,3,7-trimethylpurine-2,6-dione"
+      },
+      {
+        "CID": 5793,
+        "InChIKey": "WQZGKKKJIJFFOK-GASJEMHNSA-N",
+        "IUPACName": "(3R,4S,5S,6R)-6-(hydroxymethyl)oxane-2,3,4,5-tetrol"
+      },
+      {
+        "CID": 5988,
+        "InChIKey": "CZMRCDWAGMRECN-UGDNZRGBSA-N",
+        "IUPACName": "(2R,3R,4S,5S,6R)-2-[(2S,3S,4S,5R)-3,4-dihydroxy-2,5-bis(hydroxymethyl)oxolan-2-yl]oxy-6-(hydroxymethyl)oxane-3,4,5-triol"
+      },
+      {
+        "CID": 6324,
+        "InChIKey": "OTMSDBZUPAUEDD-UHFFFAOYSA-N",
+        "IUPACName": "ethane"
+      },
+      {
+        "CID": 6325,
+        "InChIKey": "VGGSQFUCUMXWEO-UHFFFAOYSA-N",
+        "IUPACName": "ethene"
+      },
+      {
+        "CID": 6326,
+        "InChIKey": "HSFWRNGVRCDJHI-UHFFFAOYSA-N",
+        "IUPACName": "acetylene"
+      },
+      {
+        "CID": 6334,
+        "InChIKey": "ATUOYWHBWRKTHZ-UHFFFAOYSA-N",
+        "IUPACName": "propane"
+      },
+      {
+        "CID": 7843,
+        "InChIKey": "IJDNQMDRQITEOD-UHFFFAOYSA-N",
+        "IUPACName": "butane"
+      },
+      {
+        "CID": 24408,
+        "InChIKey": "GDTBXPJZTBHREO-UHFFFAOYSA-N",
+        "IUPACName": "molecular bromine"
+      },
+      {
+        "CID": 24526,
+        "InChIKey": "KZBUYRJDOAKODT-UHFFFAOYSA-N",
+        "IUPACName": "molecular chlorine"
+      },
+      {
+        "CID": 24823,
+        "InChIKey": "CBENFWSGALASAD-UHFFFAOYSA-N",
+        "IUPACName": "ozone"
+      },
+      {
+        "CID": 66348,
+        "InChIKey": "JLQNHALFVCURHW-UHFFFAOYSA-N",
+        "IUPACName": "octathiocane"
+      },
+      {
+        "CID": 123286,
+        "InChIKey": "OBSZRRSYVTXPNB-UHFFFAOYSA-N",
+        "IUPACName": "1,2,3,4-tetraphosphatricyclo[1.1.0.02,4]butane"
+      },
+      {
+        "CID": 2723872,
+        "InChIKey": "LKDRXBCSQODPBY-VRPWFDPXSA-N",
+        "IUPACName": "(3S,4R,5R)-2-(hydroxymethyl)oxane-2,3,4,5-tetrol"
+      },
+      {
+        "CID": 54670067,
+        "InChIKey": "CIWBSHSKHKDKBQ-JLAZNSOCSA-N",
+        "IUPACName": "(2R)-2-[(1S)-1,2-dihydroxyethyl]-3,4-dihydroxy-2H-furan-5-one"
+      }
+    ]
+  }
+}

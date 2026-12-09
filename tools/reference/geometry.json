@@ -1,0 +1,538 @@
+{
+ "source": {
+  "citation": "NIST Computational Chemistry Comparison and Benchmark Database, NIST Standard Reference Database Number 101, Release 22, May 2022, Editor: Russell D. Johnson III, http://cccbdb.nist.gov/, DOI: 10.18434/T47C7Z",
+  "retrieved": "2026-12-04"
+ },
+ "molecules": {
+  "water": {
+   "cas": "7732185",
+   "url": "https://cccbdb.nist.gov/expgeom2x.asp?casno=7732185&charge=0",
+   "sha256": "0c51364d4d71841b3ca94bbca10f0c050f2a8b75c6b261515894dfeab9f9546b",
+   "coordinates": [
+    {
+     "name": "rOH",
+     "value": "0.958",
+     "atoms": [
+      1,
+      2
+     ],
+     "ref": "1979Hoy/Bun:1",
+     "comment": "re"
+    },
+    {
+     "name": "aHOH",
+     "value": "104.4776",
+     "atoms": [
+      2,
+      1,
+      3
+     ],
+     "ref": "1979Hoy/Bun:1",
+     "comment": "equilibrium"
+    }
+   ],
+   "atoms": [
+    {
+     "label": "O1",
+     "el": "O",
+     "xyz": [
+      0.0,
+      0.0,
+      0.1173
+     ]
+    },
+    {
+     "label": "H2",
+     "el": "H",
+     "xyz": [
+      0.0,
+      0.7572,
+      -0.4692
+     ]
+    },
+    {
+     "label": "H3",
+     "el": "H",
+     "xyz": [
+      0.0,
+      -0.7572,
+      -0.4692
+     ]
+    }
+   ],
+   "references": {
+    "1979Hoy/Bun:1": "AR Hoy, PR Bunker, \"A precise Solution of the Rotation Beninding Schrodinger Equation for a Triatomic Molecule with Application to the Water Molecule\" J. Molecular Spectroscopy 74, 1-8, 1979 doi:10.1016/0022-2852(79)90019-5"
+   }
+  },
+  "ammonia": {
+   "cas": "7664417",
+   "url": "https://cccbdb.nist.gov/expgeom2x.asp?casno=7664417&charge=0",
+   "sha256": "3efb895331654a01fac9fd61f341429789a7db638a7e88a05204539ecbc0446c",
+   "coordinates": [
+    {
+     "name": "rNH",
+     "value": "1.012",
+     "atoms": [
+      1,
+      2
+     ],
+     "ref": "1966Herzberg"
+    },
+    {
+     "name": "aHNH",
+     "value": "106.67",
+     "atoms": [
+      2,
+      1,
+      3
+     ],
+     "ref": "1966Herzberg"
+    },
+    {
+     "name": "aXNH",
+     "value": "112.15",
+     "atoms": [
+      255,
+      1,
+      2
+     ],
+     "ref": "1966Herzberg",
+     "comment": "from symmetry. X is on symmetry axis."
+    }
+   ],
+   "atoms": [
+    {
+     "label": "N1",
+     "el": "N",
+     "xyz": [
+      0.0,
+      0.0,
+      0.0
+     ]
+    },
+    {
+     "label": "H2",
+     "el": "H",
+     "xyz": [
+      0.0,
+      -0.9377,
+      -0.3816
+     ]
+    },
+    {
+     "label": "H3",
+     "el": "H",
+     "xyz": [
+      0.8121,
+      0.4689,
+      -0.3816
+     ]
+    },
+    {
+     "label": "H4",
+     "el": "H",
+     "xyz": [
+      -0.8121,
+      0.4689,
+      -0.3816
+     ]
+    }
+   ],
+   "references": {
+    "1966Herzberg": "Herzberg, G., Electronic spectra and electronic structure of polyatomic molecules,Van Nostrand,New York, 1966"
+   }
+  },
+  "methane": {
+   "cas": "74828",
+   "url": "https://cccbdb.nist.gov/expgeom2x.asp?casno=74828&charge=0",
+   "sha256": "85775884327f52b2c12a9a71750d0d25dde5b4a1d803ed7399ffaf7359b1ca45",
+   "coordinates": [
+    {
+     "name": "rCH",
+     "value": "1.087",
+     "atoms": [
+      1,
+      2
+     ],
+     "ref": "1979Hir:213",
+     "comment": "re"
+    },
+    {
+     "name": "aHCH",
+     "value": "109.471",
+     "atoms": [
+      2,
+      1,
+      3
+     ],
+     "ref": "1974sve/kov"
+    }
+   ],
+   "atoms": [
+    {
+     "label": "C1",
+     "el": "C",
+     "xyz": [
+      0.0,
+      0.0,
+      0.0
+     ]
+    },
+    {
+     "label": "H2",
+     "el": "H",
+     "xyz": [
+      0.6276,
+      0.6276,
+      0.6276
+     ]
+    },
+    {
+     "label": "H3",
+     "el": "H",
+     "xyz": [
+      0.6276,
+      -0.6276,
+      -0.6276
+     ]
+    },
+    {
+     "label": "H4",
+     "el": "H",
+     "xyz": [
+      -0.6276,
+      0.6276,
+      -0.6276
+     ]
+    },
+    {
+     "label": "H5",
+     "el": "H",
+     "xyz": [
+      -0.6276,
+      -0.6276,
+      0.6276
+     ]
+    }
+   ],
+   "references": {
+    "1979Hir:213": "E Hirota \"Anharmonic Potential Function and Equilibrium Structure of Methane\" J. Mol. Spect. 77, 213-221 (1979) doi:10.1016/0022-2852(79)90103-6",
+    "1974sve/kov": "L.M. Sverdlov, M. A. Kovner, E. P. Krainov, \"Vibrational Spectra of Polyatomic Molecules\" Wiley, New York 1974"
+   }
+  },
+  "carbon dioxide": {
+   "cas": "124389",
+   "url": "https://cccbdb.nist.gov/expgeom2x.asp?casno=124389&charge=0",
+   "sha256": "5b7f5881868d385f517bf3c196903190de009cbefe1c65b9ada9eab560c01981",
+   "coordinates": [
+    {
+     "name": "rCO",
+     "value": "1.162",
+     "atoms": [
+      1,
+      2
+     ],
+     "ref": "1966Herzberg"
+    },
+    {
+     "name": "aOCO",
+     "value": "180",
+     "atoms": [
+      2,
+      1,
+      3
+     ],
+     "ref": "1966Herzberg"
+    }
+   ],
+   "atoms": [
+    {
+     "label": "C1",
+     "el": "C",
+     "xyz": [
+      0.0,
+      0.0,
+      0.0
+     ]
+    },
+    {
+     "label": "O2",
+     "el": "O",
+     "xyz": [
+      0.0,
+      0.0,
+      1.1621
+     ]
+    },
+    {
+     "label": "O3",
+     "el": "O",
+     "xyz": [
+      0.0,
+      0.0,
+      -1.1621
+     ]
+    }
+   ],
+   "references": {
+    "1966Herzberg": "Herzberg, G., Electronic spectra and electronic structure of polyatomic molecules,Van Nostrand,New York, 1966"
+   }
+  },
+  "ethanol": {
+   "cas": "64175",
+   "url": "https://cccbdb.nist.gov/expgeom2x.asp?casno=64175&charge=0",
+   "sha256": "bcfe9ee53ada9d6e8db7887783b5fdfe5b8f95e1479a060ffbca3af5be043d78",
+   "coordinates": [
+    {
+     "name": "rOH",
+     "value": "0.971",
+     "atoms": [
+      3,
+      4
+     ],
+     "ref": "1998Cou/Bou:5789"
+    },
+    {
+     "name": "rCO",
+     "value": "1.431",
+     "atoms": [
+      2,
+      3
+     ],
+     "ref": "1998Cou/Bou:5789"
+    },
+    {
+     "name": "rCC",
+     "value": "1.512",
+     "atoms": [
+      1,
+      2
+     ],
+     "ref": "1998Cou/Bou:5789"
+    },
+    {
+     "name": "rCH",
+     "value": "1.088",
+     "atoms": [
+      1,
+      5
+     ],
+     "ref": "1998Cou/Bou:5789",
+     "comment": "methyl"
+    },
+    {
+     "name": "rCH",
+     "value": "1.098",
+     "atoms": [
+      1,
+      6
+     ],
+     "ref": "1998Cou/Bou:5789",
+     "comment": "methyl"
+    },
+    {
+     "name": "rCH",
+     "value": "1.086",
+     "atoms": [
+      2,
+      8
+     ],
+     "ref": "1998Cou/Bou:5789",
+     "comment": "methylene"
+    },
+    {
+     "name": "aCCO",
+     "value": "107.8",
+     "atoms": [
+      1,
+      2,
+      3
+     ],
+     "ref": "1998Cou/Bou:5789"
+    },
+    {
+     "name": "aHOC",
+     "value": "105.4",
+     "atoms": [
+      2,
+      3,
+      4
+     ],
+     "ref": "1998Cou/Bou:5789"
+    }
+   ],
+   "atoms": [
+    {
+     "label": "C1",
+     "el": "C",
+     "xyz": [
+      1.1879,
+      -0.3829,
+      0.0
+     ]
+    },
+    {
+     "label": "C2",
+     "el": "C",
+     "xyz": [
+      0.0,
+      0.5526,
+      0.0
+     ]
+    },
+    {
+     "label": "O3",
+     "el": "O",
+     "xyz": [
+      -1.1867,
+      -0.2472,
+      0.0
+     ]
+    },
+    {
+     "label": "H4",
+     "el": "H",
+     "xyz": [
+      -1.9237,
+      0.385,
+      0.0
+     ]
+    },
+    {
+     "label": "H5",
+     "el": "H",
+     "xyz": [
+      2.0985,
+      0.2306,
+      0.0
+     ]
+    },
+    {
+     "label": "H6",
+     "el": "H",
+     "xyz": [
+      1.1184,
+      -1.0093,
+      0.8869
+     ]
+    },
+    {
+     "label": "H7",
+     "el": "H",
+     "xyz": [
+      1.1184,
+      -1.0093,
+      -0.8869
+     ]
+    },
+    {
+     "label": "H8",
+     "el": "H",
+     "xyz": [
+      -0.0227,
+      1.1812,
+      0.8852
+     ]
+    },
+    {
+     "label": "H9",
+     "el": "H",
+     "xyz": [
+      -0.0227,
+      1.1812,
+      -0.8852
+     ]
+    }
+   ],
+   "references": {
+    "1998Cou/Bou:5789": "Coussan, Bouteiller, Perchard, Zheng, Rotational Isomerism of Ethanol and Matrix Isolation Infrared Spectroscopy, J. Phys. Chem. A, Vol. 102, #29, pgs. 5789-5793 doi:10.1021/jp9805961"
+   }
+  }
+ },
+ "diatomics": {
+  "hydrogen": {
+   "cas": "1333740",
+   "url": "https://cccbdb.nist.gov/expgeom2x.asp?casno=1333740&charge=0",
+   "retrieved": "2026-12-04",
+   "sha256": "a7d85ab61bba8477aaaba6357652cb18334a807558986829c7fc219dd97bdbbe",
+   "coordinates": [
+    {
+     "name": "rHH",
+     "value": "0.741",
+     "atoms": [
+      1,
+      2
+     ],
+     "ref": "1979HUB/HER",
+     "comment": "re"
+    }
+   ],
+   "atoms": [
+    {
+     "label": "H1",
+     "el": "H",
+     "xyz": [
+      0.0,
+      0.0,
+      0.0
+     ]
+    },
+    {
+     "label": "H2",
+     "el": "H",
+     "xyz": [
+      0.0,
+      0.0,
+      0.7414
+     ]
+    }
+   ],
+   "references": {
+    "1979HUB/HER": "Huber, K.P.; Herzberg, G., Molecular Spectra and Molecular Structure. IV. Constants of Diatomic Molecules, Van Nostrand Reinhold Co., 1979 doi:10.1007/978-1-4757-0961-2"
+   },
+   "quote": "rHH | 0.741 | 1 | 2 | 1979HUB/HER | re"
+  },
+  "fluorine": {
+   "cas": "7782414",
+   "url": "https://cccbdb.nist.gov/expgeom2x.asp?casno=7782414&charge=0",
+   "retrieved": "2026-12-04",
+   "sha256": "481bb4bc5dcb53979d3264d6ac8a2ab275147f8c766db14b8fc515d9a61a08e5",
+   "coordinates": [
+    {
+     "name": "rFF",
+     "value": "1.412",
+     "atoms": [
+      1,
+      2
+     ],
+     "ref": "1979HUB/HER",
+     "comment": "re"
+    }
+   ],
+   "atoms": [
+    {
+     "label": "F1",
+     "el": "F",
+     "xyz": [
+      0.0,
+      0.0,
+      0.0
+     ]
+    },
+    {
+     "label": "F2",
+     "el": "F",
+     "xyz": [
+      0.0,
+      0.0,
+      1.4119
+     ]
+    }
+   ],
+   "references": {
+    "1979HUB/HER": "Huber, K.P.; Herzberg, G., Molecular Spectra and Molecular Structure. IV. Constants of Diatomic Molecules, Van Nostrand Reinhold Co., 1979 doi:10.1007/978-1-4757-0961-2"
+   },
+   "quote": "rFF | 1.412 | 1 | 2 | 1979HUB/HER | re"
+  }
+ }
+}

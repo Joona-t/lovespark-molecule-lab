@@ -46,9 +46,11 @@ const num = s => (/^\s*[-+]?(\d+\.?\d*|\.\d+)([eE][-+]?\d+)?\s*$/.test(s) ? +s :
 
 /**
  * A model is drawable only if: at least one atom, every element symbol known, every coordinate finite, every bond
- * between two different atoms that exist, with a whole-number order. Returns the model; throws BadRecord otherwise.
+ * between two different atoms that exist, with a whole-number order, no two atoms bonded twice, and no bonded atoms
+ * closer than 0.1 (the same spot). Returns the model; throws BadRecord otherwise.
  * Used on what PubChem sends and again on what comes back out of this browser's store.
  */
+const BONDED_MIN = 0.1;                                             // closer than this (in A, or flat-drawing units), two bonded atoms are one spot
 export function checkModel(model, known) {
   if (!model || !Array.isArray(model.atoms) || !Array.isArray(model.bonds)) throw new BadRecord('not a structure');
   const n = model.atoms.length;
@@ -58,9 +60,15 @@ export function checkModel(model, known) {
     if (![a.x, a.y, a.z].every(Number.isFinite)) throw new BadRecord(`a ${a.el} atom has no usable position`);
     if (a.iso != null && !(Number.isInteger(a.iso) && a.iso >= 1 && a.iso <= 400)) throw new BadRecord(`a ${a.el} atom has an isotope label that is not a mass number`);
   }
+  const pairs = new Set();
   for (const b of model.bonds) {
     if (!b || !Number.isInteger(b.a) || !Number.isInteger(b.b) || b.a < 0 || b.b < 0 || b.a >= n || b.b >= n || b.a === b.b) throw new BadRecord('a bond joins atoms that are not there');
     if (!Number.isInteger(b.order)) throw new BadRecord('a bond has no order');
+    // the same two atoms bonded twice (a-b and b-a), or two bonded atoms on one spot, would give 0° and NaN° angles (CHEM-4)
+    const pair = b.a < b.b ? `${b.a}-${b.b}` : `${b.b}-${b.a}`;
+    if (pairs.has(pair)) throw new BadRecord('the same two atoms are bonded twice');
+    pairs.add(pair);
+    if (dist(model.atoms[b.a], model.atoms[b.b]) < BONDED_MIN) throw new BadRecord('two bonded atoms are in the same place');
   }
   return model;
 }
@@ -192,14 +200,7 @@ export function joins(model, bySymbol) {
   const heavy = atoms.some(a => a.el !== 'H') ? i => atoms[i].el !== 'H' : () => true;
   const near = atoms.map(() => []);
   for (const b of model.bonds) { near[b.a].push([b.b, b.order]); near[b.b].push([b.a, b.order]); }
-  const kinds = new Map(), label = [];
-  atoms.forEach((a, i) => { if (heavy(i)) { const k = word(a); kinds.set(k, (kinds.get(k) || 0) + 1); } });
-  const seen = new Map();
-  atoms.forEach((a, i) => {
-    if (!heavy(i)) return;
-    const k = word(a), n = (seen.get(k) || 0) + 1; seen.set(k, n);
-    label[i] = kinds.get(k) > 1 ? `${k} ${n}` : k;
-  });
+  const label = atomLabels(model, bySymbol).long;
   const list = (xs) => (xs.length < 2 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}`);
   const out = [];
   atoms.forEach((a, i) => {
@@ -220,6 +221,90 @@ export function joins(model, bySymbol) {
   });
   return out.sort((p, q) => hillRank(p.el) - hillRank(q.el) || (p.el < q.el ? -1 : p.el > q.el ? 1 : 0));   // stable: record order within an element
 }
+/**
+ * One name for every atom, the same names the text description uses: long ("carbon 1", "oxygen") and short ("C1", "O")
+ * for the numbers drawn on the picture. Atoms other than hydrogen are numbered per element in the order of the record,
+ * and only when there is more than one of that element (as in joins()). Hydrogens, which the description counts but does
+ * not name, are numbered the same way among themselves ("hydrogen 1", "H1"), so every row of the bond table can be found.
+ */
+export function atomLabels(model, bySymbol) {
+  const atoms = model.atoms, word = a => (own(bySymbol, a.el)?.name || a.el).toLowerCase() + (a.iso ? `-${a.iso}` : '');
+  const sym = a => (a.iso ? `${a.iso}${a.el}` : a.el);
+  const kinds = new Map(), seen = new Map(), long = [], short = [];
+  for (const a of atoms) kinds.set(word(a), (kinds.get(word(a)) || 0) + 1);
+  atoms.forEach((a, i) => {
+    const k = word(a), n = (seen.get(k) || 0) + 1; seen.set(k, n);
+    const many = kinds.get(k) > 1;
+    long[i] = many ? `${k} ${n}` : k;
+    short[i] = many ? `${sym(a)}${n}` : sym(a);
+  });
+  return { long, short };
+}
+
+/**
+ * The example in "Bonds and angles" of how atoms are named, from the molecule shown: its first atom other than hydrogen
+ * (its first atom when all are hydrogen), as "F1 is fluorine 1" or "O is the only oxygen, so it has no number". It said
+ * "C1 is carbon 1" on every molecule, H2, F2 and water included (BUG-100).
+ */
+export function nameExample(model, bySymbol) {
+  if (!model.atoms.length) return '';
+  const { long, short } = atomLabels(model, bySymbol), heavy = model.atoms.findIndex(a => a.el !== 'H'), i = heavy < 0 ? 0 : heavy;
+  return /\d$/.test(long[i]) ? `${short[i]} is ${long[i]}` : `${short[i]} is the only ${long[i]}, so it has no number`;
+}
+
+/**
+ * Bond lengths and angles measured on a drawing, in the record's order: every bond (the distance between its two atoms,
+ * in the drawing's units: angstroms for a 3D record), and at every atom with two or more neighbours the angle between
+ * each pair of its bonds. who: the atoms' names as the description writes them ("carbon 1"); tag: the short names on the
+ * picture and in the tables ("C1"). tools/geometry_check.py measures the same way to compare the shapes with experiment.
+ */
+export function measure(model, bySymbol) {
+  const { long, short } = atomLabels(model, bySymbol), atoms = model.atoms, near = atoms.map(() => []);
+  for (const b of model.bonds) { near[b.a].push(b.b); near[b.b].push(b.a); }
+  const bonds = model.bonds.map(b => ({ a: b.a, b: b.b, order: b.order, who: [long[b.a], long[b.b]], tag: [short[b.a], short[b.b]], length: dist(atoms[b.a], atoms[b.b]) }));
+  const angles = [];
+  near.forEach((ns, i) => {
+    for (let x = 0; x < ns.length; x++) for (let y = x + 1; y < ns.length; y++) {
+      const p = atoms[ns[x]], q = atoms[ns[y]], o = atoms[i];
+      const u = [p.x - o.x, p.y - o.y, p.z - o.z], v = [q.x - o.x, q.y - o.y, q.z - o.z];
+      const cos = (u[0] * v[0] + u[1] * v[1] + u[2] * v[2]) / (Math.hypot(...u) * Math.hypot(...v));
+      angles.push({ at: i, p: ns[x], q: ns[y], who: [long[ns[x]], long[i], long[ns[y]]], tag: [short[ns[x]], short[i], short[ns[y]]], degrees: (Math.acos(Math.max(-1, Math.min(1, cos))) * 180) / Math.PI });
+    }
+  });
+  return { bonds, angles };
+}
+
+/**
+ * For a crystal: each kind of atom's neighbours, read from a 3 x 3 x 3 block built exactly as the picture is. For the
+ * atom of that kind with the most bonds (one deep inside the block): cn, how many bonds it has; nearest, the shortest;
+ * shells, its bonds grouped by length, [{ n, d }] nearest first. Lengths within SHELL_TOL (2%) of a shell's shortest
+ * are one shell. Zinc and cadmium (hcp, stretched along c) give two shells, 6 at a and 6 a little further; a cubic
+ * metal or a salt gives one (CHEM-3).
+ */
+export const SHELL_TOL = 0.02;
+export function crystalNeighbours(spec) {
+  const m = buildLattice(spec, 3), lengths = m.atoms.map(() => []);
+  for (const b of m.bonds) {
+    const d = dist(m.atoms[b.a], m.atoms[b.b]);
+    lengths[b.a].push(d); lengths[b.b].push(d);
+  }
+  const out = new Map();
+  m.atoms.forEach((a, i) => {
+    const r = out.get(a.el);
+    if (!r || lengths[i].length > r.cn) out.set(a.el, { el: a.el, cn: lengths[i].length, nearest: Math.min(...lengths[i]), shells: shellsOf(lengths[i]) });
+  });
+  return [...out.values()];
+}
+/** Bond lengths grouped into shells: [{ n, d }], d the shell's shortest length, nearest shell first. */
+export function shellsOf(lengths) {
+  const shells = [];
+  for (const d of [...lengths].sort((p, q) => p - q)) {
+    const last = shells[shells.length - 1];
+    if (last && d <= last.d * (1 + SHELL_TOL)) last.n++; else shells.push({ n: 1, d });
+  }
+  return shells;
+}
+
 /** Carbon first, hydrogen last, the rest in between (Hill's order, as the formula is written). */
 const hillRank = el => (el === 'C' ? 0 : el === 'H' ? 2 : 1);
 
@@ -582,13 +667,32 @@ export function displayParts(counts, bySymbol) {
 }
 
 /**
+ * The formula shown for a molecule, beside its title and in Facts: always the molecule's own, never what was typed (a
+ * typed CH3OCH3 is a composition that ethanol and dimethyl ether share). An isotope-labelled record: its atoms with
+ * their mass numbers; a built-in: the formula it carries; any other: the Red Book order for a binary compound, else
+ * Hill order (C, H, then the rest alphabetically). A formula in Hill order is labelled so, whichever its source. { parts, label }.
+ */
+export function moleculeFormula(model, bySymbol) {
+  const parts = hillFormula(model.atoms, true);
+  if (parts.some(p => p.iso)) return { parts, label: 'Formula' };
+  const d = displayParts(Object.fromEntries(hillFormula(model.atoms).map(p => [p.el, p.n])), bySymbol);
+  const label = d.hill ? 'Formula (Hill order)' : 'Formula';
+  if (!model.formula) return { parts: d.parts, label };
+  // a built-in's own formula is labelled by its order, not by where it came from: ethanol's C2H6O and dimethyl ether's
+  // C2H6O from PubChem are both Hill order, and one said "Formula", the other "Formula (Hill order)" (BUG-104); a formula
+  // written another way (H2SO4, H2CO3) is just "Formula"
+  const written = [...model.formula.matchAll(/([A-Z][a-z]?)(\d*)/g)].map(x => ({ el: x[1], n: +(x[2] || 1) }));
+  return { parts: written, label: formulaText(written) === formulaText(d.parts) ? label : 'Formula' };
+}
+
+/**
  * A typed formula as pieces of text with subscripts, the way it was typed: "CuSO4·5H2O" ->
  * [CuSO, sub 4, ·5H, sub 2, O]. A count in front of the formula is dropped (it is said in words), and a count after a dot stays full size.
  */
 export function typedParts(text) {
   const t = withoutCount(text).replace(/\s+/g, '').replace(/[₀-₉]/g, ch => String(SUBSCRIPTS.indexOf(ch)));
   const out = [];
-  for (const m of t.matchAll(/(?<=[A-Za-z)\]])\d+|[^\d]+|\d+/g)) out.push(/^\d+$/.test(m[0]) && m.index > 0 && /[A-Za-z)\]]/.test(t[m.index - 1]) ? { sub: m[0] } : { text: m[0] });
+  for (const m of t.matchAll(/\d+|\D+/g)) out.push(/^\d+$/.test(m[0]) && m.index > 0 && /[A-Za-z)\]]/.test(t[m.index - 1]) ? { sub: m[0] } : { text: m[0] });
   return out;
 }
 

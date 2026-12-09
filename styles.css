@@ -1,10 +1,12 @@
 /* Molecule Lab. Four themes, the LoveSpark Korean set from Glyph Grid Studio: Seoul Y2K, Gingham Sticker, Holo Mochi and
    Neon Usagi, with the studio's live glyph field behind the page. The theme tokens are ported from 3D Agentic Studio
    (css/studio.css); every theme sets every token, so nothing leaks from another.
-   Body text only ever sits on --sheet, --sheet-soft or --paper. */
+   Body text only ever sits on --sheet, --sheet-soft or --paper.
+   "Molecule Lab Text" is a Latin subset of Lexend and "Molecule Lab Display" one of Black Han Sans, renamed because the
+   Open Font License keeps their reserved names off modified copies (fonts/SOURCES.md). */
 
-@font-face { font-family: "Lexend"; src: url("fonts/lexend.woff2") format("woff2"); font-weight: 300 700; font-display: swap; }
-@font-face { font-family: "Black Han Sans"; src: url("fonts/BlackHanSans-400-latin.woff2") format("woff2"); font-weight: 400; font-display: swap; }
+@font-face { font-family: "Molecule Lab Text"; src: url("fonts/molecule-lab-text.woff2") format("woff2"); font-weight: 300 700; font-display: swap; }
+@font-face { font-family: "Molecule Lab Display"; src: url("fonts/molecule-lab-display.woff2") format("woff2"); font-weight: 400; font-display: swap; }
 @font-face { font-family: "Atkinson Hyperlegible"; src: url("fonts/atkinson.woff2") format("woff2"); font-weight: 400; font-display: swap; }
 @font-face { font-family: "Atkinson Hyperlegible"; src: url("fonts/atkinson-bold.woff2") format("woff2"); font-weight: 600 800; font-display: swap; }
 @font-face { font-family: "OpenDyslexic"; src: url("fonts/opendyslexic.woff2") format("woff2"); font-weight: 400; font-display: swap; }
@@ -18,7 +20,7 @@
   --page-bg: linear-gradient(160deg, #dff1ff 0%, #ffe8f2 45%, #fff4d6 78%, #e9dcff 100%);
   --field-ink: #a8134f; --field-alpha: .07; --radius: 10px; --cat-mix: 40%;
   --stage-bg: radial-gradient(ellipse at 50% 35%, #4a2f5e 0%, #2a1838 62%, #170c20 100%);
-  --font-display: "Black Han Sans", "Arial Black", Impact, sans-serif; --font-body: "Lexend", system-ui, sans-serif;
+  --font-display: "Molecule Lab Display", "Arial Black", Impact, sans-serif; --font-body: "Molecule Lab Text", system-ui, sans-serif;
   --font-mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace; --body-size: 16px;
   color-scheme: light;
 }
@@ -29,7 +31,7 @@
   --page-bg: repeating-linear-gradient(0deg, rgba(246, 166, 196, .16) 0 14px, transparent 14px 28px), repeating-linear-gradient(90deg, rgba(246, 166, 196, .16) 0 14px, transparent 14px 28px), #fff3f7;
   --field-ink: #b0124f; --field-alpha: .07; --radius: 14px; --cat-mix: 40%;
   --stage-bg: radial-gradient(ellipse at 50% 35%, #4a2238 0%, #2a1824 62%, #180c14 100%);
-  --font-display: "Black Han Sans", "Arial Black", Impact, sans-serif; --font-body: "Lexend", system-ui, sans-serif;
+  --font-display: "Molecule Lab Display", "Arial Black", Impact, sans-serif; --font-body: "Molecule Lab Text", system-ui, sans-serif;
   --font-mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace; --body-size: 16px;
   color-scheme: light;
 }
@@ -40,7 +42,7 @@
   --page-bg: radial-gradient(60% 45% at 12% 8%, #ffd1ea 0%, transparent 70%), radial-gradient(55% 40% at 92% 18%, #cfe6ff 0%, transparent 70%), radial-gradient(60% 50% at 80% 88%, #c8f7e1 0%, transparent 72%), radial-gradient(55% 45% at 10% 80%, #ffd8c2 0%, transparent 70%), #efe4ff;
   --field-ink: #6d35d8; --field-alpha: .08; --radius: 22px; --cat-mix: 40%;
   --stage-bg: radial-gradient(ellipse at 50% 35%, #43306e 0%, #2b1b4a 62%, #170d2c 100%);
-  --font-display: "Black Han Sans", "Arial Black", Impact, sans-serif; --font-body: "Lexend", system-ui, sans-serif;
+  --font-display: "Molecule Lab Display", "Arial Black", Impact, sans-serif; --font-body: "Molecule Lab Text", system-ui, sans-serif;
   --font-mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace; --body-size: 16px;
   color-scheme: light;
 }
@@ -51,7 +53,7 @@
   --page-bg: radial-gradient(80% 50% at 50% -10%, rgba(255, 70, 214, .22) 0%, transparent 70%), radial-gradient(70% 45% at 100% 110%, rgba(110, 17, 145, .45) 0%, transparent 70%), #120b18;
   --field-ink: #ff8ae6; --field-alpha: .1; --radius: 16px; --cat-mix: 26%;
   --stage-bg: radial-gradient(ellipse at 50% 35%, #3a1458 0%, #1a0b2a 62%, #0a0412 100%);
-  --font-display: "Black Han Sans", "Arial Black", Impact, sans-serif; --font-body: "Lexend", system-ui, sans-serif;
+  --font-display: "Molecule Lab Display", "Arial Black", Impact, sans-serif; --font-body: "Molecule Lab Text", system-ui, sans-serif;
   --font-mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace; --body-size: 16px;
   color-scheme: dark;
 }
@@ -104,12 +106,21 @@ a { color: var(--hot-ink); text-underline-offset: 3px; }
 .prefs { display: flex; gap: 12px; }
 .pref { display: flex; flex-direction: column; gap: 3px; font-size: .78em; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; color: var(--muted); min-width: 0; }
 select { font: 700 15px/1.2 var(--font-body); color: var(--ink); background: var(--sheet); border: 2px solid var(--frame); border-radius: 999px; padding: 8px 12px; min-height: 40px; max-width: 100%; box-shadow: 2px 2px 0 var(--shade); }
+/* Safari (WebKit) draws a native menu that ignores min-height (26 px tall, under the 44 px target, BUG-060): the menu is
+   drawn by the page instead, its arrow two gradient triangles in the ink colour */
+select { -webkit-appearance: none; appearance: none; padding-right: 34px;
+  background-image: linear-gradient(45deg, transparent 50%, var(--ink) 50%), linear-gradient(135deg, var(--ink) 50%, transparent 50%);
+  background-position: calc(100% - 19px) 55%, calc(100% - 13px) 55%; background-size: 6px 6px; background-repeat: no-repeat; }
 
 /* ---------------------------------------------------------------- page grid */
 .wrap { display: grid; gap: 20px; grid-template-columns: minmax(0, 1fr); padding-bottom: 20px; }
 .wrap > * { min-width: 0; }
 @media (min-width: 1180px) {
-  .wrap { grid-template-columns: minmax(0, 1.42fr) minmax(400px, 1fr); grid-template-areas: "find lab" "table lab" "table facts" "table ."; align-items: start; }
+  /* Facts runs across both columns under the table and the lab: in the right column it left 600 to 1,060 px of empty
+     page under the table (item 11, 0.4.0). Its lines stay at a readable length. */
+  .wrap { grid-template-columns: minmax(0, 1.42fr) minmax(400px, 1fr); grid-template-areas: "find lab" "table lab" "facts facts";
+    grid-template-rows: auto 1fr auto; align-items: start; }   /* the lab's extra height goes under the table, not between Find and the table */
+  .facts > * { max-width: 80ch; }
   .find { grid-area: find; } .lab { grid-area: lab; } .facts { grid-area: facts; } .table { grid-area: table; }
 }
 
@@ -134,7 +145,9 @@ select { font: 700 15px/1.2 var(--font-body); color: var(--ink); background: var
 .chips { display: flex; flex-wrap: wrap; gap: 8px; padding: 3px 4px 6px 1px; }
 .chips.short li:nth-child(n+9) { display: none; }
 .chip { font: 700 .88em/1.2 var(--font-body); color: var(--ink); background: var(--sheet-soft); border: 1.5px solid var(--frame); border-radius: 999px; padding: 8px 13px; min-height: 36px; cursor: pointer; box-shadow: 2px 2px 0 var(--shade); max-width: 100%; overflow-wrap: anywhere; text-align: left; }
-.chip[aria-current="true"], .seg label:has(input:checked), .tog[aria-pressed="true"] { background: var(--ink); color: var(--on-ink); }
+/* a segment's pill is the span after its radio, styled by input:checked + span. Through label:has(input:checked) Safari
+   painted the pill and its words from different states of the radio: dark words on the light pill, white on white (BUG-065) */
+.chip[aria-current="true"], .seg input:checked + span, .tog[aria-pressed="true"] { background: var(--ink); color: var(--on-ink); }
 
 /* ---------------------------------------------------------------- lab (viewer) */
 .lab { display: flex; flex-direction: column; gap: 12px; }
@@ -144,9 +157,9 @@ select { font: 700 15px/1.2 var(--font-body); color: var(--ink); background: var
 .lab-name .kicker { margin-bottom: 6px; }
 #title { font-size: clamp(1.5rem, 3vw, 2.1rem); overflow-wrap: anywhere; line-height: 1.2; outline-offset: 2px; }
 #title::first-letter { text-transform: uppercase; }
-.formula { font: 700 1.35em/1.2 var(--font-mono); color: var(--ink); overflow-wrap: anywhere; }
+.formula { font: 700 1.35em/1.2 var(--font-body); color: var(--ink); overflow-wrap: anywhere; }   /* the text font: a capital O never reads as zero (decision 5) */
 /* the formula in "2 matches for C2H6O": never upper-cased or spaced out like its heading (Co is cobalt, CO is carbon monoxide) */
-.same-f { font: 700 1.15em/1 var(--font-mono); text-transform: none; letter-spacing: 0; color: var(--ink); }
+.same-f { font: 700 1.15em/1 var(--font-body); text-transform: none; letter-spacing: 0; color: var(--ink); }
 .formula sub, .dl sub, .same-f sub { font-size: .7em; vertical-align: baseline; position: relative; top: .32em; }
 .dl sup { font-size: .7em; vertical-align: baseline; position: relative; top: -.45em; }
 .same[hidden] { display: none; }
@@ -166,12 +179,14 @@ select { font: 700 15px/1.2 var(--font-body); color: var(--ink); background: var
 /* an exclusive choice is a pair of native radio buttons drawn as a segmented pill: arrow keys, one tab stop */
 .seg { display: inline-flex; flex-wrap: wrap; border-radius: 999px; background: var(--sheet-soft); border: 1.5px solid var(--frame); box-shadow: 2px 2px 0 var(--shade); padding: 3px; max-width: 100%; margin: 0; min-inline-size: 0; }
 .seg[hidden], .stepper[hidden], .tog[hidden], .nav[hidden], .hint[hidden], .joins[hidden], .legend[hidden] { display: none; }
-.seg label, .tog, .stepper button { font: 700 .88em/1.2 var(--font-body); color: var(--ink); background: transparent; border: 0; border-radius: 999px; padding: 8px 14px; min-height: 36px; cursor: pointer; }
-.seg label { position: relative; display: inline-flex; align-items: center; }
+.seg label > span, .tog, .stepper button { font: 700 .88em/1.2 var(--font-body); color: var(--ink); background: transparent; border: 0; border-radius: 999px; padding: 8px 14px; min-height: 36px; cursor: pointer; }
+.seg label { position: relative; display: inline-flex; }
+.seg label > span { display: inline-flex; align-items: center; }
 .seg input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
-.seg label:has(input:disabled) { color: var(--muted); cursor: not-allowed; text-decoration: line-through; }
+.seg input:disabled { cursor: not-allowed; }
+.seg input:disabled + span { color: var(--muted); text-decoration: line-through; }
 /* the ring sits on a 2px white gap, so it stands out from the pill's dark border in every theme */
-.seg label:has(input:focus-visible) { outline: 3px solid var(--hot-ink); outline-offset: 2px; box-shadow: 0 0 0 2px var(--sheet-soft); }
+.seg input:focus-visible + span { outline: 3px solid var(--hot-ink); outline-offset: 2px; box-shadow: 0 0 0 2px var(--sheet-soft); }
 .tog { background: var(--sheet-soft); border: 1.5px solid var(--frame); box-shadow: 2px 2px 0 var(--shade); min-height: 42px; }
 .tog[aria-disabled="true"] { color: var(--muted); border-style: dashed; cursor: not-allowed; }
 .stepper { display: inline-flex; align-items: center; gap: 2px; border-radius: 999px; background: var(--sheet-soft); border: 1.5px solid var(--frame); box-shadow: 2px 2px 0 var(--shade); padding: 3px; }
@@ -184,7 +199,7 @@ select { font: 700 15px/1.2 var(--font-body); color: var(--ink); background: var
   border: 1.5px solid var(--frame); border-radius: 12px; box-shadow: 2px 2px 0 var(--shade); cursor: pointer; touch-action: manipulation; user-select: none; -webkit-user-select: none; }
 .navb:active { background: var(--sakura-soft); }
 /* without WebGL: nothing that only acts on the picture */
-.no-3d .nav, .no-3d #keys, .no-3d #styles, .no-3d #labels, .no-3d #labels-why, .no-3d #reset, .no-3d #cells { display: none; }
+.no-3d .nav, .no-3d #keys, .no-3d #styles, .no-3d #labels, .no-3d #numbers, .no-3d #labels-why, .no-3d #reset, .no-3d #cells, .no-3d #save, .no-3d #full { display: none; }
 /* the data could not load: the message and Reload, nothing that cannot work */
 .is-down .facts, .is-down .table, .is-down .tools, .is-down #views, .is-down #legend, .is-down #desc, .is-down #same { display: none; }
 .stepper output { font-weight: 700; font-size: .88em; padding: 0 8px; min-width: 86px; text-align: center; }
@@ -196,6 +211,34 @@ select { font: 700 15px/1.2 var(--font-body); color: var(--ink); background: var
 .desc { line-height: 1.55; overflow-wrap: anywhere; }
 .joins summary { cursor: pointer; font-weight: 700; color: var(--hot-ink); min-height: 32px; display: flex; align-items: center; }
 .joins p { margin-top: 6px; line-height: 1.55; overflow-wrap: anywhere; }
+.joins summary { min-height: 44px; }
+/* the viewer, its turn and zoom buttons and the share row: what goes full screen together */
+.viewer-box { display: flex; flex-direction: column; gap: 12px; }
+.viewer-box:fullscreen { background: var(--paper); padding: 16px; overflow: auto; }
+.viewer-box:fullscreen .stage { flex: 1 1 auto; height: auto; max-height: none; min-height: 240px; }
+.share { display: flex; flex-wrap: wrap; gap: 8px; }
+.share .tog, #numbers, #cite-copy { min-height: 44px; min-width: 44px; }
+.share-status { margin-top: -4px; color: var(--ink); }
+.share-status[hidden], .link-box[hidden] { display: none; }
+.link-box { font: 400 .9em/1.3 var(--font-body); color: var(--ink); background: var(--sheet-soft); border: 2px solid var(--frame); border-radius: 10px; padding: 8px 10px; min-height: 44px; width: 100%; box-sizing: border-box; }
+/* the built-in only switch: a native checkbox inside a 44 px tall label */
+.switch-row { margin-top: 8px; }
+.check { display: inline-flex; align-items: center; gap: 10px; min-height: 44px; font-weight: 700; cursor: pointer; }
+.check input { width: 24px; height: 24px; margin: 0; accent-color: var(--hot-ink); flex: none; cursor: pointer; }
+/* bonds and angles: real tables, numbers lined up */
+/* Bonds and angles: short cells that never break inside a word (decision 4). A table wider than the card scrolls
+   sideways in its own scroller (.mscroll), never the page. Numbers sit right-aligned under right-aligned headers. */
+.mscroll { margin-top: 6px; padding: 0 2px 8px 0; }
+.mtable { border-collapse: collapse; width: 100%; font-size: .93em; }
+.mtable caption { text-align: left; font-weight: 700; color: var(--ink-soft); padding-bottom: 4px; white-space: normal; }
+.mtable th, .mtable td { text-align: left; padding: 4px 8px; border-bottom: 1px solid var(--sakura); white-space: nowrap; overflow-wrap: normal; word-break: normal; vertical-align: top; }
+.mtable thead th { color: var(--muted); }
+.mtable .num { text-align: right; font-variant-numeric: tabular-nums; }
+/* shown only while the table is wider than its scroller (BUG-098): nothing else on screen says that it scrolls */
+.mcue { margin: 6px 0 0; }
+.cite-text { margin: 8px 0 10px; padding: 10px 12px; background: var(--sheet-soft); border: 1.5px solid var(--sakura); border-radius: 10px; font-size: .9em; }
+.cite-text p { margin: 0 0 6px; }
+.key { font-family: var(--font-mono); overflow-wrap: anywhere; }
 
 /* ---------------------------------------------------------------- facts */
 .dl { display: grid; grid-template-columns: minmax(120px, auto) minmax(0, 1fr); gap: 5px 16px; margin-top: 10px; }
@@ -209,6 +252,8 @@ select { font: 700 15px/1.2 var(--font-body); color: var(--ink); background: var
 :root[data-theme="kr-neon"] .note-h { color: var(--hot-ink); }
 .note p { font-size: .95em; overflow-wrap: anywhere; }
 .source { margin-top: 12px; font-size: .88em; color: var(--muted); overflow-wrap: anywhere; }
+.source .src-line { display: block; margin-top: 4px; }          /* a second source on its own line, not run on after a link */
+.record-off { font-family: var(--font-mono); color: var(--ink-soft); }
 
 /* ---------------------------------------------------------------- periodic table */
 .scroll-x { overflow-x: auto; margin-top: 10px; padding: 4px 6px 12px 4px; border-radius: 10px; overscroll-behavior-x: contain; }
@@ -249,13 +294,48 @@ select { font: 700 15px/1.2 var(--font-body); color: var(--ink); background: var
 /* ---------------------------------------------------------------- footer */
 .foot { padding-top: 2px; padding-bottom: 30px; font-size: .88em; line-height: 1.6; }
 .foot p { background: var(--sheet); border: 1.5px solid var(--sakura); border-radius: 12px; padding: 10px 14px; margin-top: 10px; overflow-wrap: anywhere; }
+.foot-links { display: flex; flex-wrap: wrap; gap: 4px 8px; margin-top: 10px; }
+.foot-links a { display: inline-flex; align-items: center; min-height: 44px; padding: 0 12px; background: var(--sheet); border: 1.5px solid var(--sakura); border-radius: 999px; font-weight: 700; }
+.foot .foot-small { font-size: .95em; }
+/* ---------------------------------------------------------------- statement pages (credits, privacy, accessibility) */
+.brand-name { font-family: var(--font-display); font-size: clamp(1.5rem, 3.6vw, 2.2rem); line-height: 1.1; color: var(--heading); }
+.brand-name a { color: inherit; text-decoration: none; display: inline-flex; align-items: center; min-height: 44px; }
+.page-wrap { max-width: 920px; }
+@media (min-width: 1180px) { .wrap.page-wrap { grid-template-columns: minmax(0, 1fr); grid-template-areas: none; } }
+.prose { line-height: 1.6; overflow-wrap: anywhere; }
+.prose h1 { font-size: clamp(1.7rem, 4vw, 2.4rem); line-height: 1.2; margin: 10px 0 12px; }
+.prose h2 { font-size: 1.35em; line-height: 1.25; margin: 22px 0 8px; }
+.prose h3 { font-size: 1.1em; margin: 16px 0 6px; }
+.prose p { margin: 0 0 10px; }
+.prose ul { list-style: disc; padding-left: 1.4em; margin: 0 0 10px; }
+.prose ul ul { list-style: circle; margin: 6px 0 0; }
+.prose li { margin-bottom: 6px; }
+.prose code { font-family: var(--font-mono); font-size: .9em; background: var(--sheet-soft); border: 1px solid var(--sakura); border-radius: 6px; padding: 0 4px; }
+.prose a { display: inline; }
+#main:focus { outline: none; }
+
+/* below the browser floor (src/floor.js) or without JavaScript: one plain message at the top */
+.floor { margin: 12px auto; max-width: 900px; padding: 12px 16px; background: #fff; color: #2a0413; border: 2px solid #2a0413; border-radius: 12px; font: 700 16px/1.5 system-ui, sans-serif; }
+.floor[hidden] { display: none; }
+/* the page could not start (src/floor.js): everything only the lab's script fills or drives goes, so no empty card,
+   empty version bar or dead control is left beside the message (BUG-101) */
+[data-floor] :is(.prefs, .find, .facts, #viewer-box, .tools, #keys, #ver) { display: none; }
+[data-floor] .wrap { grid-template-columns: minmax(0, 1fr); grid-template-areas: none; grid-template-rows: none; } [data-floor] .lab { grid-area: auto; }   /* the title card alone, full width */
 
 @media (max-width: 820px) { .swipe { display: block; } }
+/* a phone at 320 to 400 px: the Bonds and Angles tables fit the card in every font, OpenDyslexic included (27 px too
+   wide before, BUG-098; a table that still cannot fit says it scrolls), and the search box shows its whole example
+   (BUG-105) */
+@media (max-width: 400px) {
+  .search input { padding-left: 10px; padding-right: 10px; }
+  .mtable th, .mtable td { padding-left: 4px; padding-right: 4px; }
+  .mtable :is(th, td):first-child { padding-left: 0; } .mtable :is(th, td):last-child { padding-right: 0; }
+}
 @media (max-width: 560px) {
   .top, .wrap, .foot { padding-left: 12px; padding-right: 12px; }
   .card { padding: 14px; }
   .brand img { width: 46px; height: 46px; }
-  .prefs { width: 100%; } .pref { flex: 1 1 0; } .pref select { width: 100%; }
+  .prefs { width: 100%; flex-wrap: wrap; } .pref { flex: 1 1 auto; } .pref select { width: 100%; }   /* a menu never clips its choice: the two wrap first */
   .stage { height: clamp(280px, 48vh, 420px); }
   .dl { grid-template-columns: minmax(0, 1fr); gap: 0; }
   .dl dd { margin-bottom: 8px; }
@@ -269,10 +349,11 @@ select { font: 700 15px/1.2 var(--font-body); color: var(--ink); background: var
   body, body * { -webkit-text-fill-color: CanvasText; }
   a, a * { -webkit-text-fill-color: LinkText; }
   button, button *, select, input { -webkit-text-fill-color: ButtonText; }
+  select { -webkit-appearance: auto; appearance: auto; }   /* forced colours drop the drawn arrow: the system's own menu instead */
   input::placeholder { -webkit-text-fill-color: GrayText; }
-  .chip[aria-current="true"], .chip[aria-current="true"] *, .seg label:has(input:checked), .seg label:has(input:checked) *, .tog[aria-pressed="true"] { -webkit-text-fill-color: HighlightText; }
+  .chip[aria-current="true"], .chip[aria-current="true"] *, .seg input:checked + span, .tog[aria-pressed="true"] { -webkit-text-fill-color: HighlightText; }
   .el, .el *, .sw, .dot { -webkit-text-fill-color: currentcolor; }
-  .chip[aria-current="true"], .seg label:has(input:checked), .tog[aria-pressed="true"] { forced-color-adjust: none; background: Highlight; color: HighlightText; }
+  .chip[aria-current="true"], .seg input:checked + span, .tog[aria-pressed="true"] { forced-color-adjust: none; background: Highlight; color: HighlightText; }
   .el, .sw, .dot, .el::after, .sw::after, .dot--plus::after { forced-color-adjust: none; }
   .el, .sw, .dot { border: 1.5px solid CanvasText; }
   .el[aria-current="true"] { box-shadow: inset 0 0 0 3px Highlight; }
@@ -286,7 +367,7 @@ select { font: 700 15px/1.2 var(--font-body); color: var(--ink); background: var
     --persimmon: #555; --persimmon-ink: #000; --sakura: #999; --frame: #000; --shade: transparent; --on-ink: #fff; --bad: #000; --page-bg: #fff; color-scheme: light; }
   html { background: #fff; }
   body { color: #000; }
-  #glyphField, .skip, .prefs, .find, .table, .tools, .nav, #keys, #views, #same, #labels-why, .joins, .foot, .stage canvas, #nogl, #lost { display: none !important; }
+  #glyphField, .skip, .prefs, .find, .table, .tools, .nav, .share, #keys, #views, #same, #labels-why, .joins, .foot, .stage canvas, #nogl, #lost { display: none !important; }
   .wrap { display: block; max-width: none; padding: 0; }
   .card { box-shadow: none; border: 0; padding: 0; margin-bottom: 14px; background: #fff; }
   .stage { height: auto; max-height: none; background: #fff; border: 1px solid #000; break-inside: avoid; }

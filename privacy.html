@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self'; style-src 'self'; script-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta name="referrer" content="no-referrer">
+<meta name="description" content="Molecule Lab: privacy.">
+<title>Privacy · Molecule Lab</title>
+<script src="src/boot.js"></script>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body class="page">
+<!-- made by tools/build_pages.py from PRIVACY.md; edit that file, not this one -->
+<a class="skip" href="#main">Skip to the text</a>
+<header class="top">
+  <div class="brand">
+    <img src="assets/mascot.png" alt="" width="58" height="58">
+    <div>
+      <p class="kicker">LoveSpark</p>
+      <p class="brand-name"><a href="index.html">Molecule Lab</a></p>
+    </div>
+  </div>
+  <div class="prefs">
+    <label class="pref"><span>Theme</span>
+      <select id="theme">
+        <option value="kr-seoul">Seoul Y2K</option><option value="kr-gingham">Gingham Sticker</option>
+        <option value="kr-holo">Holo Mochi</option><option value="kr-neon">Neon Usagi</option>
+      </select>
+    </label>
+    <label class="pref"><span>Font</span>
+      <select id="font">
+        <option value="">Theme font</option><option value="dyslexic">OpenDyslexic</option>
+        <option value="atkinson">Atkinson Hyperlegible</option>
+      </select>
+    </label>
+  </div>
+</header>
+<main class="wrap page-wrap" id="main" tabindex="-1">
+<article class="card prose">
+<p><a href="index.html">Back to Molecule Lab</a></p>
+<h1>Privacy</h1>
+<p>Molecule Lab collects nothing. It has no analytics, no cookies, no accounts and no advertising. This page says exactly what stays in your browser and what is sent, and where. It describes version 0.4.0; the code it describes is <code>src/<wbr>app<wbr>.js</code>, <code>src/<wbr>store<wbr>.js</code>, <code>src/<wbr>boot<wbr>.js</code>, <code>src/<wbr>page<wbr>.js</code> and <code>sw<wbr>.js</code>.</p>
+<h2>What is sent, and to whom</h2>
+<ul>
+<li><strong>The site's own files</strong> (the page, its scripts, data and fonts) come from the server that hosts Molecule Lab, on every visit: the offline copy is used only when that server cannot be reached. That server sees your IP address and may keep its own logs of requests, as web servers do; Molecule Lab adds nothing to them and cannot read them.
+</li>
+<li><strong>PubChem</strong>, the open chemistry database of the US National Institutes of Health (<code>pubchem<wbr>.ncbi<wbr>.nlm<wbr>.nih<wbr>.gov</code>), is asked only when you look up something that is not built in and not already kept in your browser. Each request is one of these, and carries only what is shown in it:
+<ul>
+<li>a name you typed: <code>compound/<wbr>name/<wbr>&lt;the name&gt;/<wbr>SDF?<wbr>record_type=<wbr>3d</code>, and, if PubChem has no 3D shape for it, <code>compound/<wbr>name/<wbr>&lt;the name&gt;/<wbr>SDF?<wbr>record_type=<wbr>2d</code>;
+</li>
+<li>a composition you typed, written in Hill order (C2H6O for CH3OCH3): <code>compound/<wbr>fastformula/<wbr>&lt;formula&gt;/<wbr>property/<wbr>Title,<wbr>Charge,<wbr>IsotopeAtomCount,<wbr>CovalentUnitCount,<wbr>ConnectivitySMILES/<wbr>JSON?<wbr>MaxRecords=<wbr>60</code>;
+</li>
+<li>a record's number (its CID), when you pick one of the molecules found for a composition or open a shared link: <code>compound/<wbr>cid/<wbr>&lt;number&gt;/<wbr>SDF?<wbr>record_type=<wbr>3d</code>, and, if there is no 3D shape, <code>compound/<wbr>cid/<wbr>&lt;number&gt;/<wbr>SDF?<wbr>record_type=<wbr>2d</code>;
+</li>
+<li>the title, IUPAC name and InChIKey of a record just fetched: <code>compound/<wbr>cid/<wbr>&lt;number&gt;/<wbr>property/<wbr>Title,<wbr>IUPACName,<wbr>InChIKey/<wbr>JSON</code>.
+</li></ul>
+</li>
+<li>Like every web request, a request to PubChem also shows PubChem your IP address, this site's address (the <code>Origin</code> header) and the usual headers your browser adds, such as its name and version. The page sends no <code>Referer</code>: PubChem is not told which page you were on. NCBI's own policies cover what PubChem does with requests: <a href="https://www.ncbi.nlm.nih.gov/home/about/policies/">https://www.ncbi.nlm.nih.gov/home/about/policies/</a>
+</li>
+<li><strong>Built-in only</strong> (the switch under the search box) means nothing is sent to PubChem. Turning it on also stops any lookup already on its way and any retry still waiting. While it is on, the links to a PubChem record and to a crystal's record are shown as plain text, with the record's number, and the page says why. It is kept in your browser and carried in every link between the lab and these pages as <code>?<wbr>pubchem=<wbr>off</code>, so it holds even when your browser keeps nothing; only the switch itself turns lookups back on. Elements, crystals, the built-in compounds and your earlier lookups still open; a new name or formula cannot be looked up, and the page says so. It does not stop the site's own server from serving the page, above.
+</li>
+<li><strong>Links that open another site.</strong> With Built-in only off, a molecule from PubChem links to its PubChem record and a crystal to its record in the Crystallography Open Database (<code>www.crystallography<wbr>.net</code>). Hydrogen and fluorine link to the page of NIST's CCCBDB (<code>cccbdb<wbr>.nist<wbr>.gov</code>) their bond length was read from, whether Built-in only is on or off, since that link sends nothing to PubChem. <strong>Report a problem</strong> opens the project's issue page on GitHub. Each opens in a new tab only when you choose it, and opening it is a visit to that site: it sees your IP address, and its own cookies and terms apply. Nothing is written to GitHub until you submit an issue there.
+</li></ul>
+<p>The page's security policy allows connections only to its own site and to PubChem; any other request the page tried to make would be blocked by the browser. A link you open is a new visit in its own tab, not a request from the page.</p>
+<h2>What stays in your browser</h2>
+<p>Nothing below leaves your device. All of it is kept by your browser for the site's origin (its scheme, host and port), and is removed when you clear that site's data.</p>
+<ul>
+<li><strong>Your choices</strong> (in <code>localStorage</code>): theme (<code>ml-theme</code>), font (<code>ml-font</code>), motion (<code>ml-motion</code>) and Built-in only (<code>ml-pubchem</code>).
+</li>
+<li><strong>Your lookups</strong> (in IndexedDB, the database <code>molecule-lab</code>): each compound looked up on PubChem (the name you typed, or for a shared link the record's number and PubChem's own title for it, never the name in the link, and the structure PubChem sent, with its identifiers and the day it was fetched) and each composition searched (the list of matches). They make a lookup open offline next time. <strong>Forget all</strong> removes them.
+</li>
+<li><strong>An offline copy of the lab</strong> (in the browser's Cache Storage, named <code>molecule-lab-&lt;version&gt;</code>): the page, its scripts, data and fonts, kept by a service worker (<code>sw<wbr>.js</code>) once the page has loaded, so the lab opens without a connection. Answers from PubChem are never put there. A new version replaces the old copy.
+</li>
+<li><strong>A copied link or citation</strong> goes to your clipboard only when you press Copy link or Copy citation. <strong>Save picture</strong> draws the picture in your browser and saves it as a file on your device.
+</li>
+<li><strong>Your browser's history.</strong> The address shows what is on screen (for example <code>#c=<wbr>caffeine&amp;<wbr>cid=<wbr>2519</code>), so each lookup is in the browser's history like any page you visit, and a browser that syncs history carries it to your other devices. <strong>Forget all</strong> does not remove it; clear the history for this site to do that.
+</li></ul>
+<p><strong>A shared host.</strong> What is kept in <code>localStorage</code> and IndexedDB belongs to the origin, not to this page. If Molecule Lab is hosted on an origin it shares with other pages (a GitHub Pages project page shares <code>&lt;account&gt;.github<wbr>.io</code> with every other project page of that account), any page on that origin can read and change it, including Your lookups and the Built-in only choice, and clearing the site's data clears it for all of them. Only a host of its own (its own domain) keeps it to Molecule Lab.</p>
+<h2>Children and schools</h2>
+<p>Molecule Lab asks for no personal information, has no sign-in and no messaging, and stores nothing on any server, so there is nothing about a learner to collect or to delete. A teacher can turn on Built-in only, or share a link with <code>?<wbr>pubchem=<wbr>off</code>, so that nothing is sent to PubChem; a learner can still turn the switch off again. The site's own server still serves the page, as above.</p>
+<h2>Questions</h2>
+<p>Use <strong>Report a problem</strong>, or the issue page at <a href="https://github.com/Joona-t/lovespark-molecule-lab/issues">https://github.com/Joona-t/lovespark-molecule-lab/issues</a></p>
+</article>
+</main>
+<footer class="foot">
+  <ul class="foot-links">
+    <li><a href="index.html">Molecule Lab</a></li>
+    <li><a href="credits.html">Credits and sources</a></li>
+    <li><a href="privacy.html">Privacy</a></li>
+    <li><a href="accessibility.html">Accessibility</a></li>
+    <li><a href="https://github.com/Joona-t/lovespark-molecule-lab/issues/new/choose" target="_blank" rel="noopener noreferrer">Report a problem<span class="sr"> (opens in a new tab)</span></a></li>
+  </ul>
+</footer>
+<script src="src/page.js" defer></script>
+</body>
+</html>

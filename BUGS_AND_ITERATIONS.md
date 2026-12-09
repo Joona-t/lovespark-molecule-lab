@@ -67,6 +67,35 @@ Change-set C of the pre-public audit: the accessibility auditor's findings marke
 - **Gates in parallel first.** `tools/check_layout.py --jobs N` (default half the CPU count) runs the theme, font and size combinations in worker processes, each with its own local server and browser, and merges the results in the order of the task list; the printed lines are sorted as before. `--jobs 1` is the old serial path. `tools/mutants.py --jobs N` runs N mutants at once, each in its own copy of the repo. Proof on a copy of 0.2.0 with only the runner changed (8 cores, 4 jobs): the clean full run gave the same 1,944 page states and 0 problems; `MOL_INJECT_DEFECT=1` the same 42,112 problems, every line identical but one contrast value measured 4.31:1 where the serial run measured 4.30:1 (the same line, failing either way); `MOL_INJECT_DEFECT=2` byte-identical output; 5 full runs in a row all clean. Full check 500 s serial, 160 to 175 s with 4 jobs; each injected run about 305 s serial, 98 s with 4 jobs. CI runs both with `--jobs 4`.
 - **Permanent checks:** axe-core 4.11.1 (copied from a local `node_modules`, `tools/vendor/` with its MPL-2.0 licence, provenance and `SHA256SUMS`, checked by `gates.sh` and CI) runs in every page state in every theme and size with the WCAG 2.0 to 2.2 A and AA tags and best practice; any violation fails, "needs review" items are counted and printed. After every click, key press and search the check asserts where focus is and that it is on screen. 23 new states (77 per combination): table keys, chips, view radios, Back, the turn buttons held down, the wheel, device pixel ratio 2, a lost and restored WebGL context, 450 atoms with Labels, six dark-atom crystals and molecules, shell rings and a cell outline measured on screenshots, forced colours, print and no WebGL. `run_motion` now also checks the Motion control, its memory across a reload, a live change of the system setting and that turning by key stops the spin. A unit test reads each category's corner mark from `styles.css` (`tests/a11y.test.mjs`). 20 new mutants (C1 to C20).
 
+### ITER-008 (2026-12-04): 0.4.0, what a picture is, and how to share and cite it
+
+Change-set D of the pre-public audit, planned by Claude, implemented by Opus: identity and limits of every PubChem record, Cite this, Bonds and angles, Numbers, an address that carries the view, Copy link, Save picture, Full screen, statement pages and a conformance report, Built-in only, an offline copy, a strict policy, and the project files (CITATION.cff, CHANGELOG, SECURITY, CONTRIBUTING, conduct, issue templates). Defects BUG-050 to BUG-066; BUG-058 is the planner's motion item (reported as "BUG-050", a number already used here).
+
+- **New gates:** `tools/check_docs.py` (facts in the documents read from the code, the offline copy's file list), smoke runs in WebKit and Firefox (`--browser`), text spacing, 320 px reflow, 200% zoom, touch, `--slow` (CPU throttled 6 times, WebGL in software), `--state=` and `--extra=` to repeat one part, `MOL_TRACE=1` for per-state times. Mutants D1 to D14.
+- **WebKit, the first run of another engine:** 337 problems at first, 0 at the end. Real defects in the page: BUG-059, BUG-060, BUG-061, BUG-063, BUG-065, BUG-066. In the check: BUG-064 and the engine notes the run prints.
+- **Firefox:** in the gates and in CI, but it could not start in this sandbox (`sandbox_extension_issue_file_to_process … Operation not permitted`, then a timeout in the software compositor). The check now says so and exits 3. No Firefox result exists for 0.4.0.
+- **Wide screens:** Facts runs across both columns. Empty space under the shorter column, measured at 1440 and 1920 px on water, iron (atom and crystal) and caffeine: 607 to 1,061 px before, 7 to 172 px after.
+
+## Verification of 0.4.0 (2026-12-04, ITER-008)
+
+Measured on this Mac (8 cores) after the last change.
+
+- **Unit tests:** 69 pass, 0 fail (58 at 0.3.0).
+- **Full check:** `LAYOUT OK: 0 problems in 3710 page states (36 theme x font x size combinations, 100 states and 3 statement pages each, plus offline and touch; chromium)`, 496 s with 4 jobs (0.3.0: 2,772 states, 333 s).
+- **WebKit smoke:** `LAYOUT OK: 0 problems in 103 page states`, 100 s. Not run there, with the reason printed: the pixel-ratio state, forced colours; not asserted: focus after a mouse click, the clipboard read-back.
+- **`--slow`, five full smoke runs in a row on the final code:** 5 of 5 `LAYOUT OK` (272, 273, 278, 290, 321 s). Earlier rounds: before the full-page capture was tiled by size, zoom-200 failed 5 of 5 (BUG-062); one round passed 4 of 5, and its fifth run failed once in back-button (a click on iron waited 60 s, the run took 549 s instead of about 320). That failure did not come back in 8 runs of the two Back states alone or in the 10 full runs after it; its cause is not known. The check now prints the last line of Playwright's call log with such a failure, so a repeat says why.
+- **Mutation gate:** 81 of 81 killed (831 s, 4 at a time). Two mutants (N8, N15) had to be rewritten for 0.4.0's code, which the gate refused to run without (it errors when a mutant's text is gone).
+- **Injected defects:** `MOL_INJECT_DEFECT=1` and `=2` both report what they must (256 s and 268 s).
+- **`tools/gates.sh`:** 10 of 11 in 2,035 s. The one that fails is the Firefox smoke run: Firefox could not start in this sandbox ("sandbox_extension_issue_file_to_process … Operation not permitted", then a 90 s launch timeout). To get the result, run outside the sandbox: `python3.13 tools/check_layout.py --smoke --browser firefox`, or read the "Firefox and WebKit smoke" job in CI. The offline-rebuild gate now compares with a copy of `data/` taken just before, not with git's index, so it means the same before a commit as after.
+
+**Final verification of 0.4.0 (2026-12-09, after BUG-095 to BUG-105), Claude's own runs:**
+- Unit tests 83 of 83; `DOCS OK` (129 states, 83 tests, 127 mutants).
+- MacBook `tools/gates.sh`: 10 of 11 in 2,544 s. Full check `LAYOUT OK: 0 problems in 4755 page states`; WebKit smoke OK; injected defects 1 and 2 OK; `MUTANTS OK: 127 of 127 killed` (553 s). Firefox cannot start in this Mac's sandbox (as above).
+- Ashley PC (`pcgates`): Firefox smoke 0 problems in 133 page states, WebKit smoke 0 in 133, Chromium full 0 in 4,755 with 6 workers. A first full run with 10 workers failed 333 states, every one cascading from `net::ERR_ADDRESS_IN_USE` (Windows ran out of local ports with 10 browsers and their servers); with 6 workers it passed. Use 6 workers on that machine.
+- Claude looked at the fixed states' screenshots: tables whole at 320 px in OpenDyslexic, labels on dark badges, the floor page without empty boxes.
+
+RSI (0.4.0): about 2,035 s per gate pass (0.3.0: 1,189 s) for 34% more page states, two more engines' runs and 15 more mutants -> top loss: the mutation gate (831 s), each mutant a full smoke run -> fix: none yet; candidate is running each mutant only against the states that read its file, which needs a map from source to state that does not exist.
+
 ## Bugs
 
 ### BUG-001: the built-in shelf cut a row of chips in half
@@ -393,6 +422,445 @@ Change-set C of the pre-public audit: the accessibility auditor's findings marke
 - **Fix:** `byHand()` in `src/app.js` now owns one busy signal: the status line and the search form are `aria-busy` from the moment a person starts anything (a search, a pick from the strip, a chip) until its answer is shown. Screen readers gain the same thing the check does: the final answer, not each step. The check's click and key steps wait for that signal.
 - **Prevention:** `formula-second-isomer` now holds the shape request back and asserts the status line is busy, and the check's idle test false, for as long as it is on its way; `pick-is-busy` asserts the signal is set in the same task as the click; mutant C21 (the signal never set) is killed. CI is split into four jobs side by side, since one job had reached 59 of its 90 minutes.
 
+### BUG-050: one finger on the picture did not scroll the page (0.3.0's claim was false)
+
+- **Problem:** 0.3.0's README and hint said "one finger scrolls the page" on a touch screen. It did not: a one-finger swipe on the picture moved neither the page nor the model.
+- **Root cause:** three.js's OrbitControls sets `touch-action: none` on the canvas as an inline style when it is created (`vendor/OrbitControls.js:507`), which overrides the stylesheet's `pan-y`. The 0.3.0 check read the stylesheet's intent, not the computed value, and never swiped.
+- **Fix:** `src/viewer.js` sets `canvas.style.touchAction = 'pan-y'` right after the controls are made, so the browser keeps vertical panning and the controls keep two-finger turn and pinch.
+- **Prevention:** `run_touch` in the layout check reads the computed `touch-action` and, in Chromium, sends a real one-finger swipe over the picture through the DevTools protocol and asserts the page scrolled and the camera did not move. It failed on the unfixed code (both assertions).
+
+### BUG-051: font subsets shipped under their upstream names, one of which its licence reserves (C17)
+
+- **Problem:** 0.3.0 shipped Latin subsets of Lexend and Black Han Sans under their own family names, and OpenDyslexic files (version 0.920) that matched no upstream file.
+- **Root cause:** the subsets were cut without reading each family's upstream licence; the copy Google Fonts ships of Black Han Sans has no Reserved Font Name line, the upstream one does ("Black Han Sans(검은고딕)"), and Lexend's reserves "RevReading Lexend". The OFL forbids a modified version (a subset is one) from using a reserved name. Nothing recorded where each file came from.
+- **Fix:** the subsets were renamed to Molecule Lab Text and Molecule Lab Display with `tools/rename_font.mjs` (name table only; every other table keeps its bytes). OpenDyslexic was replaced by the upstream files, unchanged. Each family's upstream licence text is beside its files.
+- **Prevention:** `fonts/SOURCES.md` records each file's source, version, glyph count, sha256 and licence, read from the files with `node tools/rename_font.mjs --names`. `sw.js` and `styles.css` name only the shipped files; the docs gate checks that every relative link resolves.
+
+### BUG-052: regular-expression lookbehind in the page code (C11)
+
+- **Problem:** `breakable()` in `src/app.js` and `typedParts()` in `src/chem.js` used a lookbehind (`(?<=...)`). A browser without lookbehind (Safari before 16.4) cannot parse the module at all, so nothing on the page would start, with no message.
+- **Root cause:** the browser floor was never written down, so no check knew what syntax was allowed; and a module that fails to parse gives the page no chance to say why.
+- **Fix:** both regular expressions were rewritten without lookbehind, with the same tokens (the character before a digit run is checked in code, as `typedParts` already did). `src/floor.js`, a classic script that runs even when the modules cannot, shows a message when the app did not start; `<noscript>` covers JavaScript switched off.
+- **Prevention:** a unit test (`tests/share.test.mjs`) fails on any lookbehind in `src/`; it found the one in `chem.js` after `app.js` had been fixed by hand. The README states the floor (JavaScript modules, WebGL 2) and that older versions are not tested.
+
+### BUG-053: documents that did not match the code (C14, C15)
+
+- **Problem:** the README gave 78 page states (100 at 0.4.0), said a lookup sends "only the typed name or formula" (it also asks for a record's identifiers, and like every request shows PubChem the IP address and `Origin`), and said Firefox and Safari were not run at all. The credits link opened raw Markdown and left the app.
+- **Root cause:** documents were edited by hand after the code, and no gate compared them.
+- **Fix:** the README and the statements were corrected against the code. The credits, privacy and accessibility statements are pages (`tools/build_pages.py`, from their Markdown), styled and themed like the app, behind the same security policy.
+- **Prevention:** `tools/check_docs.py` (a gate in `tools/gates.sh` and in CI's quick job) reads the README's counts, the PubChem property requests, the versions, relative links and README commands from the code and data and fails on any difference, and fails when a generated page is stale. It failed on the real stale count ("README says 78 ... give 100") before the README was fixed. (As first written this entry said it compared each documented PubChem request; it compared only the `property/…/JSON` ones. BUG-067.)
+
+### BUG-054: "opens offline" with nothing to open it (C10)
+
+- **Problem:** the README said lookups open offline next time, but the page itself (HTML, scripts, data, fonts) was never kept, so with no connection nothing loaded.
+- **Root cause:** the claim described the IndexedDB store of lookups and forgot that the app shell is needed to read it.
+- **Fix:** `sw.js`, a service worker: same-origin GET only, network first (a new version is used as soon as it is served), the shell cached under a versioned name, old caches deleted on activation. PubChem answers are never put in it.
+- **Prevention:** `run_offline` in the layout check allows the service worker (every other state blocks it, so a cache can never stand in for the files under test), loads the page, goes offline, reloads, and asserts the lab and a statement page still open. The unit tests check that `sw.js`'s version matches `package.json`.
+
+### BUG-055: security policy slack and a global in production (C24)
+
+- **Problem:** the policy allowed `img-src blob:` though nothing used it, had no `form-action` and no referrer policy, and `window.molLab` (the check's handle on the viewer) existed for every visitor. (`data:` is used: the picture redrawn for printing is a PNG data URL, `printSheet` in `src/app.js`, so it stays.)
+- **Root cause:** the policy was written once, broad, and never narrowed; the handle was added for the check without a condition.
+- **Fix:** `img-src 'self' data:` (the print picture), `form-action 'self'`, `<meta name="referrer" content="no-referrer">`; `window.molLab` is defined only when `navigator.webdriver` is true (an automated browser).
+- **Prevention:** `tests/a11y.test.mjs` already fails on inline script or style; the statement pages are written by `tools/build_pages.py` with the same policy, and `--check` keeps them so.
+
+### BUG-056: a shared link lost its block size (found while building 0.4.0)
+
+- **Problem:** in the first build of 0.4.0, opening `#e=Fe&v=form&b=3` after another state drew iron at 1 cell (9 atoms, not 91) and rewrote the address without `b=3`, in about one run in three.
+- **Root cause:** the route drew the element at the default block size, which wrote the address, and only then applied the link's block size and drew again. Whether the second draw happened before the check looked depended on timing.
+- **Fix:** the link's block size is held in `S.linkCells` and taken by the element or crystal selection itself, so the first and only draw uses it and the address is written once, right.
+- **Prevention:** the `link-block` state (atom count from the scene, and the address) after `link-restores` in every combination.
+
+### BUG-057: three blind spots in the layout check (found by change-set D)
+
+- **Problem:** the full-screen state reported low contrast for page text hidden behind the full-screen picture; a checkbox inside a 44 px label was reported as a 22 px target; a state that opens a disclosure closed it when the previous state had left it open.
+- **Root cause:** `shown()` did not know about the top layer; the target-size rule measured the input, not the label that is its target; the check's click step toggled instead of setting a state.
+- **Fix:** content outside `document.fullscreenElement` is not shown; a checkbox in a label is measured as the label (at least 44 px) with the box itself at least 24 px; an `open` step opens a disclosure only if it is closed.
+- **Prevention:** the `full-screen`, `builtin-only` and `measure-flat` states run in every combination.
+
+### BUG-058: the motion check judged before the page had heard the change (CI, 0.3.0)
+
+Reported by the planner as "BUG-050"; that number was already taken in this change-set (the touch-action defect), so it is logged here.
+
+- **Problem:** the CI run of 0.3.0 failed in the mutation gate's baseline with "turning on Reduce motion in the system did not stop the page". It passed on the MacBook.
+- **Root cause:** `run_motion` in `tools/check_layout.py` changed the setting, paused a guessed 100 to 600 ms (`wait_for_timeout`), and then measured 0.5 s of stillness. On the MacBook the page heard the change 22 to 24 ms later; with the CPU throttled 6 times and WebGL in software, 136 to 641 ms later (5 runs, page clock). When the page heard it after the pause, the 0.5 s window caught the background still moving. Six other steps paused and then judged in the same way (media, the wheel, a window resize, the text-spacing overrides, full screen, the touch swipe).
+- **Why it was missed:** BUG-049 fixed the same class for clicks only; the other pauses were never measured against a slow machine, and the Mac is about seven times faster per state than the Linux runner.
+- **The app side:** checked, and not at fault. Once `data-motion` is `off` the glyph field's queued frame returns before drawing (`loop()` reads `still()` first, `src/glyph-field.js`) and the viewer's queued frame does not advance (`frame()` reads `moving()`, `src/viewer.js`); the one still frame `start()` draws runs in the same task that sets the attribute. Measured: 0 frames and 0 turn in the 0.5 s after the signal, 10 of 10 runs, normal and slow. No trailing frame, so no app change.
+- **Reproduced:** with `--slow` (below), the old step (200 ms pause, then judge) failed 1 of 10 runs on caffeine ("2 frames"), 0 of 10 on water (the page the check's motion run uses), and 0 of 20 at normal speed. `--smoke --extra=motion --slow` with the old waits passed 8 of 8 runs (3 with the CPU throttled only, 5 with WebGL in software as well): the failure is real but rare on this Mac.
+- **Fix:** every pause before a judgement now waits on what the page sets: `data-motion` and the Motion button's `aria-pressed` (both set by `setMotion()` in one task), the emulated media matching and the print picture shown or hidden, the picture's drawing buffer matching the stage (`SIZED`), the page scrolled or the camera moved. A wait that never comes is capped (15 s, 60 s with `--slow`) and reported as the problem it is. Three timed pauses remain, each measuring time, each commented: the button held 0.9 s, the 120 ms the busy signal must hold, the 0.5 s of stillness; the 25 ms poll for a held request is a poll on the check's own side.
+- **Prevention:** `--slow` (CPU throttled 6 times through the DevTools protocol, WebGL in software as on CI) and `--extra=NAME`, so the proof can be repeated: `--smoke --slow` five times in a row (results in ITER-008).
+
+### BUG-059: in Safari a request that timed out was never retried (found by the WebKit run)
+
+- **Problem:** in WebKit the `timeout` state saw 1 request for a PubChem lookup that never answers, not 3; a person on Safari got no retries, and "no connection" where the truth is "timed out".
+- **Root cause:** `request()` in `src/app.js` decided "timed out" from the error's name. For a fetch aborted by `AbortSignal.timeout`, Chromium rejects with the `TimeoutError` itself; WebKit 26.4 rejects with an `AbortError` ("Fetch is aborted") while `signal.reason` is the `TimeoutError` (measured side by side, `cs-d/wkabort.py`).
+- **Why it was missed:** only Chromium ran.
+- **Fix:** "timed out" is read from the signal (`signal.aborted && signal.reason.name === 'TimeoutError'`) as well as from the error.
+- **Prevention:** the `timeout` state in the WebKit smoke run.
+
+### BUG-060: the Theme and Font menus were 26 pixels tall in Safari (found by the WebKit run)
+
+- **Problem:** WebKit drew both `<select>` menus 26 px tall on every page, under the 44 px target the page holds itself to (and the check's minimum).
+- **Root cause:** WebKit draws a native menu control and ignores `min-height` on it (computed 18 px, not the stylesheet's 40 px).
+- **Fix:** `appearance: none` and an arrow drawn with two gradients in the ink colour, so the menu takes the page's own size in every engine; under forced colours (which drop gradient backgrounds) the system's own menu comes back.
+- **Prevention:** the target-size rule in the WebKit smoke run, in every state and statement page.
+
+### BUG-061: in Safari, Enter did not search for a name in the suggestion list (found by the WebKit run)
+
+- **Problem:** typing "water", "glucose" or any of the 172 names in the search box's suggestion list (`datalist`) and pressing Enter did nothing in WebKit; a second Enter searched. Chromium searched on the first.
+- **Root cause:** WebKit spends the Enter on closing the suggestion list when the text matches a suggestion; the form's implicit submission never happens (keydown arrives, no submit: `cs-d/enter_probe.py`).
+- **Why it was missed:** only Chromium ran; and in WebKit a search that changes nothing leaves focus in the box, which the check also expects when a search finds nothing new, so most states passed by accident. `stale-answer` failed only because its "wait for water" was met by the page's starting title.
+- **Fix:** `src/app.js`: an Enter whose keydown led to no submit submits on its keyup (after the browser's own handling and any chosen suggestion); a submit clears the mark, so Chromium is unchanged.
+- **Prevention:** every search and type step in the check now asserts one Enter gave exactly one search (`window.molLab.submits`, defined only under automation): it catches a lost Enter and a double search, in every engine.
+
+### BUG-062: a page taller than 8192 px could not be photographed in software WebGL, and that ended every state after it (found by --slow)
+
+- **Problem:** the first five `--smoke --slow` runs each stopped at `reflow-320` with "Unable to capture screenshot", and the 2 states after it and the statement pages were never judged.
+- **Root cause:** two. SwiftShader (the software WebGL that CI's Linux runner and `--slow` use) has a largest texture of 8192 px; caffeine at 320 px wide, with both disclosures open, is 10,452 px tall, and a full-page screenshot is one texture (Metal on the Mac allows 16,384, so it passed there). And the painted-contrast measurement and the screenshots ran outside the state's `try`, so one failed capture ended the whole combination.
+- **Why it was missed:** the 320 px state is new in 0.4.0, and it had run only on the Mac's GPU.
+- **Fix:** `full_shot()` reads the renderer's largest texture from the page and, when the page is taller, takes it in 4,000 px clipped tiles stitched together (tiles paint the page's fixed background against each clip, as a phone scrolling does; the single shot is kept wherever it fits, so results on the Mac are unchanged). It decides beforehand, not by trying: a first version tried the single shot and tiled on failure, and the failed attempt took the GPU process down, after which Chromium blocked WebGL for the page ("Web page caused context loss and was blocked"), so the next state, `zoom-200`, failed in 5 of 5 slow runs. A measurement or screenshot that fails is now that state's problem ("could not be measured"), and the states after it still run.
+- **Prevention:** `--slow` uses SwiftShader as CI does, and the `reflow-320` state runs in it.
+
+### BUG-063: in Safari, a restored picture logged an error for every freed buffer (found by the WebKit run)
+
+- **Problem:** the context-lost state failed in WebKit with "WebGL: INVALID_OPERATION: delete: object does not belong to this context".
+- **Root cause:** on `webglcontextrestored` the viewer rebuilt the model, and `rebuild()` freed the old model's own geometries and materials. Their buffers belonged to the lost context. Chromium ignores a delete of such an object; WebKit logs one error per object.
+- **Fix:** `src/viewer.js` frees the model's own objects in the `webglcontextlost` handler (`clear()`), where WebGL calls on the lost context are silent no-ops; the restore builds anew. `moving()` is false while the context is lost, so the frame loop never touches the electrons `clear()` removed.
+- **Prevention:** the WebKit smoke run in `tools/gates.sh` and CI fails on any console error in this state.
+
+### BUG-064: two ways the check made WebKit fail where the page did not (found by the WebKit run)
+
+- **Problem:** in WebKit, bad-first-link failed once with a page error ("… due to access control checks") and the offline extra failed every time with "Page.reload: WebKit encountered an internal error".
+- **Root cause:** (1) each state did `goto(base + hash)` then `reload()`. From the page before, the goto is only a hash change: the app started that state's lookup, and the reload cancelled it. WebKit reports a cancelled cross-origin request in the words of an access-control failure [unverified: inferred from the message and the sequence, not from WebKit's source], and Playwright passes it on as a page error. Whether it showed depended on whether the stand-in's answer came before the reload. (2) Under Playwright's offline emulation (`set_offline`) WebKit fails every navigation Playwright starts, even one the service worker answers. Probe: `page.reload` and `page.goto` failed, and with the site's server really shut down, `page.reload` loaded a new page served by the worker (caffeine, controller present).
+- **Fix:** (1) a state with an address loads `about:blank` and then the address: one fresh load, no work started and then cancelled. (2) The offline extra serves its own copy of the site and shuts that server down, a real outage, and refuses PubChem. The offline and touch and motion contexts now also have the PubChem stand-in (built-ins make no request, so none had reached PubChem).
+- **Prevention:** the WebKit smoke run in the gates. The access-control error did not reproduce in 30 probe loads, so its cause is reasoning from the sequence above, not a reproduction.
+
+### BUG-065: in Safari a chosen segment could show dark words on a dark pill, or white on white (found by the WebKit run)
+
+- **Problem:** after Back, "The atom" and "Ball and stick" were painted at 1.78:1 in WebKit; with the words' colour moved to the span, 13 states then showed white words on the light pill (1.00:1).
+- **Root cause:** the pill was styled by `.seg label:has(input:checked)`. In WebKit 26.4 the label's `:has()` match and what its child span showed did not always follow the radio's state (on a fresh load with a radio set by the app, and after Back) [the WebKit bug behind it is not identified]. Chromium always matched.
+- **Fix:** `styles.css`: the pill is the span after the radio, `.seg input:checked + span`, for the chosen state, the focus ring (`:focus-visible + span`) and the disabled state; no `:has()` is left in the stylesheet. Forced colours use the same selector.
+- **Prevention:** painted contrast and axe in the WebKit smoke run.
+
+### BUG-066: offline, the statement pages opened without their script (found by the WebKit run)
+
+- **Problem:** with no network, privacy.html opened but `src/page.js` (its theme and font setting) failed to load. `sw.js` said "tools/check_docs.py checks … that every file in SHELL exists": it did not.
+- **Root cause:** `src/page.js` came in 0.4.0 with the statement pages and was never added to `SHELL`. Chromium hid it: a failed script is a console line with "ERR_FAILED", which the check drops, and the offline extra listened only for page errors. WebKit reported it as a page error.
+- **Fix:** `src/page.js` is in `SHELL`.
+- **Prevention:** `tools/check_docs.py` section 7: every SHELL file exists and every file a page loads (scripts, stylesheets, images, imports followed through, the fonts styles.css names, the data the app fetches; 28 files) is in SHELL; it failed with exactly this line before the fix. The offline extra reports every request to the site that fails after the outage (failed before the fix: "src/page.js did not load with no network"). Mutant D14 removes it again.
+
+### BUG-067: the docs check compared a fraction of what it said it compared (T2, CHK-3)
+
+- **Problem:** `tools/check_docs.py` said it checked "every fact the documents state about the code", and the README and BUG-053 repeated it. Two reviewers broke facts in copies of the tree: a new PubChem request (`…/synonyms/TXT`, `…/xrefs/…/JSON`), a new `localStorage` key, a privacy page naming a key the code does not use, a new host in the policy's `connect-src`, the no-referrer line removed, "250 page states" in the conformance report and "41 of the 42" in the credits. It printed `DOCS OK` on every one.
+- **Root cause:** section 2 collected only `property/…/JSON` from the code, so the SDF, fastformula and any new request shape were never compared; counts were read only from the README (`claim()` searched one file); storage keys, the database name, the policy and the referrer line were not read at all. The docstring was written for the check that was planned, not the one that was built.
+- **Why it was missed:** the check was proved on the one stale count that prompted it and on four facts it already read; nobody broke a fact it did not read.
+- **Fix:** the check now follows every argument of `pug()` in `src/*.js` through constants, `+`, template parts, ternaries and the callers of the enclosing function (so `sdf('cid/' + c.cid)` and `sdf(cid != null ? 'cid/' + cid : 'name/' + …)` give all four SDF shapes), and compares the set both ways with `PRIVACY.md` and, with the build's requests, `CREDITS.md`; a `fetch()` it cannot follow, or the PubChem address outside `PUG`, fails. It compares the `localStorage` keys, IndexedDB names and cache name with `PRIVACY.md`, the `connect-src` hosts with what `PRIVACY.md`, `SECURITY.md` and `README.md` say, and the no-referrer line on every page while those documents say no `Referer` is sent. Counts are swept in every current document (page states, statement pages, unit tests, mutants, elements, PubChem 3D records, salts) and compared with the code: the tests `node --test` reports, `MUTANTS` read with `ast`, `STATES`, `PAGES`, `data/`. Each failure names the file, the line and the number to write. The docstring lists exactly what is compared, and the README says the same. Writing out every request found two real gaps: neither page wrote out the `record_type=2d` requests by name or by number in full.
+- **Prevention:** 27 facts were broken one at a time, each in a fresh copy of the tree with the statement pages rebuilt, and the check failed on all 27, naming the fact and the fix: a new request in `sdf()`, the fastformula, SDF, property and build request shapes changed, a request in `PRIVACY.md` the code does not make, a `fetch()` around `pug()`, a new `localStorage` key, a key renamed in `PRIVACY.md`, the database renamed, `sessionStorage` used, a new `connect-src` host, `SECURITY.md` dropping PubChem, the no-referrer line removed from `index.html` and from the statement pages' template, a test added, the README's test count, the conformance report's state count, a state removed, the statement-page count, a mutant removed, the README's mutant count, "41 of the 42", "39 computed 3D conformers", the roadmap's element count, the README's state sentence deleted, and the repository address. A section whose source disappears fails as "gone blind" rather than passing.
+
+### BUG-068: H2 and F2 were drawn at lengths with no known source, shown with a digit the source did not have (T6, CHEM-1)
+
+- **Problem:** the page drew H2 at 0.74 Å and F2 at 1.42 Å from ASE's reference states, credited them to Ashcroft and Mermin, and showed them as 0.740 and 1.420 Å. The experimental F–F length is 1.412 Å (CCCBDB, from Huber and Herzberg 1979), 0.008 Å away, and the repository's own research notes say no source was found for the two diatomic values.
+- **Root cause:** `tools/build_data.py` took any ASE entry marked `diatom`; ASE's one comment crediting Ashcroft and Mermin sits above its whole list and was read as covering these two values.
+- **Why it was missed:** the geometry check compared only the five PubChem conformers; the two built-in molecules with no PubChem record were never set against experiment.
+- **Fix:** `tools/geometry_check.py --fetch` reads the CCCBDB experimental pages for H2 (CAS 1333-74-0) and F2 (7782-41-4), as it does for the five molecules, and records the row as printed (`rHH | 0.741 | 1 | 2 | 1979HUB/HER | re`, `rFF | 1.412 | 1 | 2 | 1979HUB/HER | re`), the address, the day and the page's sha256 in `tools/reference/geometry.json`. `tools/build_data.py` builds both molecules from those values and stores, with each, the value as a string, its number of decimals (3), its kind, the source and the reference (`bondLength` in `data/library.json`). `docs/GEOMETRY-CHECK.md` lists both with the length drawn. `CREDITS.md` cites CCCBDB and Huber and Herzberg. The page now says so too (integration pass): `fromArrays` carries `bondLength`, the source line gives the value and links the CCCBDB page, Cite this cites CCCBDB with Huber and Herzberg as the value's source, and the table shows the source's decimals (`bondLength.digits`); unit test "CHEM-1" in `tests/share.test.mjs`, page states `bond-length-h2` and `bond-length-f2`, mutants F18 to F20.
+- **Prevention:** the geometry report measures the drawn length from `data/library.json` and prints it beside the CCCBDB value with the source's decimals, and `--check` fails when the two drift apart in the document.
+
+### BUG-069: the COD records were credited as CC0; their own files say otherwise (T3)
+
+- **Problem:** `CREDITS.md`, `tools/fetch_reference.py` and `data/lattices.json` called the COD records CC0, and the fetch script said PubChem's answers "are public". 16 of the 18 committed CIF files say "The file may be used within the scientific community so long as proper attribution is given to the journal article from which the data were obtained."; the other two say "All data on this site have been placed in the public domain by the contributors." None says CC0.
+- **Root cause:** the licence was taken from COD's general description and never read from the files committed.
+- **Why it was missed:** no step read the header of a committed file.
+- **Fix:** the credits, the fetch script, the build's source line in `data/lattices.json` and the citation in `tools/reference/crystals.json` (regenerated with `fetch_reference.py --pages`, only the citation changed) now say each record is under the notice in its own file; `CREDITS.md` quotes both notices and names which records carry which. The PubChem comment now says what the research notes record: no single licence. `PRE-PUBLIC-CHECKLIST.md` puts the "scientific community" question to Joona; the stale Wikipedia "Lattice constant" item, a source no longer used, is gone (T10).
+- **Prevention:** the checklist item; the credits quote the files' own words, which `grep -n "may be used within" tools/cache/cod-*.cif` reproduces.
+
+### BUG-070: the privacy statement promised more than Built-in only does, and left out the history and the shared origin (T1, T4, RT-4)
+
+- **Problem:** the page said "nothing is sent anywhere" and the statements "stops every request", while the hosting server is asked for the page on every visit and the PubChem, COD and GitHub links stayed live. `PRIVACY.md` said lookups are kept "for this site only", but on a GitHub project page the origin is shared, and a page under another project path read the lab's IndexedDB and turned PubChem back on (reviewer's probe). It also left out that every lookup is in the browser's history, which Forget all does not clear.
+- **Root cause:** the statements described the switch's intent, not the requests the code makes; storage was described by site, not by origin; the address that carries each lookup came in 0.4.0 after `PRIVACY.md` was written.
+- **Why it was missed:** the docs check did not read the statements' claims about requests, and no state opened a second page on the same origin.
+- **Fix:** every document now says "nothing is sent to PubChem" (decision 1); `PRIVACY.md` names the hosting server, the record links and GitHub, and when each is contacted; it says storage belongs to the origin, what a shared host can read, and that the history keeps each lookup. `PRE-PUBLIC-CHECKLIST.md` asks Joona to host on an origin of its own before promising otherwise. The page's own note and links were changed in the same round (decisions 1 and 2; BUG-074, BUG-075).
+- **Prevention:** the docs check compares the request shapes, keys, database, cache name and policy hosts with `PRIVACY.md` (BUG-067).
+
+### BUG-071: the accessibility documents described focus and pointer behaviour the code does not have (T5, T7)
+
+- **Problem:** `ACCESSIBILITY.md` and the conformance report said only a typed search moves focus, and rated 2.5.2 Supports because "buttons act on click". The offer button, Forget all and the skip link also move focus, and the six turn and zoom buttons act on `pointerdown`.
+- **Root cause:** the rows were written from the design, not read from the handlers.
+- **Why it was missed:** the layout check asserts where focus goes after each action, but nothing compares those assertions with the statements' wording.
+- **Fix:** both documents list each deliberate focus move and why; 2.5.2 is now Partially Supports, with the reason (first step on the press; the step can be undone, but completion is not on the up-event).
+- **Prevention:** none automatic: a statement of behaviour is not a fact the docs check can read. The integration pass may make 2.5.2 true in the code instead (first step on release).
+
+### BUG-072: the geometry check compared ethanol's anti rotamer with PubChem's gauche one as like for like (CHEM-2)
+
+- **Problem:** `docs/GEOMETRY-CHECK.md` set CCCBDB's ethanol (H–O–C–C 180.0°, anti) against the bundled PubChem conformer (−60.9°, gauche) and took its largest angle difference, 2.2°, from the C–O–H row; the three experimental C–H rows were each counted against one PubChem mean, as three comparisons.
+- **Root cause:** the tool measured bonds and angles but never the torsion that tells the two rotamers apart.
+- **Why it was missed:** the numbers looked close, so the structures were taken to be the same form.
+- **Fix:** `tools/geometry_check.py` works out the H–O–C–C torsion of both structures (connectivity from CCCBDB's own coordinate rows), names each rotamer, shows the angles at the O and at the carbon bonded to it marked "different rotamers: not compared", and leaves them out of the summary; a kind of coordinate is counted once. The summary is now 12 kinds compared, largest angle difference 0.7° (was 16 and 2.2°).
+- **Prevention:** the torsion line is printed for any molecule with an H–O–C–C chain, so a new molecule of the same kind gets the same test.
+
+### BUG-073: a typed composition was shown as the formula of the molecule picked from it (decision 3)
+
+- **Problem:** after typing `CH3OCH3` and picking ethanol, the heading and Facts said "Ethanol CH3OCH3": dimethyl ether's condensed formula beside ethanol's name. All eight screenshot readers saw it.
+- **Root cause:** `draw()` in `src/app.js` set the compound's formula to the typed text whenever a composition was on screen (`typedNodes(C.typed)`), so every candidate wore the search text.
+- **Why it was missed:** the layout check compared the strip with the drawn model's atoms and stopped reading the header ("since 0.2.0 it repeats the typed text"); a typed formula that is one isomer's condensed formula was never tried with the other isomer picked.
+- **Fix:** `moleculeFormula()` in `src/chem.js` gives every molecule its own formula (built-in: its own; PubChem: Red Book order for a binary compound, else Hill order, labelled); the typed text appears only in the "matches for" strip and the message. Formulas are set in the text font, where O does not read as 0 (decision 5).
+- **Prevention:** a unit test (both candidates of CH3OCH3 show C2H6O); page states `isomer-formula-ethanol` and `isomer-formula-ether` assert the header's formula and Facts; mutant F3 puts the typed text back. Section 6c of the layout check now compares the header's formula with the atoms drawn in every state that shows a compound.
+
+### BUG-074: a link could name any record anything, and keep it under that name (decision 2, RT-1, RT-8)
+
+- **Problem:** `#c=ibuprofen&cid=8254` showed dimethyl ether titled "ibuprofen", cited it as ibuprofen, and stored it under "ibuprofen", so a later typed "ibuprofen" (even with Built-in only on) showed the wrong molecule. A link could also carry a name of any length to PubChem.
+- **Root cause:** `lookup()` fetched by the link's cid and then `store.put(normalise(typed), typed, model)` and `selectCompound(typed, …)`: the name from the address was trusted as the record's name and its storage key. `decodeView()` had no length limit.
+- **Why it was missed:** the `link-cid` state used a made-up name with a stand-in record and asserted the title was the made-up name: it asserted the defect.
+- **Fix:** `openRecord()`: a link with a cid shows the record under PubChem's own title (the property request now asks for `Title`), or "PubChem compound <n>"; it is kept under `cid:<n>`, never under the link's name. `decodeView()` drops a name over 400 characters and the page says so.
+- **Prevention:** `link-cid` now expects PubChem's title ("Dimethyl Ether", from the stand-in's real row); new states `link-name-not-kept`, `link-names-disagree`, `link-name-not-stored` and `link-too-long`; mutants F4 (kept under the link's name), F29 (shown under it) and F9 (no length limit).
+
+### BUG-075: Built-in only did not stop what was already on its way, and did not last (decision 1, RT-2, RT-3, RT-6, RT-7)
+
+- **Problem:** (a) turning the switch on during a lookup that was retrying let two more requests reach PubChem; (b) `?pubchem=off` was lost on the first link to a statement page and back; (c) with storage blocked the choice reset on reload without a word; (d) the note said "nothing is sent anywhere" while the PubChem and COD record links stayed live.
+- **Root cause:** the switch was checked once in `pug()`, never in the retry loop, and nothing aborted a fetch; the choice was read only from the current address and never written to links; `save()` swallowed the failure; `sourceOf()` and `crystalSource()` never looked at the switch.
+- **Why it was missed:** every state turned the switch on while nothing was in flight, never left the page, and never ran with storage blocked; the note's wording was never checked against what the page fetches.
+- **Fix:** one AbortController per attempt; the switch is checked before every attempt and after each retry wait, and turning it on aborts every request and ends every wait (`stopRequests()`). `?pubchem=off` is saved and carried on every in-site link (`carryChoice()`, `src/page.js`) and in the address; a link without it does not turn lookups back on; with storage blocked the note says the address carries the choice. Record links are plain text with the reason while the switch is on. The note says "nothing is sent to PubChem" and that the site's own server still serves the page.
+- **Prevention:** page states `builtin-stops-held` (a request held at the stand-in when the switch goes on) and `builtin-stops-retry` (the switch turned on while the page reports a retry waiting, `molLab.net.pausing`), each asserting no request after the switch; `builtin-remembered`, `builtin-link-keeps-off`, `builtin-carried` (to the privacy page and back), `builtin-storage-blocked`, `builtin-record-links`, `builtin-record-links-back`, `builtin-cod-link`; mutants F1, F2, F5, F6, F14, F22, F30, F31.
+
+### BUG-076: the Bonds and Angles tables broke words in the middle on narrow screens (decision 4)
+
+- **Problem:** "singl/e", "Lengt/h", "Ato/m", "Coordinati/on" at 320 px, under text spacing and at 200%; number headers sat left of right-aligned numbers.
+- **Root cause:** `.mtable th, td { overflow-wrap: anywhere }` with long cell text ("carbon 1 – nitrogen 2") squeezed the short columns until words broke; only the last `td` was right-aligned.
+- **Why it was missed:** no check looked for a word broken across lines; the screenshot readers saw it in every theme.
+- **Fix:** short names ("C1 – N2", as on the picture), cells that never wrap inside a word, each table in its own sideways scroller (a tab stop only while it scrolls), `.num` on numeric headers and cells.
+- **Prevention:** the layout check's new problem kind "a word is broken across lines" (BUG-082), on in every state; page state `reflow-320-wide-font` (the Bonds table at 320 px in OpenDyslexic, the widest font); mutant F12 puts `overflow-wrap: anywhere` back and is caught there ("a word is broken across lines"). In the default font the short names fit without squeezing, so `reflow-320` alone did not catch F12: it survived the first mutation run of the integration pass.
+
+### BUG-077: zinc and cadmium were said to have 12 nearest neighbours (CHEM-3, decision 8)
+
+- **Problem:** the table read "Zinc, nearest neighbour at 2.66 Å, coordination number 12"; only 6 are at 2.66 Å, 6 more at 2.91 Å.
+- **Root cause:** `crystalNeighbours()` counted every drawn bond (hcp draws both shells) as nearest neighbours.
+- **Why it was missed:** unit tests covered cubic metals and salts only, where every bond has one length.
+- **Fix:** bonds are grouped into shells (lengths within 2% are one shell); the table has a row per shell, and a line says zinc has 6 at 2.66 Å and 6 at 2.91 Å.
+- **Prevention:** a unit test for Zn and Cd (6 + 6), Mg (12) and Fe (8); page state `zinc-shells`; mutant F7.
+
+### BUG-078: a malformed stored record could print 0° and NaN° angles (CHEM-4)
+
+- **Problem:** a bond listed twice, or two bonded atoms on one spot, passed `checkModel()`, and `measure()` printed 0° and "NaN°".
+- **Root cause:** `checkModel()` rejected only a bond from an atom to itself.
+- **Why it was missed:** the unit tests fed the check only records that PubChem or the build had produced; none was built to be wrong in these two ways.
+- **Fix:** it also rejects a duplicate bond (the same unordered pair) and bonded atoms closer than 0.1; the table prints "—" for a value that is not a number.
+- **Prevention:** a unit test; mutant F8.
+
+### BUG-079: labels piled up in Space filling, and atom numbers were 14 px across on a phone (decision 6)
+
+- **Problem:** labels of hidden atoms showed through and overprinted each other; numbered labels were about 14 px across at 390 px.
+- **Root cause:** every label was drawn at the radius of its space-filling ball, with only the GPU depth test, so labels of buried atoms were half-visible and neighbours' labels overlapped; there was no on-screen minimum size.
+- **Why it was missed:** the check counted labels made, one per atom, never which were seen or how large.
+- **Fix:** `placeLabels()` in `src/viewer.js`: each label sits on the visible part of its ball, is hidden when no part of it shows (tested against every ball) and when it would cover a nearer label; labels are at least 32 px across; space-filling labels are sized for the label, not the ball. `stats()` reports `labelsShown`.
+- **Prevention:** the check asserts `labelsShown` against the labels made in every state; page states `labels-fill-phone` (some hidden, none on another) and `labels-numbers-phone` (every shown label 32 px or more); mutants F10 and F11.
+
+### BUG-080: share buttons gave no visible answer; Cite this printed the local address; test globals for everyone; non-Latin file names; menus clipped; sources run together; Forget all gave no busy signal (RT-5, RT-9, RT-10, decisions 7, 12, 13, 14)
+
+- **Problem:** Copy link, Save picture and Full screen spoke only to screen readers, and a refused clipboard neither showed nor selected the link; a local copy cited `127.0.0.1`; `window.molLabField` existed and `window.molLabTune` was honoured for every visitor; "α-pinene" saved as "-pinene"; "Gingham Sticke" at 390 px; "Open the record Ion sizes:" ran together; `#forget` awaited without `byHand()` (10 of 36 Windows runs saw focus still on the button).
+- **Root cause:** each share result was written only to the `.sr` live region; the citation used `location.href`; the globals had no automation gate; the file name used ASCII `\w`; the two menus were forced to equal halves; the second source was a text node after the link; the handler predates the busy signal.
+- **Why it was missed:** the states asserted the announcement, never what is seen; every run was served from 127.0.0.1 and nobody read the citation's address; no state picked a long menu choice on a phone.
+- **Fix:** a visible status line beside the buttons and a selected read-only link field; `citeAddress()` gives the repository and says the copy ran locally; both globals behind `navigator.webdriver`; `pictureName()` with `\p{L}\p{N}`; menus wrap before they clip; the second source on its own line; every awaiting handler through `byHand()`.
+- **Prevention:** unit tests for `citeAddress`, `pictureName`, the globals' gate and "no async handler outside byHand"; page states `copy-link`, `save-picture`, `full-screen-off` (the line is visible), `copy-link-refused`, `full-screen-refused`, `cite-pubchem` (the repository, never 127.0.0.1) and `menus-narrow`, with the check's new "a menu cuts off its choice" in every state; mutants F13, F24 to F28, F32.
+
+### BUG-081: the layout check's click step skipped a control that was not on the page (CHK-1)
+
+- **Problem:** `cite-crystal` passed with "Cite this" hidden for every crystal (the reviewer's repro: `$('cite').hidden = !!S.shown.spec;` at the start of `drawCite()`, then `LAYOUT OK`). Two states had clicks that had never happened: `mercury-no-form` and `quartz` clicked `#style-ball`, which is hidden for an atom and for quartz.
+- **Root cause:** the click step was `if page.locator(arg).is_visible(): ...` with no else branch, so a hidden target was skipped in silence; the citation and the Bonds and Angles text were read with `textContent`, which the app fills whether the disclosure is shown or not. Problems found by a state's "after" steps were thrown away.
+- **Why it was missed:** the skip predates 0.4.0 (it was there at 0.3.0), and no check of the check ever clicked a hidden control on purpose.
+- **Fix:** `tools/check_layout.py`: a hidden click target is a problem ("<sel> is not on the page, so it could not be clicked"); the citation and the measurement are read only when shown and open; `cite-crystal` and `cite-pubchem` expect `#cite` and `#cite-text` visible; "after" steps report what they find; `mercury-no-form` lost its dead click and asserts the style control is hidden, `quartz` lost its dead click.
+- **Prevention:** the reviewer's mutant is F17 in the mutation gate; it fails `cite-crystal`.
+
+### BUG-082: no check that a word in a table, button or heading is broken across lines (decision 4)
+
+- **Problem:** the tables broke words in the middle (BUG-076); every reader of the screenshots saw it, no check did.
+- **Root cause:** the check asked only that text stay inside its box; a broken word is inside its box and on nothing else, so no rule fired.
+- **Why it was missed:** the problem kinds were chosen from layout faults seen before; a word split inside its own cell had not been one.
+- **Fix:** `tools/check_layout.py` section 4b: in `td, th, caption, button, summary, h1`-`h6`, every word (a run of letters, marks and digits; a decimal number is one word) whose letters are painted on more than one line is "a word is broken across lines". On in every state.
+- **Prevention:** on the tree before BUG-076's fix it reported 15 broken words in `reflow-320`; mutant F12 keeps it honest.
+
+### BUG-083: the mutation gate counted a run with no verdict as a kill (CHK-5)
+
+- **Problem:** a layout run that timed out (124), a browser that could not start (exit 3) or a crash counted as "killed"; so did unit tests that timed out.
+- **Root cause:** `killed = not unit_ok or layout_ok is False`, where `layout_ok = rc == 0`: any non-zero exit was a kill.
+- **Why it was missed:** the gate was only ever run where every run finished; nothing made one time out on purpose.
+- **Fix:** `tools/mutants.py`: a kill is exit 1 with a failing test (unit) or exit 1 with "LAYOUT FAIL" and at least one "FAIL " line (layout); anything else is an ERROR that names the mutant and fails the gate. Child output is decoded as UTF-8 and files are read and written as UTF-8 bytes (Windows). A kill map (`tools/mutants-killmap.json`) runs last time's killer first; it is used only for states that pass on the unmutated copy.
+- **Prevention:** 13 verdict cases (run in the CHECKS work folder), and a run with `--layout-timeout 5` that prints ERROR for the mutant and `MUTANTS FAIL` instead of a kill.
+
+### BUG-084: a Chromium that could not start made a parallel layout run hang (CHK-4)
+
+- **Problem:** with more than one job, a Chromium that could not start made `tools/check_layout.py` run until CI's job limit, with no "could not start" line.
+- **Root cause:** only Firefox and WebKit launches were in a try; Chromium's raised inside the Pool initializer, and a Pool whose initializer raises starts a new worker for ever.
+- **Why it was missed:** the exit-3 path was written and tested for Firefox and WebKit only (0.4.0), which run serially.
+- **Fix:** every engine's launch is in one try that raises `NoStart`; a worker records it instead of raising; the parent terminates the pool and exits 3 with "LAYOUT FAIL: chromium could not start". The serial path does the same.
+- **Prevention:** with no browsers installed (`PLAYWRIGHT_BROWSERS_PATH` at an empty folder): exit 3 in under 1 s with `--jobs 2` and `--jobs 1` (the old check: exit 124 at a 30 s cap, 172 launch errors logged).
+
+### BUG-085: the local rebuild gate rewrote data/ (CHK-6)
+
+- **Problem:** `tools/gates.sh`'s rebuild gate, run twice after a hand edit in `data/`, failed and then passed, and the hand edit was gone.
+- **Root cause:** it rebuilt `data/` in the working tree and deleted its only copy of what was there.
+- **Why it was missed:** the gate was only ever run on a tree whose data reproduced.
+- **Fix:** the build runs in a copy of the repo (without `.git` and `research/`) and that copy's `data/` is compared with the tree's; the tree is never written. CI compares with `git status --porcelain --untracked-files=all -- data/`, so a file the build adds is seen too.
+- **Prevention:** old gate "exit 1, then exit 0, hand edit lost"; new gate "exit 1, then exit 1, hand edit kept" (script in the CHECKS work folder).
+
+### BUG-086: the offline and motion extras checked less than they said (CHK-7, CHK-8)
+
+- **Problem:** the offline extra's wait for a controlling service worker returned as soon as `ready` settled, so control was never asserted, and an older version's offline copy was never shown to be deleted; the motion extra let the service worker register, recorded no page errors, and was never counted as a page state.
+- **Root cause:** `wait_for_function` on a promise returns when the promise settles, even on `false`; `run_motion` created its context with Playwright's default `service_workers="allow"` and attached no listener.
+- **Why it was missed:** both paths were only run on a working app.
+- **Fix:** the offline extra plants an older version's copy, waits for `ready`, then for `navigator.serviceWorker.controller` (a problem if it never comes), asserts the older copy is gone and every file of `SHELL` in sw.js is in the offline copy before the site goes away. The motion extra blocks service workers, reports page and console errors through the same filter as every state, and counts as a page state when clean.
+- **Prevention:** with `clients.claim()` removed from sw.js, the new check reports "the service worker is active but does not control the page"; with the last SHELL file left out, "1 of the 29 files in sw.js's SHELL are not in the offline copy"; mutant F16 keeps the old copy and is caught by the offline extra.
+
+### BUG-087: fixed caps that --slow did not scale (CHK-9)
+
+- **Problem:** the pixel-ratio, lost-context and restored-context waits had a fixed 3 s cap, the held-request poll 5 s, Save picture's download and the offline wait 15 s, while every other wait follows `TIMEOUT` (60 s under `--slow`).
+- **Root cause:** written before `TIMEOUT` was scaled (the same class as BUG-049 and BUG-058).
+- **Why it was missed:** `--slow` was proved on the states that had failed under it; a cap that a passing state never reaches does not show up.
+- **Fix:** each uses `TIMEOUT`; the held-request poll has a deadline of `TIMEOUT`. The two deliberate timings (120 ms busy hold, 0.9 s button hold) keep their comments.
+- **Prevention:** `grep -n "timeout=[0-9]" tools/check_layout.py` finds only the browser launch cap (90 s).
+
+### BUG-088: CI actions pinned to moving tags (CHK-10)
+
+- **Problem:** `actions/checkout@v4`, `actions/setup-node@v4`, `actions/setup-python@v5`: a moved tag changes what the gate runs.
+- **Root cause:** the workflow was written with the tags the actions' own READMEs show.
+- **Why it was missed:** nothing read the workflow for supply-chain pinning until the review.
+- **Fix:** each pinned to the commit of a release, read from the action's own repository (checkout v4.4.0 `11d5960a`, setup-node v4.4.0 `49933ea5`, setup-python v5.6.0 `a26af69b`; each the commit its major tag points to today, so nothing that runs changes).
+- **Prevention:** none automatic; the version is in a comment beside each SHA.
+
+### BUG-089: Built-in only could not be turned off for good at the site's root, and with storage blocked a reload claimed the choice was kept (found in the integration pass)
+
+- **Problem:** at the site's root (`/?pubchem=off#c=water`) unticking Built-in only left `?pubchem=off` in the address, so a reload, or a later link that read the stored choice, turned it on again. With storage blocked, a reload of an address carrying `?pubchem=off` dropped the sentence that says the browser keeps nothing.
+- **Root cause:** `carryChoice()` rewrote the address from the path's last part only; at the root that is empty, so the new address was "#c=water", and a fragment-only address keeps the old query. `builtinChoice()` saved the choice from the address without recording that the save failed.
+- **Why it was missed:** the fixer's probe opened `index.html`, whose last path part is not empty; the integration pass's states run at the root and showed it: `builtin-record-links` failed only when run after `builtin-storage-blocked`.
+- **Fix:** `carryChoice()` rewrites the whole path; `builtinChoice()` sets `S.choiceKept` from the save.
+- **Prevention:** page states `builtin-switched-off` and `builtin-storage-blocked`; mutants F23 and F22.
+
+### BUG-090: a review by other agents found 35 defects in work the implementer had reported as passing every gate (class)
+
+- **Problem:** change-set D was reported done with every gate green: 3,710 page states, 81 of 81 mutants killed, the docs check passing. A review by other agents, each finding confirmed by a second agent, found 35 defects in it, including wrong chemistry on screen: ethanol shown with dimethyl ether's formula (BUG-073), zinc given 12 nearest neighbours (BUG-077), H2 and F2 at lengths with no known source (BUG-068). None of the 3,710 states saw them.
+- **Root cause:** each gate checked what its author thought to assert, against the author's own expectation of the behaviour. The page states measured layout and counted what was drawn, but where a state asserted words it asserted the words the implementer expected, so a wrong expectation passed as truth (`link-cid` asserted the RT-1 defect itself); the composition check deliberately skipped the header's formula; the docs check compared a fraction of what it said it compared (BUG-067); the mutation gate could only kill mutants of code the states read; and a step that could not run (a hidden click) or a run with no verdict counted as a pass or a kill (BUG-081, BUG-083).
+- **Why it was missed:** "passes every gate" was taken as "correct". No one but the implementer had read the screenshots or tried adversarial inputs (a link whose name and number disagree, the switch turned on mid-retry, storage blocked, a 320 px table) before reporting done.
+- **Fix:** every defect in this round is fixed at its source (BUG-067 to BUG-089), and each has a page state or unit test written to fail on it.
+- **Prevention:** only checks that exist and were seen to fail on the defect: the mutation gate's 34 F mutants (F1 to F32 for the review's defects, F33 and F34 for BUG-091 and BUG-092), each one of these defects put back and each killed by an assertion in the integration pass (none by a timeout), and the ones the gate's unit tests killed first (F1, F2, F3, F7, F9, F20, F28) also run alone against the page state named for them, each failing there on an assertion (F8 and F13 are unit-test mutants by design); D8 retargeted at the switch (BUG-093); the corrected `link-cid` (fails on F29); `isomer-formula-ethanol` (fails on F3); `zinc-shells` (F7); `bond-length-h2` (F18, F19); the broken-word problem kind (F12); the click step that reports a hidden control (F17, `cite-crystal`); the docs check, which caught 27 of 27 facts broken in copies of the tree (BUG-067). Not automatic: a review of the screenshots by readers other than the implementer, which is what found the chemistry; it stays a step of every change-set.
+
+### BUG-091: the layout check called a Bonds table that scrolls sideways "cut off" and never asked whether it could be reached
+
+- **Problem:** the integration pass's full run failed `zoom-200` in OpenDyslexic at 390 px in all four themes: "text runs out of its box: th.num "Distance"" and "td.num "2.82 Å"". The table was in its own sideways scroller (BUG-076's fix) and scrolled as it should; nothing was cut off.
+- **Root cause:** the check measures each piece of text against its box (`BOXES` in `tools/check_layout.py`). The periodic table's scroller had its own box (`[data-scroll-x] .ptable`); the Bonds and Angles tables' scrollers, new in 0.4.0, had none, so their text was measured against the card. Nothing checked the other half either: that a scroller which scrolls can be reached from the keyboard and has a name.
+- **Why it was missed:** the scrollers were added in the fix round, and only the smoke run (one font, 1440 px) and single states were run on them; the widest font at 200% is reached only by the full run.
+- **Fix:** `[data-scroll-x] .mtable` is a box of its own, as the periodic table is; a new problem kind (2b) reports a scroller that scrolls but is not a tab stop or has no name.
+- **Prevention:** mutant F33 (the Bonds scroller never made a tab stop) is killed in `reflow-320-wide-font` ("a scroller that scrolls is not a tab stop"); the full run passes `zoom-200` in every font.
+
+### BUG-092: a page that could not start still showed an empty periodic table that scrolled but could not be reached
+
+- **Problem:** with the lab's script unable to run (the browser floor, `floor`), the page said "Molecule Lab could not start" but still showed the Periodic table section: its hint "Pick an element", and an empty 756 px grid in a sideways scroller that no key could reach. Seen at 390 and 768 px in all 24 combinations of those sizes by BUG-091's new rule.
+- **Root cause:** `src/floor.js` showed the message and changed the title, but left every part of the page that only the lab's script fills; the scroller's tab stop is also set by that script.
+- **Why it was missed:** nothing checked a scroller's reach before BUG-091, and at 1440 px the empty grid fits.
+- **Fix:** `src/floor.js` hides the periodic table's section when the lab did not start.
+- **Prevention:** `floor` asserts `#ptable-scroll` is gone; mutant F34 (the hiding line removed) is killed there ("#ptable-scroll should be gone and is still on the page"); the 2b rule reports any scroller left unreachable.
+
+### BUG-093: two Built-in only checks in the request path could no longer change anything, and the mutant on one survived
+
+- **Problem:** the integration pass's mutation run: D8 (the Built-in only check at the top of `pug()` removed) SURVIVED, 114 of 115 killed.
+- **Root cause:** BUG-075's fix added the same check as the first statement of `request()`, which `pug()` calls synchronously, so the older check in `pug()` could not change any outcome. The check inside `request()`'s `catch` (throw SwitchedOff instead of Unreachable) was dead as well: nothing tells the two errors apart, and the message comes from `noPubChem()`, which reads the switch.
+- **Why it was missed:** the fix round added the check where it was needed without asking whether the old one still did anything; the mutation gate is what asks, and it had not been run on the finished fix.
+- **Fix:** both dead checks are deleted; the one check before every attempt in `request()` stays (mutant F1). D8 now puts back the defect it is named for, at its source: the switch is not read when it is clicked (`S.builtinOnly = false`).
+- **Prevention:** D8 is killed in `builtin-stops-held` ("1 requests reached PubChem after Built-in only was turned on, expected 0"); F1 in `builtin-stops-retry`.
+
+### BUG-094: the layout check's Firefox exception for a request the stand-in refuses could never match
+
+- **Problem:** the first Firefox smoke run to reach the end (on the Windows machine, integration pass) failed `offline` and `formula-offline` on "console error: [JavaScript Error: "Cross-Origin Request Blocked: ... (Reason: CORS request did not succeed)..."]", for requests the stand-in PubChem refuses on purpose.
+- **Root cause:** `console_problem()` let the line through only when the text started with "Cross-Origin Request Blocked". Playwright's Firefox delivers it wrapped in `[JavaScript Error: "..."]`, so the test was never true.
+- **Why it was missed:** the exception was written for decision 14 on a Mac where Firefox cannot start; its handoff said it was unconfirmed, and no Firefox run had finished anywhere.
+- **Fix:** the wrapper is taken off before the test; the rest is as narrow as before: Firefox only, that reason only, and only for a URL the stand-in aborted.
+- **Prevention:** the real line from the failed run was fed to `console_problem()`: passed for the aborted URL; still reported with another reason, another URL, or in another browser. The Firefox smoke run on the Windows machine is the gate that shows it in place.
+
+### BUG-095: a browser that stopped answering hung the layout check for good, with no verdict
+
+- **Problem:** the WebKit smoke run of the finished fix round, on the Windows machine, printed its last line 3 minutes in and then nothing for 42 minutes; its content process was gone, the Python and driver processes still waited. The same run on the tree one change earlier passed in 296 s.
+- **Root cause:** Playwright's `evaluate` has no timeout of its own, so a call to a page whose process has died or whose script never yields waits for ever; the per-state `try` only handles calls that end. In the parallel path, `multiprocessing.Pool` loses the task of a worker that exits and waits for its answer for ever too (Claude, checking the hung run by its live processes and log).
+- **Why it was missed:** every wait the check makes was capped (BUG-049, BUG-058), so "every wait has a cap" was taken as "the run always ends"; nothing had ever frozen a page under the check.
+- **Fix:** a watchdog per state, statement page and extra (`watchdog` in `tools/check_layout.py`): past ten times the cap on one wait (150 s, 600 s with `--slow`; an extra four times that), it prints the state's name and "LAYOUT FAIL", and ends the process with exit 4, which the mutation gate counts as an ERROR, never a kill. The worker pool is `ProcessPoolExecutor`, which raises when a worker dies; the run then ends with exit 4 as well.
+- **Prevention:** shown on a copy whose page locks its own script right after loading `#e=constructor`: the check without the watchdog was still waiting after 300 s; with it, the serial path and the worker pool each ended in 150 s with exit 4 and "the browser stopped answering" in `proto-element-link`. The cause of WebKit's own crash on Windows is not known: the rerun on Windows is the gate that shows whether it repeats.
+
+### BUG-096: zinc's picture joined two distances while its note said the sticks join nearest neighbours
+
+- **Problem:** after BUG-077, zinc's table said "6 neighbours at 2.66 Å and 6 at 2.91 Å, only the first 6 are its nearest neighbours", while the note under the picture still said "The sticks join nearest neighbours", and the picture draws a stick to all 12 (Claude, reading the after-fix screenshots).
+- **Root cause:** the hexagonal builder joins every atom up to the longer of the two distances (`buildHcp`, `neighbours(atoms, Math.max(a, between), …)`); the note was one fixed sentence for every metal, written when every metal was taken to have one shell.
+- **Why it was missed:** BUG-077's fix changed the table and its assertion, not the other place that says what the sticks are; `zinc-shells` read the table only.
+- **Fix:** the note is made from the same shells as the table: "Each atom has a stick to 12 others: 6 neighbours at 2.66 Å and 6 at 2.91 Å. Only the first 6 are its nearest neighbours." A metal with one shell (magnesium: 12 within 2%) keeps "The sticks join nearest neighbours".
+- **Prevention:** `zinc-shells` asserts the note and that the old sentence is gone (both fail on the old note); mutant F36.
+
+### BUG-097: Your lookups showed the same compound twice, once as typed and once as opened from a link
+
+- **Problem:** "dimethyl ether" and "Dimethyl Ether" side by side on the shelf, both opening record 8254 (Claude, reading the after-fix screenshots).
+- **Root cause:** BUG-074's fix keeps a record opened from a link under `cid:<n>` with PubChem's title, never under the link's name; a typed lookup of the same compound is kept under its typed name, so one compound had two rows and the shelf listed every row.
+- **Why it was missed:** the new states asserted what the link must not store (the link's name), not what the shelf then shows; nothing asserted one chip per compound.
+- **Fix:** `entries()` in `src/store.js` leaves out a `cid:` row when a typed lookup holds the same record. Typed names are all kept, synonyms too: "ethanol" and "ethyl alcohol" are both something the person typed. (A first version that kept one row per record hid typed synonyms; the `two-lookups` state failed on it.)
+- **Prevention:** a problem kind on in every state, "Your lookups show the same compound more than once": 26 problems on the old shelf in the smoke run, 0 on the fixed one; mutant F35.
+
+### BUG-098: at 320 px in OpenDyslexic the Bonds and Angles tables looked cut off, with nothing saying they scroll
+
+- **Problem:** in `reflow-320-wide-font` the last column of both tables ended at the card's edge: "Lengt", "Siz", "1.228" without "Å", "119.5" without "°", in all four themes. The tables were keyboard-reachable sideways scrollers (BUG-076, BUG-091), so nothing was lost, but nothing on screen said there was more (found by the screenshot readers (second pass, 4 Sonnet agents, 12 of 12 planted defects caught)).
+- **Root cause:** each table was 27 px (bonds) and 24 px (angles) wider than its scroller at 320 px in OpenDyslexic, measured in Chromium: 8 px of padding on each side of each of three cells. The scroller had a name for a screen reader and a tab stop, and no cue for the eye.
+- **Why it was missed:** the layout check measures text against the scroller's table, where it fits (BUG-091's rule), and asks that a scroller that scrolls be reachable; nothing asked whether it had to scroll, or whether a sighted reader could tell that it did.
+- **Fix:** at 400 px and narrower the table cells have 4 px of side padding and none at the table's outer edges (`styles.css`), so both of caffeine's tables fit at 320 px in all three fonts. A table that still cannot fit (sucrose's angles, "O10 – C11 – H12", 19 px over) shows "Scroll sideways to see the rest of the table." just above it, only while it is wider than its scroller (`scroller()` in `src/app.js`, which now also watches the table, so a new font is noticed).
+- **Prevention:** `reflow-320-wide-font` asserts both tables fit and that the cue matches the overflow; a new state, `table-scroll-cue` (sucrose, 320 px, OpenDyslexic), asserts a table overflows there and shows the cue and a tab stop. On the old tree both failed ("at 320 px both Bonds and angles tables should fit the card", "a table wider than its card should say it scrolls sideways"). Mutants F37 (the narrow padding removed) and F38 (the cue never shown); F33 now aims at the new line.
+
+### BUG-099: a salt's legend said "Chlorine ions" while its description and Facts said chloride
+
+- **Problem:** sodium chloride's legend read "Sodium ions (14 drawn)" and "Chlorine ions (13 drawn)", under a description of "13 chloride ions" and Facts of Cl⁻ (found by the screenshot readers (second pass, 4 Sonnet agents, 12 of 12 planted defects caught)). Every salt drawn had it: chlorine, fluorine, bromine, oxygen and sulfur named as ions.
+- **Root cause:** the legend was made from the element's name plus " ions" (`legend = drawn.map(...)` in `draw()`), while `data/lattices.json` carries each salt's ion names (`ionNames`: sodium and chloride, magnesium and oxide, zinc and sulfide) and the description already used them.
+- **Why it was missed:** `cite-crystal` asserted the citation, not the legend; no state read the legend of a salt.
+- **Fix:** a salt's legend takes its names from `ionNames`: "Chloride ions", "Fluoride ions", "Bromide ions", "Oxide ions", "Sulfide ions"; cations keep the element's name ("Sodium ions", "Caesium ions").
+- **Prevention:** `cite-crystal` asserts "Sodium ions (14 drawn)", "Chloride ions (13 drawn)" and no "Chlorine" in the legend (both failed on the old tree); mutant F39.
+
+### BUG-100: "C1 is carbon 1" on H2, F2 and water, which have no carbon
+
+- **Problem:** the "Bonds and angles" note said "Atoms are named by symbol and number, as on the picture: C1 is carbon 1 in the description above" on every molecule, F2, H2 and water included (found by the screenshot readers (second pass, 4 Sonnet agents, 12 of 12 planted defects caught)).
+- **Root cause:** the example was one fixed sentence in `drawMeasure()`, written with caffeine in view.
+- **Why it was missed:** the states on H2, F2 and water asserted the table rows, not the sentence above them.
+- **Fix:** `nameExample()` in `src/chem.js` names the shown molecule's first atom other than hydrogen (its first atom when all are hydrogen) from the same labels the table uses: "F1 is fluorine 1", "H1 is hydrogen 1", "O is the only oxygen, so it has no number", "O1 is oxygen 1" on caffeine. "In the description above" is gone: caffeine's description summarises by kind and names no atom.
+- **Prevention:** `bond-length-f2`, `bond-length-h2` and `measure-water` assert their own example (all three failed on the old tree); a unit test for six molecules, none of which may say carbon; mutant F40.
+
+### BUG-101: a page that could not start still showed an empty Facts card, an empty version bar and dead controls
+
+- **Problem:** in the browser-floor state (`floor`) the page said "Molecule Lab could not start" but still showed the Facts card with only its headings, an empty rounded version bar, the search card, an empty stage, the viewer's buttons (Motion looked switched on) and the theme and font menus, none of which did anything (found by the screenshot readers (second pass, 4 Sonnet agents, 12 of 12 planted defects caught)).
+- **Root cause:** BUG-092's fix hid the periodic table only; everything else that only the lab's script fills or drives stayed.
+- **Why it was missed:** `floor` asserted the message, the title and the periodic table, the one part a rule had already flagged.
+- **Fix:** `src/floor.js` marks the page `data-floor`; `styles.css` then hides the theme and font menus, the search card, the Facts card, the stage and its controls, the keys line and the version line, and lets the title card run the full width.
+- **Prevention:** `floor` asserts `.facts`, `#ver`, `.find`, `#viewer-box`, `.tools` and `.prefs` are gone (six problems on the old tree); mutant F41.
+
+### BUG-102: "Cite this" addresses broke in the middle of words on a phone
+
+- **Problem:** at 390 px the citation's addresses wrapped as "…/compoun" / "d/2519#section=3D-Conformer" and "cod/43001" / "80.html" (found by the screenshot readers (second pass, 4 Sonnet agents, 12 of 12 planted defects caught)).
+- **Root cause:** an address is one long word with no break opportunity, so the browser broke it wherever the line ran out.
+- **Why it was missed:** the broken-word rule (BUG-082) looks at table cells, buttons, summaries and headings, not paragraphs; no citation state ran on a phone.
+- **Fix:** `addressBreaks()` in `src/share.js` cuts each address after every run of `/ # = ? & . -`; `drawCite()` puts a `<wbr>` between the pieces. No character is inserted: Copy citation copies `citeFor()`'s text, and a `<wbr>` adds nothing to a selection.
+- **Prevention:** two new states at 390 px, `cite-phone` (caffeine) and `cite-crystal-phone` (sodium chloride), assert no word in Cite this is broken across lines (both failed on the old tree); a unit test that the pieces join back to each line exactly, break only after those characters, and that the copied text has no soft hyphen, zero-width space or joiner; mutants F42 (the `<wbr>`s removed) and F43 (a zero-width space added to the pieces).
+
+### BUG-103: white atom labels on white hydrogens and grey carbons were hard to read in Space filling
+
+- **Problem:** in `labels-fill-phone` white "C", "N" and "O" labels with a thin dark edge sat on the white hydrogen or grey carbon beside their own atom, and were hard to read (found by the screenshot readers (second pass, 4 Sonnet agents, 12 of 12 planted defects caught)).
+- **Root cause:** a label's colours were chosen from its own atom's colour (dark letters on a light atom, white on a dark one), but in Space filling a label often lies over a neighbour of another colour; the 9 px outline was too thin to carry the contrast. Measured on the screenshot with the check's painted-contrast measure: 5 labels under 4.5:1, the lowest 3.38:1.
+- **Why it was missed:** the label states asserted placement (no two labels on each other, some hidden) and size, never contrast; the painted-contrast measure ran on page text only.
+- **Fix:** every label is white letters on a near-black rounded badge (`#1e0912`, 19:1 against white) the size of the box `placeLabels()` keeps apart, now a little larger so the letters sit inside it; so badges never overlap, and a label reads the same on any sphere. The check's copy of that box follows it.
+- **Prevention:** `labels-fill-phone` measures every shown label on the screenshot against the colour of its letters (`label_contrast`, 4.5:1): all 18 at 19.04:1 after; on the old tree the state failed because the old labels did not record their letters' colour, and with that colour patched in by the old rule it measured 3.38, 3.45, 3.53, 4.02 and 4.48:1. Mutant F44 (the badge removed).
+
+### BUG-104: ethanol's formula said "Formula", dimethyl ether's same formula "Formula (Hill order)"
+
+- **Problem:** after a typed CH3OCH3, ethanol's Facts said "Formula: C2H6O" and dimethyl ether's "Formula (Hill order): C2H6O", the same formula in the same order under two labels, on the page whose point is that the two share it (found by the screenshot readers (second pass, 4 Sonnet agents, 12 of 12 planted defects caught)).
+- **Root cause:** `moleculeFormula()` labelled by where a formula came from, not by what it is: a built-in's own formula was always "Formula", a PubChem record's was labelled by its order. Ethanol is built in, dimethyl ether comes from PubChem. The unit test for decision 3 asserted the two labels as they were.
+- **Why it was missed:** the states and the test asserted each label alone, never that two molecules of the same kind agree.
+- **Fix:** a built-in's formula is labelled "Formula (Hill order)" when it is written in Hill order (ethanol, caffeine, CO2), and "Formula" when it is written another way (H2SO4, H2CO3) or in Red Book order (H2O).
+- **Prevention:** `isomer-formula-ethanol` and `isomer-formula-ether` both assert "Formula (Hill order)" and no plain "Formula" (the ethanol state failed on the old tree); the decision 3 unit test asserts the same label for both, and a new test covers ethanol, caffeine, water and sulfuric acid; mutant F45.
+
+### BUG-105: the search box's example was cut to "C2H6O, salt, iro" at 320 px
+
+- **Problem:** at 320 px in OpenDyslexic the placeholder "C2H6O, salt, iron" lost its last letter (found by the screenshot readers (second pass, 4 Sonnet agents, 12 of 12 planted defects caught)).
+- **Root cause:** the field's 16 px side padding and the space Chromium keeps for the suggestion list's arrow (`list="known"`) left 9 px too little for the example in the widest font.
+- **Why it was missed:** the check measures text in elements, and a placeholder is not an element's text.
+- **Fix:** at 400 px and narrower the field's side padding is 10 px; the example stays as it is (a formula, a name and an element).
+- **Prevention:** `reflow-320-wide-font` puts the example into the field as its value and asserts the field does not scroll (it scrolled by 9 px on the old tree); mutant F46.
+
 ## Verification (2026-12-04, ITER-004)
 
 All counts below were measured on 2026-12-04, after the last change of round 3.
@@ -434,6 +902,13 @@ Pre-public audit, `docs/AUDIT-2026-12-04.md`. Agents and what they cost:
 | Research, data standards and licences | Sonnet reader | 97,001 | 28 min | 326 quotations checked by the same script |
 | Fix set A (0.1.2) | Opus | 333,914 | about 1 h 45 min | Claude's own `tools/gates.sh` run, live PubChem, screenshots |
 | Fix set B (0.2.0) | Opus | 225,239 | about 1 h 20 min | Claude's own `tools/gates.sh` run, data spot-check by script, live PubChem, screenshots |
+| Fix set C (0.3.0) | Opus | 308,029 | about 1 h 40 min | Claude's own `tools/gates.sh` run (8 of 8), live PubChem, screenshots; CI then failed on Linux (fixed in 0.4.0, BUG-058) |
+| Fix set D (0.4.0, first pass) | Opus | 289,124 | about 5 h 30 min | not accepted as delivered: reviewed by the next row |
+| Review of set D (workflow, 16 agents) | Opus reviewers on claims, runtime attack, chemistry and the checks, each finding re-run by an Opus agent told to refute it; 8 Sonnet screenshot readers with planted defects among the pictures | 2,811,197 | 12.5 min | 35 of 35 findings confirmed by the refuting agents, 0 refuted; the Sonnet readers caught 13 of 16 planted defects; Claude re-read RT-1, CHEM-3 and CHK-1 in the code |
+| Fix round on set D (workflow, 4 agents) | 3 Opus fixers on separate files (app, checks, documents), then 1 Opus integration pass | 1,070,899 | about 4 h | the integration pass's own runs (80 tests, 4,647 states, 115 of 115 mutants, Windows Chromium and Firefox); then Claude's own pass: BUG-095 to BUG-097 found by reading the screenshots and the hung WebKit run, and the verification below |
+| Second screenshot-reader pass (workflow `wf_72f86e0b-4ea`) | 4 Sonnet readers on 260 final screenshots with 12 planted semantic defects (mutants F3, F35, F36 shot on the Windows machine) | 991,499 | 3.8 min | 12 of 12 planted caught; findings re-read by Claude; fixed as BUG-098 to BUG-105 |
+| Fix of the readers' findings | 1 Opus agent | 280,702 | 34 min | its own before/after runs, then Claude's gate runs above |
+| Browser runs on the Windows machine | `pcgates` (copies the working tree to a Windows 11 machine with 12 threads and runs the check there) | none (no model) | 5 to 17 min a run | the run's own verdict line and exit code |
 
 Not covered by any run: a real screen reader, a real phone, Windows High Contrast themes, a printer.
 

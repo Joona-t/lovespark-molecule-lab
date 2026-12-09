@@ -419,6 +419,11 @@
    "retrieved_on_or_before": "2026-12-04",
    "sha256": "6abc1932a117fccc4c61bf9cdbcf96a0355beac82cddba82bd436e6ce4aee72a",
    "url": "https://pubchem.ncbi.nlm.nih.gov/rest/pug/periodictable/JSON"
+  },
+  "properties-builtins.json": {
+   "retrieved": "2026-12-04",
+   "sha256": "a9672eb9a87a232835e316bc0f278fa41d9609dbea3188ea852bcbe13a6ca5eb",
+   "url": "https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/cid/176,180,222,241,280,281,297,311,313,356,402,702,750,767,784,807,887,944,947,962,977,1118,1119,1176,2244,2519,5793,5988,6324,6325,6326,6334,7843,24408,24526,24823,66348,123286,2723872,54670067/property/IUPACName,InChIKey/JSON"
   }
  },
  "other_sources": {

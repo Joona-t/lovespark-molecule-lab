@@ -72,10 +72,19 @@ async function remove(key) { memory.delete(key); await run('readwrite', s => s.d
 
 async function rows() { return ((await run('readonly', s => s.getAll())) || [...memory.values()]).filter(r => r?.v === SCHEMA); }
 
-/** Compound names as typed, newest first (f2: rows are formula search results, not names). */
-export async function names() {
-  return (await rows()).filter(r => !/^f\d*:/.test(r.key)).sort((a, b) => b.saved - a.saved).map(r => r.name);
+/** The compounds kept, newest first: { key, name } (f3: rows are formula search results, not compounds). A record opened
+ * from a link is kept under cid:<n> with PubChem's title for it as its name, never under the name the link gave. */
+export async function entries() {
+  // A record opened from a link (cid:<n>) is not listed when a typed lookup already holds the same record (BUG-097): a typed
+  // "dimethyl ether" and the link's "Dimethyl Ether" (cid:8254) were one compound shown twice. Typed names are all kept,
+  // synonyms too ("ethanol" and "ethyl alcohol" are both something the person typed)
+  const kept = (await rows()).filter(r => !/^f\d*:/.test(r.key));
+  const typed = new Set(kept.filter(r => !r.key.startsWith('cid:')).map(r => r.model?.cid).filter(c => c != null));
+  return kept.filter(r => !(r.key.startsWith('cid:') && typed.has(r.model?.cid))).sort((a, b) => b.saved - a.saved)
+    .map(r => ({ key: r.key, name: r.name }));
 }
+/** Compound names, newest first. */
+export async function names() { return (await entries()).map(r => r.name); }
 
 /** How many rows are kept, of both kinds: compounds and formula search results. */
 export async function count() { return (await rows()).length; }
