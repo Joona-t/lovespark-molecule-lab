@@ -5,6 +5,8 @@ import { Viewer, PARTICLE, LABEL_LIMIT } from './viewer.js';
 import { parseSDF, rescaleFlat, hillFormula, formulaText, molarMassText, pieceFacts, alternatingRing, describe, joins, atomLabels, measure, nameExample, crystalNeighbours, JOINS_LIMIT, buildLattice, latticeLabel, isotopeOf, normalise, parseFormula, hillParts, moleculeFormula, typedParts, withoutCount, capitalReading, pickCandidates, areIsomers, checkModel, checkCandidates, sup, supDigits, celsiusText, configParts, SHELL_TOL } from './chem.js';
 import * as store from './store.js';
 import { encodeView, decodeView, citeText, addressBreaks, captionLines, citeAddress, withChoice, pictureName, CELLS_MAX, NAME_MAX, REPO } from './share.js';
+import { smilesReading, SEED_DEFAULT } from './smiles.js';
+import { heavyRMSD, toMolfile } from './geometry.js';
 
 // for src/floor.js: this module was loaded and run, so the browser is not below the floor
 document.documentElement.dataset.started = 'yes';
@@ -89,7 +91,7 @@ const ready = (async function start() {
 // Firefox and WebKit set under Playwright), never for a person's visit. NET counts every request pug() makes either way.
 // pausing: how many retries are waiting (the layout check turns Built-in only on during that wait, never after a guessed time)
 const NETCOUNT = { calls: 0, get pausing() { return waiting.size; } };
-if (navigator.webdriver) window.molLab = { ready, state: S, stats: () => viewer?.stats(), get viewer() { return viewer; }, net: NETCOUNT, field: () => window.molLabField?.frames ?? null, picture: null, submits: 0 };
+if (navigator.webdriver) window.molLab = { ready, state: S, stats: () => viewer?.stats(), get viewer() { return viewer; }, net: NETCOUNT, get gen() { return GEN; }, field: () => window.molLabField?.frames ?? null, picture: null, submits: 0 };
 
 // ------------------------------------------------------------------ routing (the address bar remembers what is shown)
 /**
@@ -101,13 +103,14 @@ async function route() {
   pushNext = false;
   const d = decodeView(location.hash);
   try {
-    const { e, f, c } = d;
+    const { e, f, c, smi } = d;
     if (d.tooLong) say(`The link names something longer than ${SEARCH_MAX} characters, so it was not opened.`, 'bad');
     if (d.place) {                                                 // a shared link: how it was shown comes back too
       S.style = d.style; S.labels = !!d.labels; S.numbers = d.labels === 'numbers';
       S.linkCells = d.cells;                                        // taken by the crystal's selection, so no address is written without it
     }
-    if (e != null) {
+    if (smi != null) await generateFrom({ smiles: smi, seed: d.seed }, false);
+    else if (e != null) {
       const x = S.by[e];
       if (x) selectElement(x, d.v, false);
       else say(`“${e}” is not an element symbol, so the link could not be opened.`, 'bad');
@@ -254,8 +257,9 @@ const cantReach = () => `${noPubChem()}. Built-in compounds and your earlier loo
 
 /** Turn whatever was typed into something to show. Order: element, a composition, crystal, built-in compound, earlier lookup, a PubChem name. */
 async function lookup(raw, focus = true, elements = true) {
-  const typed = raw.trim(), key = normalise(typed);
+  const typed = raw.trim(), key = normalise(typed), ask = ++asks;
   let turn = ++S.turn;
+  stopGenerator();                                                   // a new request cancels a shape still being generated
   if (!key) { say('Type a composition such as C2H6O, or the name of an element or compound.', 'bad'); return; }
   // a typed "oxygen" opens the element (its atom, and O2 one tap away); a chip or a saved link asks for the compound itself
   const element = elements && (S.by[typed] || S.byName[key]);      // "Co" is cobalt; "CO" compiles to carbon monoxide
@@ -265,6 +269,10 @@ async function lookup(raw, focus = true, elements = true) {
     if (e && e.z === z) return selectElement(e, 'atom', focus);
     say(`There is no element ${typed}: atomic numbers go from 1 to ${S.elements.length}.`, 'bad'); return;
   }
+  // SMILES (0.5.0, the rule in src/smiles.js and the README): plainly SMILES is generated; "either" (CO, NO, OCO) is read
+  // as a formula first and the message offers the SMILES reading
+  const smiles = smilesReading(typed);
+  if (smiles === 'smiles') return generateFrom({ smiles: typed, seed: SEED_DEFAULT }, focus, { either: false });
   const formula = parseFormula(typed, S.known);                     // names are lower case or fail to compile, so formulas go first
   const reading = formula.ok ? null : capitalReading(typed, S.known);
   const offerReading = () => say(`“${typed}” is not a formula as typed: element symbols start with a capital letter. Did you mean ${reading}?`, 'bad',
@@ -278,7 +286,7 @@ async function lookup(raw, focus = true, elements = true) {
     return;
   }
   if (formula.ok) {
-    if (await compose(typed, formula, focus)) return;
+    if (await compose(typed, formula, focus)) { if (smiles === 'either' && ask === asks) offerSmiles(typed); return; }
     if (!/^[A-Za-z]+$/.test(typed)) return;                         // a real formula with no match: compose() has said so
     turn = S.turn;                                                  // letters only ("BaCoN"): it may still be a name
   }
@@ -481,6 +489,117 @@ const fromArrays = c => {
     ids: c.ids || null, retrieved: c.retrieved || null, retrievedExact: !!c.retrievedExact, bondLength: c.bondLength || null };
 };
 
+// ------------------------------------------------------------------ generating a shape in the browser (0.5.0)
+let asks = 0;                                                       // typed lookups started: a late answer never adds its offer to a newer one
+/** A refusal from the generator, with its reason (src/generate.js says each one). */
+class Refusal extends Error { constructor(m) { super(m); this.name = 'Refusal'; } }
+class Cancelled extends Error { constructor() { super('cancelled'); this.name = 'Cancelled'; } }
+// one worker (src/generate-worker.js) for the page; a new request while one runs terminates it and starts a fresh one
+let generator = null, waitingFor = null;
+const GEN = { started: 0, cancelled: 0, answered: 0 };                          // for the layout check (window.molLab.gen)
+function stopGenerator() {
+  if (!waitingFor) return;
+  generator.terminate(); generator = null; GEN.cancelled++;
+  const w = waitingFor; waitingFor = null; w.reject(new Cancelled());
+}
+function runGenerator(req) {
+  stopGenerator();
+  if (!generator) { generator = new Worker(new URL('./generate-worker.js', import.meta.url), { type: 'module' }); GEN.started++; }
+  const g = generator;
+  return new Promise((resolve, reject) => {
+    waitingFor = { reject };
+    const done = () => { waitingFor = null; g.onmessage = g.onerror = null; };
+    g.onmessage = ({ data }) => { done(); GEN.answered++; if (data.ok) resolve(data.result); else reject(data.refused ? new Refusal(data.reason) : new Error(data.reason)); };
+    g.onerror = ev => { ev.preventDefault?.(); done(); generator = null; g.terminate(); reject(new Error(ev.message || 'the generator could not start')); };
+    g.postMessage(req);
+  });
+}
+/**
+ * Generate a 3D shape from req ({ smiles, seed } or { molfile, seed }) and show it. opts.from: the PubChem record it was
+ * generated from ({ cid, name, model }), whose heavy-atom RMSD to the new shape is shown. opts.either: the text could
+ * also be read as a formula, so the message offers that reading.
+ */
+async function generateFrom(req, focus, opts = {}) {
+  const turn = ++S.turn, what = opts.from ? `${opts.from.name} (PubChem compound ${opts.from.cid})` : `the SMILES ${req.smiles}`;
+  say(`Generating a 3D shape from ${what} in this browser (seed ${req.seed})…`);
+  let r;
+  try { r = await runGenerator(req); } catch (err) {
+    if (err instanceof Cancelled || S.turn !== turn) return;     // the generator's stale-answer guards are written with S.turn first, so mutant A8 hits these two and A1 the lookups
+    console.warn(err);
+    const why = (err instanceof Refusal ? `Not drawn. ${err.message}` : `No shape was generated: ${err.message}`) + ' ' + stillShowing(opts.from);
+    if (opts.either !== false && !opts.from && smilesReading(req.smiles) === 'either') say(why, 'bad', { label: `Read ${req.smiles} as a formula`, run: () => lookup(req.smiles, true, false) });
+    else say(why, 'bad');
+    return;
+  }
+  if (S.turn !== turn) return;
+  const { model: g, ...gen } = r;
+  if (opts.from) {
+    gen.from = { cid: opts.from.cid, name: opts.from.name };
+    gen.rmsd = heavyRMSD(opts.from.model, g);                        // null only when the atoms differ, which the generator would have refused
+  }
+  gen.input = opts.from ? r.smiles : req.smiles;
+  const model = { atoms: g.atoms.map(a => ({ el: a.el, x: a.x, y: a.y, z: a.z, q: a.q || 0, ...(a.iso ? { iso: a.iso } : {}) })), bonds: g.bonds.map(b => ({ a: b.a, b: b.b, order: b.order })),
+    dim: 3, origin: 'generated', gen };
+  selectCompound(opts.from ? opts.from.name : req.smiles, model, focus);
+  if (!opts.from && smilesReading(req.smiles) === 'either') say(`“${req.smiles}” is read here as SMILES.`, '', { label: `Read ${req.smiles} as a formula`, run: () => lookup(req.smiles, true, false) });
+}
+/** The stereo the input left open, named as on the picture and in the bond table (C2 is the second carbon): "C2 drawn as S". */
+function undefinedStereo(m) {
+  const names = atomLabels(m, S.by).short;
+  return m.gen.stereo.undefined.map(u => `${u.kind === 'atom' ? names[+u.where] : u.where.split('-').map(i => names[+i]).join('=')} drawn as ${u.drawn}`);
+}
+/**
+ * The provenance card: where the shape on screen comes from and how it was made, in exact words. For a generated shape
+ * every input needed to make it again (SMILES, seed, versions) and what it is not (one conformer, in vacuo, not a global
+ * minimum). PubChem's shapes keep PubChem's own description (the "A computed shape" note); the card names the source.
+ */
+function drawProvenance(m) {
+  const box = $('prov'), here = $('gen-here');
+  box.hidden = !m;
+  here.hidden = $('gen-here-hint').hidden = !m || !canGenerateHere(m);
+  if (!m) return;
+  let rows;
+  if (m.origin === 'generated') {
+    const g = m.gen, a = g.audit;
+    rows = [['Source', g.from ? `Generated in this browser from PubChem compound ${g.from.cid} (its structure read as the SMILES ${g.smiles})` : `Generated in this browser from the SMILES ${g.input}`],
+      ['Method', `${g.method}, OpenChemLib ${g.versions.openchemlib}`],
+      ['Force field', g.forceField],
+      ['Minimised', g.converged ? `Yes, converged (limit ${g.iterationsCap.toLocaleString('en')} steps)` : `Yes, but not converged within ${g.iterationsCap.toLocaleString('en')} steps`],
+      ['Final energy', `${g.energy.toFixed(2).replace(/^-/, '−')} kcal/mol (${g.forceField}, in vacuo)`],
+      ['Seed', String(g.seed)],
+      ['Stereo', `${g.stereo.checked ? `${g.stereo.checked} given in the input, each checked on the 3D shape` : 'none given in the input'}${g.stereo.undefined.length ? `; not given: ${undefinedStereo(m).join(', ')}` : ''}`],
+      ['Geometry check', `Passed: worst bond ${a.worst.bond.toFixed(3)} Å and worst angle ${a.worst.angle.toFixed(1)}° from ideal, worst overlap ${Math.round(a.worst.clash * 100)}% (limits 0.2 Å, 12°, 30%; Friedrich et al. 2017)`],
+      ...(g.from ? [['Compared with PubChem', g.rmsd ? `Heavy-atom RMSD ${g.rmsd.rmsd.toFixed(2)} Å to PubChem’s 3D shape (${g.rmsd.atoms} atoms, best rotation, equivalent atoms allowed to swap)` : 'Not compared: the atoms do not match one to one']] : []),
+      ['What it is', 'In vacuo, one conformer, not a global minimum search.']];
+  } else if (m.origin === 'pubchem-3d') rows = [['Source', `PubChem, compound ${m.cid}`], ['Method', 'Computed by PubChem (see “A computed shape”)'], ['What it is', 'One of PubChem’s computed conformers, not measured']];
+  else if (m.origin === 'pubchem-2d') rows = [['Source', `PubChem, compound ${m.cid}`], ['Method', 'PubChem’s flat drawing, laid in space'], ['What it is', 'Not a 3D shape']];
+  else if (m.origin === 'bond-length') rows = [['Source', 'NIST CCCBDB (Huber and Herzberg 1979)'], ['Method', 'Two atoms at the measured bond length'], ['What it is', 'Measured (equilibrium, re)']];
+  else rows = [['Source', m.cid ? `PubChem, compound ${m.cid}, built into this lab` : 'Built into this lab'], ['What it is', m.dim === 2 ? 'A flat drawing' : 'A computed shape, not measured']];
+  $('prov-list').replaceChildren(...rows.flatMap(([k, v]) => [el('dt', { text: k }), el('dd', { text: v })]));
+}
+/** After an ambiguous text was read as a formula: the message offers the SMILES reading, and says which was used. */
+function offerSmiles(typed) {
+  const m = $('msg'), was = m.textContent, tone = m.dataset.tone || '';
+  say(`${was ? was + ' ' : ''}“${typed}” was read as a formula; it is also SMILES.`, tone, { label: `Read ${typed} as SMILES`, run: () => generateFrom({ smiles: typed, seed: SEED_DEFAULT }, true, { either: false }) });
+}
+/** "Generate here" on a PubChem 3D shape: the same molecule, generated in this browser, with its RMSD to PubChem's. */
+/**
+ * After a refusal the picture is still the one before it (BUG-115): say which, in the same message, so it is never
+ * read as the refused input's shape. from: Generate here's PubChem record, whose own shape stays.
+ */
+function stillShowing(from) {
+  if (from) return `Still showing PubChem's shape of ${from.name}.`;
+  const shown = S.sel && $('title').textContent.trim();
+  return shown ? `Still showing the previous molecule, ${shown}.` : 'Nothing new is drawn.';
+}
+function generateHere() {
+  const sel = S.sel, m = sel.model;
+  return generateFrom({ molfile: toMolfile(m, sel.name), seed: SEED_DEFAULT }, true, { from: { cid: m.cid, name: sel.name, model: m } });
+}
+/** Generate here is offered on PubChem's own 3D shapes of molecules the generator can take: one piece, its elements. */
+const GEN_ELEMENTS = new Set(['H', 'C', 'N', 'O', 'F', 'Si', 'P', 'S', 'Cl', 'Br', 'I']);
+const canGenerateHere = m => m.origin === 'pubchem-3d' && !!m.cid && m.atoms.every(a => GEN_ELEMENTS.has(a.el) && !a.rad) && pieceFacts(m).pieces === 1;
+
 // ------------------------------------------------------------------ selections
 function selectElement(e, view, focus) {
   const drawable = e.form.kind !== 'none';
@@ -497,7 +616,8 @@ function selectCompound(name, model, focus, keep = false) {
   S.sel = { type: 'compound', name, model };
   // a record from PubChem (not a built-in) carries its CID, so the link opens exactly this record
   const cid = model.cid && !isBuiltIn(name) ? model.cid : undefined;
-  remember(S.comp ? { f: S.comp.typed, n: name, cid } : { c: name, cid });
+  if (model.origin === 'generated') remember({ smi: model.gen.input, seed: model.gen.seed });
+  else remember(S.comp ? { f: S.comp.typed, n: name, cid } : { c: name, cid });
   draw(focus);
 }
 const isBuiltIn = name => !!(S.compounds[normalise(name)] || Object.values(S.compounds).some(c => normalise(c.asked) === normalise(name)));
@@ -671,8 +791,8 @@ function draw(focus = false) {
   if (sel.type === 'compound') {
     const m = sel.model, parts = hillFormula(m.atoms, true), byEl = hillFormula(m.atoms), mass = molarMassText(parts, S.by), flat = m.dim === 2, pf = pieceFacts(m);
     const labelled = parts.some(p => p.iso);
-    model = { kind: 'structure', atoms: m.atoms, bonds: m.bonds, dim: m.dim, origin: m.origin, bondLength: m.bondLength || null };
-    title = sel.name; kind = flat ? 'Compound · flat drawing' : 'Compound';
+    model = { kind: 'structure', atoms: m.atoms, bonds: m.bonds, dim: m.dim, origin: m.origin, bondLength: m.bondLength || null, gen: m.gen || null };
+    title = sel.name; kind = flat ? 'Compound · flat drawing' : m.origin === 'generated' ? 'Compound · shape generated here' : 'Compound';
     // the molecule's own formula, never the typed text: a typed CH3OCH3 is a composition that ethanol shares (decision 3)
     const own = moleculeFormula(m, S.by);
     formula = own.parts; if (own.label !== 'Formula') formulaLabel = own.label;
@@ -690,7 +810,8 @@ function draw(focus = false) {
     if (pf.formal) notes.push(['note', 'Formal charges', 'The + and − on some atoms are formal charges: bookkeeping for one way of drawing the bonds. The molecule as a whole is neutral, and the real molecule shares its electrons more evenly than the drawing shows.']);
     if (pf.unpaired) notes.push(['note', 'An unpaired electron', `This ${pf.unpaired > 1 ? 'record marks atoms that each have' : 'molecule has'} an unpaired electron, which makes ${pf.unpaired > 1 ? 'them' : 'it'} very reactive.`]);
     if (alternatingRing(m) || m.bonds.some(b => b.order === 4)) notes.push(['note', 'One drawing of a ring', 'The ring is drawn with single and double bonds taking turns, but in the real molecule its electrons are shared evenly: every bond in the ring is the same length.']);
-    if (!flat && m.origin !== 'bond-length') notes.push(['note', 'A computed shape', COMPUTED_SHAPE]);
+    if (!flat && m.origin !== 'bond-length' && m.origin !== 'generated') notes.push(['note', 'A computed shape', COMPUTED_SHAPE]);
+    if (m.origin === 'generated' && m.gen.stereo.undefined.length) notes.push(['caveat', 'Stereo not given', `The SMILES does not say which way ${m.gen.stereo.undefined.length === 1 ? 'one stereocentre or double bond points' : `${m.gen.stereo.undefined.length} stereocentres or double bonds point`}, so the generator picked: ${undefinedStereo(m).join('; ')}. The other ${m.gen.stereo.undefined.length === 1 ? 'choice is' : 'choices are'} just as possible.`]);
     source = sourceOf(m);
   }
 
@@ -732,6 +853,7 @@ function draw(focus = false) {
   }
   sameBuilt = C;
   $('source').replaceChildren(...source);
+  drawProvenance(sel.type === 'compound' ? sel.model : null);
   S.shown = { title, model, spec, source: sourceLine(sel, spec), formula: formula.length ? formulaText(formula) : '' };
   shareSay('');
   drawMeasure(); drawCite();
@@ -788,6 +910,8 @@ function sourceOf(m) {
   // a two-atom molecule drawn at its measured bond length: the value, as many decimals as the source gives, and where from
   if (m.origin === 'bond-length') return [document.createTextNode(`Bond length: ${m.bondLength.value} Å, measured (equilibrium, re), from NIST CCCBDB, which cites Huber and Herzberg (1979). PubChem keeps no 3D record for this molecule. `),
     el('a', { href: m.bondLength.url, target: '_blank', rel: 'noopener noreferrer', text: 'Open the CCCBDB page' }, el('span', { class: 'sr', text: ' (opens in a new tab)' }))];
+  if (m.origin === 'generated') return [document.createTextNode(`3D shape: generated in this browser with OpenChemLib ${m.gen.versions.openchemlib} and ${m.gen.forceField} (seed ${m.gen.seed}).${m.gen.from ? ` Made from the structure of PubChem compound ${m.gen.from.cid}. ` : ''}`),
+    ...(m.gen.from ? [recordLink(`https://pubchem.ncbi.nlm.nih.gov/compound/${m.gen.from.cid}`, 'Open its PubChem page')] : [])];
   const what = m.origin === 'pubchem-2d' ? 'Flat drawing' : '3D shape';
   if (!m.cid) return [document.createTextNode(`${what}: PubChem.`)];
   return [document.createTextNode(`${what}: PubChem, compound ${m.cid}. `), recordLink(`https://pubchem.ncbi.nlm.nih.gov/compound/${m.cid}`, 'Open its PubChem page')];
@@ -811,6 +935,7 @@ function sourceLine(sel, spec) {
   const m = sel.type === 'compound' ? sel.model : sel.type === 'element' && sel.view === 'form' && sel.e.form.kind === 'molecule' ? fromArrays(S.compounds[sel.e.form.key]) : null;
   if (!m) return 'Element data: PubChem periodic table';
   if (m.origin === 'bond-length') return 'Bond length: NIST CCCBDB';
+  if (m.origin === 'generated') return `Generated here: OpenChemLib ${m.gen.versions.openchemlib}, ${m.gen.forceField}, seed ${m.gen.seed}`;
   return m.cid ? `PubChem CID ${m.cid}${m.dim === 2 ? ' (flat drawing)' : ' (computed 3D shape)'}` : 'PubChem';
 }
 
@@ -842,6 +967,7 @@ function drawMeasure() {
   if (m.dim === 2) { out.replaceChildren(el('p', { text: 'This is a flat drawing laid in space, not a 3D shape, so its bond lengths and angles say nothing about the real molecule. None are measured.' })); return; }
   const r = measure(m, S.by), bondWord = { 1: 'single', 2: 'double', 3: 'triple', 4: 'aromatic' };
   const what = m.origin === 'bond-length' ? 'Measured on the drawing, whose one bond is drawn at the experimental bond length from NIST CCCBDB.'
+    : m.origin === 'generated' ? `Measured on the shape generated in this browser (OpenChemLib, ${m.gen.forceField}), not measured in a laboratory.`
     : 'Measured on the computed shape from PubChem, not measured in a laboratory.';
   const names = `Atoms are named by symbol and number, as on the picture: ${nameExample(m, S.by)}. Turn on Labels, then Numbers, to see the names on the picture.`;
   const kids = [el('p', { text: `${what} ${names}` }), table('Bond lengths', [['Bond'], ['Kind'], ['Length', true]], r.bonds.map(b => [`${b.tag[0]} – ${b.tag[1]}`, bondWord[b.order] || 'other', `${fmt(b.length, m.bondLength ? m.bondLength.digits : 3)} Å`]))];
@@ -870,6 +996,7 @@ function citeFor() {
   const m = sel.type === 'compound' ? sel.model : sel.type === 'element' && sel.view === 'form' && sel.e.form.kind === 'molecule' ? fromArrays(S.compounds[sel.e.form.key]) : null;
   if (!m) return citeText({ ...base, kind: 'element' });
   if (m.origin === 'bond-length') return citeText({ ...base, kind: 'bond', bond: m.bondLength });
+  if (m.origin === 'generated') return citeText({ ...base, kind: 'generated', gen: { ...m.gen, smiles: m.gen.input } });
   if (!m.cid) return citeText({ ...base, kind: 'element' });
   return citeText({ ...base, kind: 'pubchem', cid: m.cid, dim: m.dim, iupac: m.ids?.iupac, inchikey: m.ids?.inchikey, retrieved: m.retrieved, retrievedExact: m.retrievedExact !== false });
 }
@@ -1060,6 +1187,8 @@ function wire() {
     box.value = location.href; box.hidden = false; box.focus(); box.select();
     shareSay('Could not copy the link. It is selected in the box below: press Ctrl+C or Command+C to copy it.', true);
   }));
+  // the button goes away once the shape is generated (it is offered on PubChem's shapes only), so focus moves to the title
+  $('gen-here').addEventListener('click', () => byHand(async () => { const before = S.sel; await generateHere(); if (before !== S.sel) focusTitle(); }));   // a refusal leaves focus on the button (mutant C22)
   $('save').addEventListener('click', () => byHand(async () => { shareSay(await savePicture() ? 'Picture saved as a PNG file' : 'The picture could not be saved'); }));
   const fsBox = $('viewer-box'), fsOK = !!(document.fullscreenEnabled && fsBox.requestFullscreen);
   $('full').hidden = !fsOK;

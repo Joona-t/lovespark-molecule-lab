@@ -43,7 +43,8 @@ PY = sys.executable
 # id, file, exact original text, replacement, how many times the original appears (all are replaced), what it breaks
 MUTANTS = [
     # the audit's 14 (2026-12-04, at 0babd9d; texts updated to the 0.1.2 code)
-    ("A1", "src/app.js", "turn !== S.turn", "false", 8, "every stale-answer guard removed"),
+    ("A1", "src/app.js", "turn !== S.turn", "false", 8, "every stale-answer guard of the lookups removed (the generator's two are A8)"),
+    ("A8", "src/app.js", "S.turn !== turn", "false", 2, "the generator's stale-answer guards removed: a late shape is drawn over a chip clicked meanwhile (smiles-stale)"),
     ("A2", "src/app.js", "if (found.list.length) { await store.put(key, hill, found);", "if (!found.list.length) { await store.put(key, hill, found);", 1, "formula searches never kept"),
     ("A3", "src/app.js", "if (drawn !== C.hill) return {", "if (false) return {", 1, "a drawing of other atoms is shown (BUG-013)"),
     ("A4", "src/chem.js", "const x = k - 273.15", "const x = k + 273.15", 1, "Celsius off by 546 degrees"),
@@ -95,6 +96,7 @@ MUTANTS = [
     ("C2", "src/app.js", "if (C && sameBuilt === C) {", "if (false) {", 1, "the list of matches rebuilt on a pick: focus lost (B2)"),
     ("C3", "src/app.js", "  live.textContent = live.textContent === text ? text + '\\u00a0' : text;", "", 1, "nothing announced after a click (B5)"),
     ("C4", "src/app.js", "if (S.sel !== before) focusTitle();", "focusTitle();", 1, "focus leaves the search box when nothing was found (B5)"),
+    ("C22", "src/app.js", "await generateHere(); if (before !== S.sel) focusTitle();", "await generateHere(); focusTitle();", 1, "focus leaves Generate here when it was refused (generate-here-refused)"),
     ("C5", "styles.css", "@media (forced-colors: active) {", "@media (forced-colors: none-such) {", 1, "no forced-colours styles (B10)"),
     ("C6", "src/boot.js", "m = localStorage.getItem('ml-motion');", "m = null;", 1, "the Motion choice is forgotten on reload (B11)"),
     ("C7", "src/viewer.js", "if (e.target === canvas && !e.ctrlKey && document.activeElement !== canvas) e.stopPropagation();", "", 1, "the wheel zooms the picture while scrolling past it (B16)"),
@@ -154,7 +156,23 @@ MUTANTS = [
     ("F43", "src/share.js", "return [0, ...cuts].map((at, k) => line.slice(at, cuts[k] ?? line.length));", "return [0, ...cuts].map((at, k) => line.slice(at, cuts[k] ?? line.length) + (k < cuts.length ? '\\u200b' : ''));", 1, "a zero-width space put into the citation's address pieces (unit test)"),
     ("F44", "src/viewer.js", "g.fillStyle = LABEL_BADGE; g.beginPath(); if (g.roundRect) g.roundRect(64 - w / 2, 66 - h / 2, w, h, 16); else g.rect(64 - w / 2, 66 - h / 2, w, h); g.fill();", "", 1, "atom labels without their badge: white letters on white hydrogens (labels-fill-phone)"),
     ("F45", "src/chem.js", "return { parts: written, label: formulaText(written) === formulaText(d.parts) ? label : 'Formula' };", "return { parts: written, label: 'Formula' };", 1, "ethanol's C2H6O says Formula, dimethyl ether's Formula (Hill order) (isomer-formula-ethanol)"),
-    ("F46", "styles.css", "  .search input { padding-left: 10px; padding-right: 10px; }\n", "", 1, "the search box's example cut to \"C2H6O, salt, iro\" at 320 px (reflow-320-wide-font)"),
+    # F46 used to remove the 400 px padding rule, which cut "C2H6O, salt, iron" (BUG-105). The example "H2O, salt, CCO"
+    # (BUG-114) is 20 px narrower and fits without that rule, so F46 now plants BUG-114's own first try, which the same
+    # check failed on: "C2H6O, salt, CCO", 205.6 px in OpenDyslexic
+    ("F46", "index.html", 'placeholder="H2O, salt, CCO"', 'placeholder="C2H6O, salt, CCO"', 1, "the search box's example too wide at 320 px in OpenDyslexic (BUG-114's first try; reflow-320-wide-font)"),
+    # ---- 0.5.0 (change-set E): the generator
+    ("F47", "src/geometry.js", "if (got !== want) mismatches.push({ kind, where, want, got });", "", 1, "a drawn R where the input says S is not a mismatch: the stereo check sees nothing (unit test)"),
+    ("F48", "src/geometry.js", "if (dev > AUDIT.bond) problems.push(", "if (dev > 2 * AUDIT.bond) problems.push(", 1, "the audit lets a bond 0.21 to 0.4 A off its ideal through (unit test)"),
+    ("F49", "src/geometry.js", "const tol = ['O', 'S', 'P'].includes(atoms[i].el) ? AUDIT.angleOSP : AUDIT.angle;", "const tol = ['S', 'P'].includes(atoms[i].el) ? AUDIT.angleOSP : AUDIT.angle;", 1, "oxygen held to 12 degrees, not Friedrich's 16 (unit test)"),
+    ("F50", "src/generate.js", "if (moved && moved.shift > BOND_SHIFT) {", "if (moved && moved.shift > 1) {", 1, "BUG-106's second guard off: CS2 drawn with the empirical rule's 1.798 A C=S (unit test, smiles-refused-cs2)"),
+    ("F58", "src/app.js", "+ ' ' + stillShowing(opts.from);", ";", 1, "a refusal does not say the picture is the previous molecule (BUG-115; smiles-refused-cs2)"),
+    ("F57", "vendor/openchemlib/openchemlib.js", "t.D[lt]==6&&(K=Pn==2&&t.e[lt]+It(t,lt)==3,", "t.D[lt]==6&&(K=Pn==2,", 1, "patch OCL-1 reverted: CO2's oxygens typed as carboxylate, C=O minimised to 1.405 A (unit test)"),
+    ("F51", "src/app.js", "      ['What it is', 'In vacuo, one conformer, not a global minimum search.']];", "      ];", 1, "the provenance card does not say it is one conformer in vacuo (smiles-ethanol)"),
+    ("F52", "src/app.js", "generator.terminate(); generator = null; GEN.cancelled++;", "GEN.cancelled++;", 1, "a new request does not cancel the running one: the old answer is drawn under the new title (smiles-cancel)"),
+    ("F53", "src/smiles.js", "    || (k > 0 && t.kind === 'atom' && tokens[k - 1].kind === 'atom' && tokens[k - 1].text === t.text));", "    );", 1, "CCO read as a formula first, not plainly SMILES (unit test)"),
+    ("F54", "src/geometry.js", "${pad(model.bonds.length, 3)}  0  0  1  0", "${pad(model.bonds.length, 3)}  0  0  0  0", 1, "Generate here loses every stereocentre: the molfile says racemic (unit test)"),
+    ("F55", "src/share.js", "h.set('smi', smi); h.set('seed', String(validSeed(String(seed)) ?? SEED_DEFAULT));", "h.set('smi', smi);", 1, "a shared link without its seed cannot draw the same coordinates (smiles-ethanol)"),
+    ("F56", "src/geometry.js", "if (shape === 'lone-pair-SP') return LONE_PAIR_SP;", "if (shape === 'lone-pair-SP') return 109.47;", 1, "H2S's measured 92 degrees refused as 17 degrees off tetrahedral (unit test)"),
     ("F12", "styles.css", "white-space: nowrap; overflow-wrap: normal; word-break: normal; vertical-align: top; }", "white-space: normal; overflow-wrap: anywhere; word-break: normal; vertical-align: top; }", 1, "table cells break words at 320 px (reflow-320-wide-font)"),
     ("F13", "src/glyph-field.js", "if (navigator.webdriver) window.molLabField = stats;", "window.molLabField = stats;", 1, "a test-only global for every visitor (unit test)"),
     ("F14", "src/app.js", "S.choiceKept = save('ml-pubchem', S.builtinOnly ? 'off' : 'on');", "S.choiceKept = true;", 1, "Built-in only not kept: a link without ?pubchem=off turns lookups back on (builtin-link-keeps-off)"),

@@ -1,6 +1,6 @@
 # Privacy
 
-Molecule Lab collects nothing. It has no analytics, no cookies, no accounts and no advertising. This page says exactly what stays in your browser and what is sent, and where. It describes version 0.4.0; the code it describes is `src/app.js`, `src/store.js`, `src/boot.js`, `src/page.js` and `sw.js`.
+Molecule Lab collects nothing. It has no analytics, no cookies, no accounts and no advertising. This page says exactly what stays in your browser and what is sent, and where. It describes version 0.5.0; the code it describes is `src/app.js`, `src/store.js`, `src/boot.js`, `src/page.js` and `sw.js`.
 
 ## What is sent, and to whom
 
@@ -13,6 +13,8 @@ Molecule Lab collects nothing. It has no analytics, no cookies, no accounts and 
 - Like every web request, a request to PubChem also shows PubChem your IP address, this site's address (the `Origin` header) and the usual headers your browser adds, such as its name and version. The page sends no `Referer`: PubChem is not told which page you were on. NCBI's own policies cover what PubChem does with requests: https://www.ncbi.nlm.nih.gov/home/about/policies/
 - **Built-in only** (the switch under the search box) means nothing is sent to PubChem. Turning it on also stops any lookup already on its way and any retry still waiting. While it is on, the links to a PubChem record and to a crystal's record are shown as plain text, with the record's number, and the page says why. It is kept in your browser and carried in every link between the lab and these pages as `?pubchem=off`, so it holds even when your browser keeps nothing; only the switch itself turns lookups back on. Elements, crystals, the built-in compounds and your earlier lookups still open; a new name or formula cannot be looked up, and the page says so. It does not stop the site's own server from serving the page, above.
 - **Links that open another site.** With Built-in only off, a molecule from PubChem links to its PubChem record and a crystal to its record in the Crystallography Open Database (`www.crystallography.net`). Hydrogen and fluorine link to the page of NIST's CCCBDB (`cccbdb.nist.gov`) their bond length was read from, whether Built-in only is on or off, since that link sends nothing to PubChem. **Report a problem** opens the project's issue page on GitHub. Each opens in a new tab only when you choose it, and opening it is a visit to that site: it sees your IP address, and its own cookies and terms apply. Nothing is written to GitHub until you submit an issue there.
+
+- **Shapes generated in your browser** (0.5.0): a SMILES you type, and **Generate here** on a PubChem shape, are worked out entirely in your browser, in a background thread (a Web Worker) that runs this site's own copy of OpenChemLib. Nothing about them is sent anywhere: the thread fetches only OpenChemLib's own resource file from this site. A generated shape is not kept in your browser's storage; the address carries its SMILES and seed, so it is in the browser's history like every other view.
 
 The page's security policy allows connections only to its own site and to PubChem; any other request the page tried to make would be blocked by the browser. A link you open is a new visit in its own tab, not a request from the page.
 

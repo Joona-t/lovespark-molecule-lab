@@ -76,6 +76,51 @@ Change-set D of the pre-public audit, planned by Claude, implemented by Opus: id
 - **Firefox:** in the gates and in CI, but it could not start in this sandbox (`sandbox_extension_issue_file_to_process … Operation not permitted`, then a timeout in the software compositor). The check now says so and exits 3. No Firefox result exists for 0.4.0.
 - **Wide screens:** Facts runs across both columns. Empty space under the shorter column, measured at 1440 and 1920 px on water, iron (atom and crystal) and caffeine: 607 to 1,061 px before, 7 to 172 px after.
 
+### ITER-009 (2026-12-09): 0.5.0, shapes generated in the browser
+
+Change-set E, planned by Claude (Fable), implemented by an Opus subagent on the branch `feat/v0.5.0-generate`: OpenChemLib 9.26.0 vendored (BSD 3-Clause, checksums, no eval or WebAssembly), a module Web Worker that generates one seeded conformer and minimises it with MMFF94s, SMILES in the search box with a stated rule for text that is also a formula, Generate here with a symmetry-aware heavy-atom RMSD, a provenance card on every structure, refusals with reasons, and a geometry audit with Friedrich and others' limits. Defects BUG-106 to BUG-112.
+
+- **New gates:** `tools/check_generator.mjs` (reference geometries, the fixed set of 126 SMILES, determinism) in `tools/gates.sh` (now 12 gates); `tests/generate.test.mjs` (18 tests); 11 page states; mutants F47 to F56; `tools/check_docs.py` checks every page's `worker-src 'self'`, how a worker is started, the files a worker names (offline copy) and the fixed set's counts in the README.
+- **Proof the new checks fail on real defects:** the docs check failed 12 facts on the tree before the worker files were in sw.js and the statement pages had `worker-src` (each fixed after); the unit tests failed on BUG-107, the layout check on BUG-108 and the fixed set on BUG-110 to BUG-112 before their fixes, and the mutation gate's baseline failed on BUG-109 (the print sheet). The mutants' kills are in the verification below.
+- **Open, for the planner:** carbon dioxide fails the reference gate, because the generator refuses it (BUG-106). The threshold was not loosened and the molecule was not taken out of the reference set.
+
+## Verification of BUG-113 to BUG-115 (2026-12-09)
+
+Measured on this Mac, by Claude (the implementing agent).
+
+- **Unit tests:** 102 of 102. **Docs:** `DOCS OK` (143 states, 102 tests, 141 mutants).
+- **Generator gate:** `GENERATOR OK`; worst against CCCBDB bond 0.014 Å (CO2), angle 1.66° (ethanol); 108 drawn, 18 refused, as locked.
+- **Layout smoke, each theme:** kr-seoul, kr-neon, kr-gingham, kr-holo: `LAYOUT OK: 0 problems in 149 page states` each.
+- **The whole mutation gate (`tools/mutants.py --jobs 4`, every mutant):** first run 140 of 141 (F46 survived, see BUG-114); after F46 was retargeted, `MUTANTS OK: 141 of 141 killed` (483 s). The new and changed mutants killed by their own states: A1 (stale-answer), A8 (smiles-stale), C4 (not-found), C22 (generate-here-refused), F58 (smiles-refused-cs2), F46 (reflow-320-wide-font).
+
+RSI: about 9 min per whole mutation gate -> top loss: running only the new mutants in 0.5.0 hid two count collisions until the coordinator ran the whole gate -> fix: the whole gate before reporting a change-set done.
+
+## Verification of the BUG-106 fix, patch OCL-1 (2026-12-09)
+
+Measured on this Mac after the patch, by Claude (the implementing agent).
+
+- **Root cause proven** with a traced copy of the package's debug build: CO2's oxygens typed 32, C=O r0 1.405 Å / kb 5.129 (empirical rule), stretch energy 35.00 kcal/mol per bond at 1.163 Å; patched: typed 7, r0 1.176 Å / kb 14.916 (row 4-7), 0.18 kcal/mol. Linear O-C-O bend term in place both times (theta0 180°). N2 is unchanged (42-42, no row, r0 1.46 Å).
+- **Generator gate:** `GENERATOR OK`. Worst against CCCBDB: water bond 0.011 Å / angle 0.50°, ammonia 0.007 / 0.67, methane 0.005 / 0.00, carbon dioxide 0.014 / 0.00 (was refused), ethanol 0.011 / 1.66. Fixed set relocked: 108 drawn, 18 refused (was 107 and 19): CO2 now drawn; CS2, SO2, N2 and cyanogen still refused by the cross-check (no MMFF94 bond parameter).
+- **Unit tests:** 102 of 102 pass. The new "patch OCL-1" test fails on the unpatched file (18 of 19 in tests/generate.test.mjs).
+- **Docs:** `DOCS OK` (141 states, 102 tests, 138 mutants). `tools/vendor_openchemlib.sh PACKAGE_DIR` rebuilds the patched file byte for byte.
+- **Layout smoke, each theme:** kr-seoul, kr-neon, kr-gingham, kr-holo: `LAYOUT OK: 0 problems in 147 page states` each. The new state `smiles-co2` fails on the unpatched build (3 failures: provenance, 7 atoms not 3, address) and passes patched.
+- **Mutants F47 to F57:** `MUTANTS OK: 11 of 11 killed` (161 s); F57 reverts the patch and is killed by the unit test.
+
+RSI: about 60 s per generator gate -> top loss: the first diagnosis blamed "linear and cumulated groups" as one defect when it was one typing bug plus four parameter gaps -> fix: the trace prints types and parameters per bond, so each refusal now has its own cause on record.
+
+## Verification of 0.5.0 (2026-12-09, ITER-009)
+
+Measured on this Mac after the last change, by Claude (the implementing agent).
+
+- **Unit tests:** 101 of 101 pass (83 at 0.4.0).
+- **Docs:** `DOCS OK` (16 counts: 140 states, 101 tests, 137 mutants; the offline copy 34 files). Planted defects: README saying 108 drawn fails, index.html without `worker-src` fails.
+- **Layout smoke, each theme (`--smoke --jobs 4 --theme`):** Seoul, Neon, Gingham, Holo: `LAYOUT OK: 0 problems in 146 page states` each. Not run: the full check, WebKit and Firefox smoke runs, the injected defects.
+- **Mutants F47 to F56:** `MUTANTS OK: 10 of 10 killed` (314 s, 4 at a time); 7 by unit tests, 3 by page states (smiles-ethanol twice, smiles-cancel). The full mutation gate (137) was not run.
+- **Generator gate (`node tools/check_generator.mjs`):** FAIL, 1 failure: carbon dioxide refused (BUG-106). Water, ammonia, methane and ethanol within 0.05 Å and 3°: worst bond 0.011 Å, worst angle 1.66°. Fixed set: 107 drawn, 19 refused, all as locked; every drawn one gave identical coordinates twice. Planted defects: the bond cross-check off gives 8 failures (CO2, CS2, cyanogen and tetrahedrane drawn; counts 111 and 15); an unseeded conformer fails determinism on every molecule.
+- **By eye:** the provenance card after Generate here on caffeine, Seoul at 1440 px and Neon at 390 px.
+
+RSI (0.5.0): about 60 s per generator gate run and 150 s per smoke run -> top loss: the fixed set's first run refused 41 of 125 SMILES, most of them right shapes judged by a ring-blind audit (BUG-110), found only because every refusal was read -> fix: the locked set now makes any change in what is drawn or refused fail the gate.
+
 ## Verification of 0.4.0 (2026-12-04, ITER-008)
 
 Measured on this Mac (8 cores) after the last change.
@@ -861,6 +906,83 @@ Reported by the planner as "BUG-050"; that number was already taken in this chan
 - **Fix:** at 400 px and narrower the field's side padding is 10 px; the example stays as it is (a formula, a name and an element).
 - **Prevention:** `reflow-320-wide-font` puts the example into the field as its value and asserts the field does not scroll (it scrolled by 9 px on the old tree); mutant F46.
 
+### BUG-106: OpenChemLib 9.26.0's MMFF94s draws carbon dioxide with a C=O of 1.405 Å
+
+- **Problem:** minimised with MMFF94s (and MMFF94s+), CO2's C=O came out 1.405 Å against 1.162 Å measured (CCCBDB); CS2's C=S 1.798 Å, SO2's S=O 1.658 Å, N2 1.460 Å, cyanogen's C–C 1.551 Å, OCS's C=S 1.798 Å. Some passed the 0.2 Å audit's ideal and would have been drawn as if right.
+- **Root cause, CO2:** OpenChemLib's MMFF atom typer, `Atom.java:888` (`isCarboxylateO = nOtoS == 2;`), types a terminal oxygen as carboxylate (32) whenever its carbon carries two terminal oxygens, without asking that the carbon have three neighbours; CO2's oxygens became 32 instead of O=C (7). MMFF94 has no 4-32 bond row, so the empirical rule gave r0 1.405 Å, kb 5.129; the 4-7 row (r0 1.176 Å, kb 14.916) was never used. Proven with a traced debug build: types, parameters and every energy term before and after (`vendor/openchemlib/PATCHES.md`).
+- **Root cause, the others:** not a typing defect. MMFF94's bond table has no row for CS2 (4-72), SO2 (32-74), N2 (42-42) or cyanogen's C–C (4-4, bond type 1); the empirical rule has no bond-order term, so these come out as single bonds.
+- **Why it was missed:** found by the reference gate (CO2 against CCCBDB) on its first run; nothing in the audit compares minimised bonds with anything but a covalent-radius sum.
+- **Fix:** (1) at the source: patch OCL-1, one condition added to the compiled OpenChemLib (`isCarboxylateO = nOtoS == 2 && degree(mol, nbr) == 3`), applied only by `tools/patch_openchemlib.py` and rebuilt byte for byte by `tools/vendor_openchemlib.sh`; CO2 is drawn at 1.163 Å, worst bond 0.014 Å and angle 0.00° against CCCBDB. (2) Kept as a second guard: every bond between two heavy atoms is measured before and after minimisation, and a move of more than 0.15 Å (`BOND_SHIFT`) refuses the shape, naming the bond and both lengths; it refuses CS2, SO2, N2 and cyanogen. The largest legitimate move seen was methyl azide's N=N, 0.094 Å. Bonds to hydrogen are not compared (BUG-111).
+- **Prevention:** the unit test "patch OCL-1" (fails on the unpatched file); the unit tests refuse S=C=S and N#N; the fixed set locks CO2 as drawn and CS2, SO2, N2 and cyanogen as refused (108 drawn, 18 refused); the page states `smiles-co2` and `smiles-refused-cs2`; mutants F50 (cross-check off) and F57 (patch reverted). Upstream report drafted in `docs/upstream/openchemlib-mmff-issue.md`, not filed (Joona's call).
+
+### BUG-107: Generate here lost every stereocentre (the molfile said racemic)
+
+- **Problem:** Generate here on L-alanine made a SMILES with no stereo, so the generated shape's configuration was the generator's choice, not PubChem's.
+- **Root cause:** `toMolfile` wrote the counts line's chiral flag as 0, and OpenChemLib reads a molfile with flag 0 as racemic: it perceives each centre from the coordinates but writes no `@` for it.
+- **Why it was missed:** found by the unit test "Generate here: a molfile is read with its stereo from the coordinates" on its first run.
+- **Fix:** the chiral flag is 1: 3D coordinates give the absolute configuration.
+- **Prevention:** that unit test (stereo checked 1, drawn S); mutant F54.
+
+### BUG-108: a generated shape crashed the page when Bonds and angles was open
+
+- **Problem:** with Bonds and angles open, a SMILES search set the title and then stopped: the old molecule stayed in the picture and the message said something went wrong.
+- **Root cause:** `draw()` passes the viewer a model built from the selection, and that model did not carry the generator's record (`gen`), which the table's sentence reads.
+- **Why it was missed:** found by the page state `smiles-ethanol`, which follows a state with the disclosure open.
+- **Fix:** the viewer's model carries `gen`.
+- **Prevention:** `smiles-ethanol` and `smiles-cite`.
+
+### BUG-109: the print sheet printed the Generate here button
+
+- **Problem:** printing a PubChem molecule printed a button.
+- **Root cause:** the print rule hides each control by name, and the new button and its hint were not in it.
+- **Why it was missed:** found by the mutation gate's baseline run of the `print` state.
+- **Fix:** `#gen-here` and `#gen-here-hint` are hidden in print.
+- **Prevention:** the `print` state, which fails on any control printed.
+
+### BUG-110: the geometry audit refused furan, thiophene, serotonin, norbornane and penicillin G
+
+- **Problem:** the first run of the fixed set refused 41 of 125 SMILES; many were right shapes judged against the wrong ideal angle: furan's exocyclic H–C–C (134° against 120°), thiophene's C–S–C (91.8° against 108°), norbornane's bridge (93.5°), dimethyl sulfide's C–S–C, cubane's H–C–C.
+- **Root cause:** the ideal angle was VSEPR's alone, which has no number for rings or for sulfur and phosphorus with lone pairs.
+- **Why it was missed:** found by the fixed set on its first run.
+- **Fix:** ring-aware ideals, each stated in the README: the angle inside a ring of 3 to 5 atoms is the ring's own; at an sp2 atom the angles outside its rings share what the ring leaves of 360°; an atom shared by two small rings is checked only on 3- and 4-ring angles; divalent S and trivalent P with lone pairs use 95.5°, the middle of CCCBDB's 92° to 99°. After: 107 drawn, 19 refused, every refusal read by Claude.
+- **Prevention:** the fixed set's locked outcomes; unit tests for H2S at its measured 92.1°; mutants F49 and F56. Known false refusals left as they are, in the README: metformin, the glycine zwitterion.
+
+### BUG-111: the bond cross-check refused aspirin, testosterone and formaldehyde
+
+- **Problem:** the first version of BUG-106's check refused molecules whose C–H bonds minimisation moved from about 0.93 Å to 1.09 Å.
+- **Root cause:** the generator places hydrogens at rough lengths; correcting them is what minimisation is for.
+- **Fix:** only bonds between heavy atoms are compared.
+- **Prevention:** the fixed set (aspirin, testosterone and formaldehyde are refused if the check comes back).
+
+### BUG-112: every ion was refused as unreadable
+
+- **Problem:** acetate, methylammonium, guanidinium and methanesulfonate were refused with "unbalanced atom charge".
+- **Root cause:** OpenChemLib's `validate()` checks valences and then that the charges add up to zero.
+- **Fix:** only that last complaint is let pass; a bad valence is still refused.
+- **Prevention:** the unit test "ions are structures too"; the fixed set's charged entries.
+
+
+### BUG-113: the mutation gate refused to run: the generator's code repeated the text of mutants A1 and C4
+
+- **Problem:** `tools/mutants.py` stopped before any mutant: "ERROR A1: its original text is in src/app.js 10 times, not 8" and "ERROR C4: … 2 times, not 1" (found by the coordinator's full mutation run).
+- **Root cause:** `generateFrom` added two stale-answer guards written like the lookups' (`turn !== S.turn`), and the Generate here click handler copied the search's `if (S.sel !== before) focusTitle();`. The count check did its job; the 0.5.0 runs had named mutants (F47 to F56), never the whole list.
+- **Why it was missed:** only the new mutants were run; the whole gate, where every count is checked, was not.
+- **Fix:** the same rules, kept apart so each mutant breaks one behaviour. A1 ("every stale-answer guard of the lookups", 8 sites) and C4 (focus after a search that found nothing) are unchanged. The generator's guards are written `S.turn !== turn` and get their own mutant A8, killed by the new state `smiles-stale` (a composition chip clicked while a shape is generated: the chip's molecule must stay, the late shape must not be drawn). Generate here's handler is written `before !== S.sel` and gets C22, killed by the new state `generate-here-refused` (focus stays on the button when the shape is refused). No count was bumped.
+- **Prevention:** the whole mutation gate runs before this branch is reported done (below).
+
+### BUG-114: SMILES could not be discovered from the search card
+
+- **Problem:** the card said "Type a composition or a name" and the example was "C2H6O, salt, iron": nothing on the page said SMILES could be typed.
+- **Root cause:** 0.5.0 added the SMILES reading to the search and the README, not to the card.
+- **Fix:** the heading "Type a composition, a name or SMILES", the example "H2O, salt, CCO" (a formula, a name, a SMILES string), and the field's label names SMILES with an example. The first try, "C2H6O, salt, CCO", is 205.6 px wide in OpenDyslexic against 199.3 px for the old example, and BUG-105's check (`reflow-320-wide-font`, PLACEHOLDER_WHOLE) failed on it at 320 px; "H2O, salt, CCO" is 178.9 px and passes.
+- **Prevention:** PLACEHOLDER_WHOLE, which caught the first try. Mutant F46 survived the whole gate after the change: it removed the 400 px padding rule, and the narrower example no longer needs that rule to fit, so the defect it planted no longer existed. F46 now plants the first try ("C2H6O, salt, CCO"), the real defect the check failed on; the padding rule stays and leaves the example more room.
+
+### BUG-115: a refused input left the previous molecule on screen, unlabelled
+
+- **Problem:** in `smiles-refused-cs2` S=C=S was refused and the viewer still showed the earlier OCO under "Compound · shape generated here": it could be taken for CS2's shape (found by the coordinator reading the screenshots).
+- **Root cause:** a refusal changes only the message; the picture, title and provenance stay as they were, which is the lab's rule for every failure ("a failure leaves the screen as it was"), but the message did not say so.
+- **Choice:** keep the picture and say so, rather than clear the viewer. The message that gives the refusal now ends "Still showing the previous molecule, OCO." (after Generate here: "Still showing PubChem's shape of nitrogen."), in the same live region, so a screen reader hears it with the refusal. Clearing would throw away the earlier result the person may be comparing against, would differ from every other failure in the lab, and after Generate here would remove the very record being examined; the title above the picture still names OCO, and now the message ties the two together.
+- **Prevention:** `smiles-refused-cs2`, `smiles-refused-metal` and `generate-here-refused` assert the line; mutant F58 removes it.
 ## Verification (2026-12-04, ITER-004)
 
 All counts below were measured on 2026-12-04, after the last change of round 3.

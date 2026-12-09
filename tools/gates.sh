@@ -41,6 +41,7 @@ gate "offline rebuild is byte-identical" rebuild
 gate "vendor checksums" sum_check
 gate "no local paths" paths
 gate "docs match the code" "$PY" tools/check_docs.py
+gate "generator (reference, fixed set, same seed)" node tools/check_generator.mjs
 gate "layout check (full)" "$PY" tools/check_layout.py
 gate "smoke run in Firefox" "$PY" tools/check_layout.py --smoke --browser firefox
 gate "smoke run in WebKit" "$PY" tools/check_layout.py --smoke --browser webkit
@@ -48,6 +49,6 @@ gate "injected defect 1" env MOL_INJECT_DEFECT=1 "$PY" tools/check_layout.py --q
 gate "injected defect 2" env MOL_INJECT_DEFECT=2 "$PY" tools/check_layout.py --quick
 gate "mutation gate" "$PY" tools/mutants.py
 
-total=11
+total=12
 if [ -z "$failed" ]; then echo "GATES OK: $passed of $total passed in $(( $(date +%s) - start )) s"; exit 0; fi
 echo "GATES FAIL: $passed of $total passed, failed:$failed ($(( $(date +%s) - start )) s)"; exit 1

@@ -1,0 +1,766 @@
+{
+ "about": "The generator's fixed set (tools/check_generator.mjs part 2): each SMILES is either drawn (stereo kept, geometry audit passed) with the locked number of stereo elements checked, or refused with a reason containing the locked words. Chosen by hand on 2026-12-09 to cover small molecules, aromatic and strained rings, drug-like molecules, defined and unspecified R/S and E/Z, charged groups, S, P, halogens and Si, and inputs that must be refused (metals, salts, radicals, separate pieces, bad valence, a molecule above the size limit, and the five small molecules OpenChemLib 9.26.0's MMFF94s types wrongly). SMILES written by Claude from the structures' names; not taken from a database.",
+ "seed": 42,
+ "counts": {
+  "pass": 108,
+  "refused": 18
+ },
+ "entries": [
+  {
+   "name": "water",
+   "smiles": "O",
+   "expect": "pass",
+   "stereo": 0
+  },
+  {
+   "name": "ammonia",
+   "smiles": "N",
+   "expect": "pass",
+   "stereo": 0
+  },
+  {
+   "name": "methane",
+   "smiles": "C",
+   "expect": "pass",
+   "stereo": 0
+  },
+  {
+   "name": "ethane",
+   "smiles": "CC",
+   "expect": "pass",
+   "stereo": 0
+  },
+  {
+   "name": "ethene",
+   "smiles": "C=C",
+   "expect": "pass",
+   "stereo": 0
+  },
+  {
+   "name": "ethyne",
+   "smiles": "C#C",
+   "expect": "pass",
+   "stereo": 0
+  },
+  {
+   "name": "methanol",
+   "smiles": "CO",
+   "expect": "pass",
+   "stereo": 0
+  },
+  {
+   "name": "ethanol",
+   "smiles": "CCO",
+   "expect": "pass",
+   "stereo": 0
+  },
+  {
+   "name": "acetone",
+   "smiles": "CC(=O)C",
+   "expect": "pass",
+   "stereo": 0
+  },
+  {
+   "name": "acetic acid",
+   "smiles": "CC(=O)O",
+   "expect": "pass",
+   "stereo": 0
+  },
+  {
+   "name": "acetonitrile",
+   "smiles": "CC#N",
+   "expect": "pass",
+   "stereo": 0
+  },
+  {
+   "name": "formaldehyde",
+   "smiles": "C=O",
+   "expect": "pass",
+   "stereo": 0
+  },
+  {
+   "name": "urea",
+   "smiles": "NC(=O)N",
+   "expect": "pass",
+   "stereo": 0
+  },
+  {
+   "name": "dimethyl ether",
+   "smiles": "COC",
+   "expect": "pass",
+   "stereo": 0
+  },
+  {
+   "name": "hydrogen cyanide",
+   "smiles": "C#N",
+   "expect": "pass",
+   "stereo": 0
+  },
+  {
+   "name": "allene",
+   "smiles": "C=C=C",
+   "expect": "pass",
+   "stereo": 0
+  },
+  {
+   "name": "methyl isocyanate",
+   "smiles": "CN=C=O",
+   "expect": "pass",
+   "stereo": 0
+  },
+  {
+   "name": "methyl azide",
+   "smiles": "CN=[N+]=[N-]",
+   "expect": "pass",
+   "stereo": 0
+  },
+  {
+   "name": "benzene",
+   "smiles": "c1ccccc1",
+   "expect": "pass",
+   "stereo": 0
+  },
+  {
+   "name": "pyridine",
+   "smiles": "c1ccncc1",
+   "expect": "pass",
+   "stereo": 0
+  },
+  {
+   "name": "furan",
+   "smiles": "c1ccoc1",
+   "expect": "pass",
+   "stereo": 0
+  },
+  {
+   "name": "thiophene",
+   "smiles": "c1ccsc1",
+   "expect": "pass",
+   "stereo": 0
+  },
+  {
+   "name": "pyrrole",
+   "smiles": "c1cc[nH]c1",
+   "expect": "pass",
+   "stereo": 0
+  },
+  {
+   "name": "imidazole",
+   "smiles": "c1cnc[nH]1",
+   "expect": "pass",
+   "stereo": 0
+  },
+  {
+   "name": "naphthalene",
+   "smiles": "c1ccc2ccccc2c1",
+   "expect": "pass",
+   "stereo": 0
+  },
+  {
+   "name": "cyclohexane",
+   "smiles": "C1CCCCC1",
+   "expect": "pass",
+   "stereo": 0
+  },
+  {
+   "name": "cyclopentane",
+   "smiles": "C1CCCC1",
+   "expect": "pass",
+   "stereo": 0
+  },
+  {
+   "name": "tetrahydrofuran",
+   "smiles": "C1CCOC1",
+   "expect": "pass",
+   "stereo": 0
+  },
+  {
+   "name": "1,4-dioxane",
+   "smiles": "C1COCCO1",
+   "expect": "pass",
+   "stereo": 0
+  },
+  {
+   "name": "cyclohexanone",
+   "smiles": "O=C1CCCCC1",
+   "expect": "pass",
+   "stereo": 0
+  },
+  {
+   "name": "cyclobutane",
+   "smiles": "C1CCC1",
+   "expect": "pass",
+   "stereo": 0
+  },
+  {
+   "name": "cyclopropane",
+   "smiles": "C1CC1",
+   "expect": "pass",
+   "stereo": 0
+  },
+  {
+   "name": "cyclopropene",
+   "smiles": "C1=CC1",
+   "expect": "pass",
+   "stereo": 1
+  },
+  {
+   "name": "cyclobutene",
+   "smiles": "C1=CCC1",
+   "expect": "pass",
+   "stereo": 1
+  },
+  {
+   "name": "oxirane",
+   "smiles": "C1CO1",
+   "expect": "pass",
+   "stereo": 0
+  },
+  {
+   "name": "aziridine",
+   "smiles": "C1CN1",
+   "expect": "pass",
+   "stereo": 0
+  },
+  {
+   "name": "cyclobutanone",
+   "smiles": "O=C1CCC1",
+   "expect": "pass",
+   "stereo": 0
+  },
+  {
+   "name": "cubane",
+   "smiles": "C12C3C4C1C5C2C3C45",
+   "expect": "pass",
+   "stereo": 0
+  },
+  {
+   "name": "bicyclo[1.1.0]butane",
+   "smiles": "C1C2C1C2",
+   "expect": "pass",
+   "stereo": 0
+  },
+  {
+   "name": "bicyclo[1.1.1]pentane",
+   "smiles": "C1C2CC1C2",
+   "expect": "refused",
+   "reason": "MMFF94s and OpenChemLib's own bond table disagree about the bond C3–C4"
+  },
+  {
+   "name": "spiropentane",
+   "smiles": "C1CC12CC2",
+   "expect": "pass",
+   "stereo": 0
+  },
+  {
+   "name": "norbornane",
+   "smiles": "C1CC2CCC1C2",
+   "expect": "pass",
+   "stereo": 0
+  },
+  {
+   "name": "adamantane",
+   "smiles": "C1C2CC3CC1CC(C2)C3",
+   "expect": "pass",
+   "stereo": 0
+  },
+  {
+   "name": "benzocyclobutene",
+   "smiles": "c1ccc2c(c1)CC2",
+   "expect": "pass",
+   "stereo": 0
+  },
+  {
+   "name": "tetrahedrane",
+   "smiles": "C12C3C1C23",
+   "expect": "refused",
+   "reason": "MMFF94s and OpenChemLib's own bond table disagree about the bond C1–C4"
+  },
+  {
+   "name": "aspirin",
+   "smiles": "CC(=O)Oc1ccccc1C(=O)O",
+   "expect": "pass",
+   "stereo": 0
+  },
+  {
+   "name": "caffeine",
+   "smiles": "CN1C=NC2=C1C(=O)N(C(=O)N2C)C",
+   "expect": "pass",
+   "stereo": 0
+  },
+  {
+   "name": "paracetamol",
+   "smiles": "CC(=O)Nc1ccc(O)cc1",
+   "expect": "pass",
+   "stereo": 0
+  },
+  {
+   "name": "(S)-ibuprofen",
+   "smiles": "CC(C)Cc1ccc(cc1)[C@H](C)C(=O)O",
+   "expect": "pass",
+   "stereo": 1
+  },
+  {
+   "name": "(S)-naproxen",
+   "smiles": "C[C@@H](C(=O)O)c1ccc2cc(OC)ccc2c1",
+   "expect": "pass",
+   "stereo": 1
+  },
+  {
+   "name": "(S)-nicotine",
+   "smiles": "CN1CCC[C@H]1c1cccnc1",
+   "expect": "pass",
+   "stereo": 1
+  },
+  {
+   "name": "dopamine",
+   "smiles": "NCCc1ccc(O)c(O)c1",
+   "expect": "pass",
+   "stereo": 0
+  },
+  {
+   "name": "serotonin",
+   "smiles": "NCCc1c[nH]c2ccc(O)cc12",
+   "expect": "pass",
+   "stereo": 0
+  },
+  {
+   "name": "(R)-adrenaline",
+   "smiles": "CNC[C@H](O)c1ccc(O)c(O)c1",
+   "expect": "pass",
+   "stereo": 1
+  },
+  {
+   "name": "lidocaine",
+   "smiles": "CCN(CC)CC(=O)Nc1c(C)cccc1C",
+   "expect": "pass",
+   "stereo": 0
+  },
+  {
+   "name": "diazepam",
+   "smiles": "CN1C(=O)CN=C(c2ccccc2)c2cc(Cl)ccc21",
+   "expect": "pass",
+   "stereo": 1
+  },
+  {
+   "name": "metformin",
+   "smiles": "CN(C)C(=N)NC(=N)N",
+   "expect": "refused",
+   "reason": "The geometry audit failed, so the shape is not drawn"
+  },
+  {
+   "name": "(1R,2S)-ephedrine",
+   "smiles": "C[C@@H]([C@H](c1ccccc1)O)NC",
+   "expect": "pass",
+   "stereo": 2
+  },
+  {
+   "name": "(R)-limonene",
+   "smiles": "CC1=CC[C@@H](CC1)C(=C)C",
+   "expect": "pass",
+   "stereo": 2
+  },
+  {
+   "name": "(-)-menthol",
+   "smiles": "CC(C)[C@@H]1CC[C@@H](C)C[C@H]1O",
+   "expect": "pass",
+   "stereo": 3
+  },
+  {
+   "name": "(R)-thalidomide",
+   "smiles": "O=C1CC[C@@H](N2C(=O)c3ccccc3C2=O)C(=O)N1",
+   "expect": "pass",
+   "stereo": 1
+  },
+  {
+   "name": "thalidomide, unspecified",
+   "smiles": "O=C1CCC(N2C(=O)c3ccccc3C2=O)C(=O)N1",
+   "expect": "pass",
+   "stereo": 0
+  },
+  {
+   "name": "cholesterol",
+   "smiles": "C[C@H](CCCC(C)C)[C@H]1CC[C@@H]2[C@@]1(CC[C@H]3[C@H]2CC=C4[C@@]3(CC[C@@H](C4)O)C)C",
+   "expect": "pass",
+   "stereo": 9
+  },
+  {
+   "name": "testosterone",
+   "smiles": "C[C@]12CC[C@H]3[C@H]([C@@H]1CC[C@@H]2O)CCC4=CC(=O)CC[C@]34C",
+   "expect": "pass",
+   "stereo": 7
+  },
+  {
+   "name": "penicillin G",
+   "smiles": "CC1([C@@H](N2[C@H](S1)[C@@H](C2=O)NC(=O)Cc1ccccc1)C(=O)O)C",
+   "expect": "pass",
+   "stereo": 3
+  },
+  {
+   "name": "sildenafil",
+   "smiles": "CCCc1nn(C)c2c1nc([nH]c2=O)-c1cc(ccc1OCC)S(=O)(=O)N1CCN(C)CC1",
+   "expect": "pass",
+   "stereo": 1
+  },
+  {
+   "name": "warfarin, unspecified",
+   "smiles": "CC(=O)CC(c1ccccc1)C1=C(O)c2ccccc2OC1=O",
+   "expect": "pass",
+   "stereo": 1
+  },
+  {
+   "name": "propranolol, unspecified",
+   "smiles": "CC(C)NCC(O)COc1cccc2ccccc12",
+   "expect": "pass",
+   "stereo": 0
+  },
+  {
+   "name": "atenolol (S)",
+   "smiles": "CC(C)NC[C@H](O)COc1ccc(CC(N)=O)cc1",
+   "expect": "pass",
+   "stereo": 1
+  },
+  {
+   "name": "(R)-2-butanol",
+   "smiles": "CC[C@@H](C)O",
+   "expect": "pass",
+   "stereo": 1
+  },
+  {
+   "name": "(S)-2-butanol",
+   "smiles": "CC[C@H](C)O",
+   "expect": "pass",
+   "stereo": 1
+  },
+  {
+   "name": "(R)-CHFClBr",
+   "smiles": "F[C@H](Cl)Br",
+   "expect": "pass",
+   "stereo": 1
+  },
+  {
+   "name": "(S)-CHFClBr",
+   "smiles": "F[C@@H](Cl)Br",
+   "expect": "pass",
+   "stereo": 1
+  },
+  {
+   "name": "L-alanine",
+   "smiles": "C[C@@H](C(=O)O)N",
+   "expect": "pass",
+   "stereo": 1
+  },
+  {
+   "name": "D-alanine",
+   "smiles": "C[C@H](C(=O)O)N",
+   "expect": "pass",
+   "stereo": 1
+  },
+  {
+   "name": "L-proline",
+   "smiles": "OC(=O)[C@@H]1CCCN1",
+   "expect": "pass",
+   "stereo": 1
+  },
+  {
+   "name": "L-cysteine",
+   "smiles": "N[C@@H](CS)C(=O)O",
+   "expect": "pass",
+   "stereo": 1
+  },
+  {
+   "name": "L-lactic acid",
+   "smiles": "C[C@H](O)C(=O)O",
+   "expect": "pass",
+   "stereo": 1
+  },
+  {
+   "name": "meso-tartaric acid",
+   "smiles": "O[C@H]([C@@H](O)C(=O)O)C(=O)O",
+   "expect": "pass",
+   "stereo": 2
+  },
+  {
+   "name": "L-tartaric acid",
+   "smiles": "O[C@H]([C@H](O)C(=O)O)C(=O)O",
+   "expect": "pass",
+   "stereo": 2
+  },
+  {
+   "name": "beta-D-glucopyranose",
+   "smiles": "OC[C@H]1O[C@@H](O)[C@H](O)[C@@H](O)[C@@H]1O",
+   "expect": "pass",
+   "stereo": 5
+  },
+  {
+   "name": "cis-1,4-dimethylcyclohexane",
+   "smiles": "C[C@H]1CC[C@@H](C)CC1",
+   "expect": "pass",
+   "stereo": 2
+  },
+  {
+   "name": "trans-1,4-dimethylcyclohexane",
+   "smiles": "C[C@H]1CC[C@H](C)CC1",
+   "expect": "pass",
+   "stereo": 2
+  },
+  {
+   "name": "2-butanol, unspecified",
+   "smiles": "CCC(C)O",
+   "expect": "pass",
+   "stereo": 0
+  },
+  {
+   "name": "(E)-but-2-ene",
+   "smiles": "C/C=C/C",
+   "expect": "pass",
+   "stereo": 1
+  },
+  {
+   "name": "(Z)-but-2-ene",
+   "smiles": "C/C=C\\C",
+   "expect": "pass",
+   "stereo": 1
+  },
+  {
+   "name": "(E)-stilbene",
+   "smiles": "c1ccc(cc1)/C=C/c1ccccc1",
+   "expect": "pass",
+   "stereo": 1
+  },
+  {
+   "name": "(Z)-stilbene",
+   "smiles": "c1ccc(cc1)/C=C\\c1ccccc1",
+   "expect": "pass",
+   "stereo": 1
+  },
+  {
+   "name": "maleic acid",
+   "smiles": "OC(=O)/C=C\\C(=O)O",
+   "expect": "pass",
+   "stereo": 1
+  },
+  {
+   "name": "fumaric acid",
+   "smiles": "OC(=O)/C=C/C(=O)O",
+   "expect": "pass",
+   "stereo": 1
+  },
+  {
+   "name": "oleic acid",
+   "smiles": "CCCCCCCC/C=C\\CCCCCCCC(=O)O",
+   "expect": "pass",
+   "stereo": 1
+  },
+  {
+   "name": "(E)-acetaldoxime",
+   "smiles": "C/C=N/O",
+   "expect": "pass",
+   "stereo": 1
+  },
+  {
+   "name": "but-2-ene, unspecified",
+   "smiles": "CC=CC",
+   "expect": "pass",
+   "stereo": 0
+  },
+  {
+   "name": "acetate",
+   "smiles": "CC(=O)[O-]",
+   "expect": "pass",
+   "stereo": 0
+  },
+  {
+   "name": "methylammonium",
+   "smiles": "C[NH3+]",
+   "expect": "pass",
+   "stereo": 0
+  },
+  {
+   "name": "glycine zwitterion",
+   "smiles": "[NH3+]CC(=O)[O-]",
+   "expect": "refused",
+   "reason": "The geometry audit failed, so the shape is not drawn"
+  },
+  {
+   "name": "tetramethylammonium",
+   "smiles": "C[N+](C)(C)C",
+   "expect": "pass",
+   "stereo": 0
+  },
+  {
+   "name": "guanidinium",
+   "smiles": "NC(=[NH2+])N",
+   "expect": "pass",
+   "stereo": 0
+  },
+  {
+   "name": "nitromethane",
+   "smiles": "C[N+](=O)[O-]",
+   "expect": "pass",
+   "stereo": 0
+  },
+  {
+   "name": "methanesulfonate",
+   "smiles": "CS(=O)(=O)[O-]",
+   "expect": "pass",
+   "stereo": 0
+  },
+  {
+   "name": "dimethyl sulfoxide",
+   "smiles": "CS(=O)C",
+   "expect": "pass",
+   "stereo": 0
+  },
+  {
+   "name": "dimethyl sulfone",
+   "smiles": "CS(=O)(=O)C",
+   "expect": "pass",
+   "stereo": 0
+  },
+  {
+   "name": "methylphosphonic acid",
+   "smiles": "CP(=O)(O)O",
+   "expect": "pass",
+   "stereo": 0
+  },
+  {
+   "name": "trimethyl phosphate",
+   "smiles": "COP(=O)(OC)OC",
+   "expect": "pass",
+   "stereo": 0
+  },
+  {
+   "name": "tetrafluoromethane",
+   "smiles": "FC(F)(F)F",
+   "expect": "pass",
+   "stereo": 0
+  },
+  {
+   "name": "carbon tetrachloride",
+   "smiles": "ClC(Cl)(Cl)Cl",
+   "expect": "pass",
+   "stereo": 0
+  },
+  {
+   "name": "bromobenzene",
+   "smiles": "Brc1ccccc1",
+   "expect": "pass",
+   "stereo": 0
+  },
+  {
+   "name": "iodomethane",
+   "smiles": "CI",
+   "expect": "pass",
+   "stereo": 0
+  },
+  {
+   "name": "tetramethylsilane",
+   "smiles": "C[Si](C)(C)C",
+   "expect": "pass",
+   "stereo": 0
+  },
+  {
+   "name": "hydrogen sulfide",
+   "smiles": "S",
+   "expect": "pass",
+   "stereo": 0
+  },
+  {
+   "name": "phosphine",
+   "smiles": "P",
+   "expect": "pass",
+   "stereo": 0
+  },
+  {
+   "name": "sodium chloride",
+   "smiles": "[Na+].[Cl-]",
+   "expect": "refused",
+   "reason": "Na is outside what the generator handles"
+  },
+  {
+   "name": "iron",
+   "smiles": "[Fe]",
+   "expect": "refused",
+   "reason": "Fe is outside what the generator handles"
+  },
+  {
+   "name": "cisplatin",
+   "smiles": "N.N.Cl[Pt]Cl",
+   "expect": "refused",
+   "reason": "Pt is outside what the generator handles"
+  },
+  {
+   "name": "dimethylmercury",
+   "smiles": "C[Hg]C",
+   "expect": "refused",
+   "reason": "Hg is outside what the generator handles"
+  },
+  {
+   "name": "boric acid",
+   "smiles": "B(O)(O)O",
+   "expect": "refused",
+   "reason": "B is outside what the generator handles"
+  },
+  {
+   "name": "ethyl radical",
+   "smiles": "C[CH2]",
+   "expect": "refused",
+   "reason": "Atom C2 carries an unpaired electron (a radical)"
+  },
+  {
+   "name": "ethanol and water",
+   "smiles": "CCO.O",
+   "expect": "refused",
+   "reason": "This is 2 separate pieces. One generated conformer cannot say where separate pieces sit relative to each other, so it is not drawn; generate each piece on its own."
+  },
+  {
+   "name": "pentavalent carbon",
+   "smiles": "C(C)(C)(C)(C)C",
+   "expect": "refused",
+   "reason": "This is not a structure OpenChemLib can read"
+  },
+  {
+   "name": "carbon dioxide",
+   "smiles": "O=C=O",
+   "expect": "pass",
+   "stereo": 0
+  },
+  {
+   "name": "carbon disulfide",
+   "smiles": "S=C=S",
+   "expect": "refused",
+   "reason": "MMFF94s and OpenChemLib's own bond table disagree about the bond C2–S3"
+  },
+  {
+   "name": "sulfur dioxide",
+   "smiles": "O=S=O",
+   "expect": "refused",
+   "reason": "MMFF94s and OpenChemLib's own bond table disagree about the bond O1–S2"
+  },
+  {
+   "name": "nitrogen",
+   "smiles": "N#N",
+   "expect": "refused",
+   "reason": "MMFF94s and OpenChemLib's own bond table disagree about the bond N1–N2"
+  },
+  {
+   "name": "cyanogen",
+   "smiles": "N#CC#N",
+   "expect": "refused",
+   "reason": "MMFF94s and OpenChemLib's own bond table disagree about the bond C2–C3"
+  },
+  {
+   "name": "oxygen",
+   "smiles": "O=O",
+   "expect": "refused",
+   "reason": "MMFF94 cannot type every atom here (Couldn't assign an atom type to atom 0 (O)), so the geometry cannot be minimised and is not drawn."
+  },
+  {
+   "name": "vancomycin",
+   "smiles": "C[C@H]1[C@H]([C@@](C[C@@H](O1)O[C@@H]2[C@H]([C@@H]([C@H](O[C@H]2OC3=C4C=C5C=C3OC6=C(C=C(C=C6)[C@H]([C@H](C(=O)N[C@H](C(=O)N[C@H]5C(=O)N[C@@H]7C8=CC(=C(C=C8)O)C9=C(C=C(C=C9O)O)[C@H](NC(=O)[C@H]([C@@H](C1=CC(=C(O4)C=C1)Cl)O)NC7=O)C(=O)O)CC(=O)N)NC(=O)[C@@H](CC(C)C)NC)O)Cl)CO)O)O)(C)N)O",
+   "expect": "refused",
+   "reason": "It has 101 heavy atoms; the generator stops at 100 so the page stays responsive (PubChem's own 3D limit is 50)."
+  }
+ ]
+}

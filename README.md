@@ -27,11 +27,16 @@ Then open the address it prints: `http://127.0.0.1:8765/`. The server only liste
 The lab tries these in order and stops at the first that fits:
 
 1. **An element.** An exact symbol (`Fe`, `Co`), an element name (`iron`) or an atomic number (`26`). Symbols are case sensitive: `Co` is cobalt, `CO` is carbon monoxide.
-2. **A composition.** Anything that compiles as a formula: `C2H6O`, `CH3OCH3`, `Ca(OH)2`, `CuSO4·5H2O`, subscript digits too. A hydrate dot may be typed as `·`, `.`, `*` or `•`. A number in front (`2H2O`) is a count of molecules: one is drawn and the page says so. A formula typed in lower case (`h2o`) gets an offer to show `H2O`. `D` and `T` are not element symbols: type `heavy water` instead. The lab adds up the atoms, writes them in Hill order and gathers every molecule with that composition: the built-in crystals and compounds first, then PubChem's formula search. The first match that can be drawn is shown; all of them sit in a strip above the viewer. PubChem's names are written in the same plain lower case as the built-in ones (`dimethyl ether`, `D-glucose`, `iron(III) oxide`). A drawing whose atoms differ from the composition is never shown: the page says so instead. If a word made only of letters compiles but matches nothing (`BaCoN`), it is tried as a name next.
-3. **A crystal** by name (`table salt`, `magnesium oxide`).
-4. **A built-in compound** (`water`, `caffeine`).
-5. **An earlier lookup** kept in this browser.
-6. **A name on PubChem.** The lab asks PubChem for the compound's 3D shape. If PubChem has none, it uses the flat drawing.
+2. **SMILES** (0.5.0). Text that is plainly SMILES is generated in the browser (below). The rule, in `src/smiles.js`:
+   - text that is not valid SMILES syntax is a formula or a name;
+   - text that is plainly SMILES has a bond sign (`=`, `#`, `/`, `\`), `@`, a ring number, brackets or parentheses, a dot between pieces, an aromatic atom (`c1ccccc1`), or the same atom twice in a row (`CCO`: formulas count atoms with numbers, they do not repeat a symbol);
+   - anything else that is valid SMILES (`CO`, `NO`, `CN`, `OCO`) is also a formula, and is read as a formula first: the message says so and offers **Read … as SMILES**; after that, it offers **Read … as a formula** back;
+   - letters with a lower-case letter in them (other than `Cl` and `Br`) are a name, never SMILES (`bob`, `noon`). Element symbols and names come before all of this (`C` is carbon, `Co` cobalt).
+3. **A composition.** Anything that compiles as a formula: `C2H6O`, `CH3OCH3`, `Ca(OH)2`, `CuSO4·5H2O`, subscript digits too. A hydrate dot may be typed as `·`, `.`, `*` or `•`. A number in front (`2H2O`) is a count of molecules: one is drawn and the page says so. A formula typed in lower case (`h2o`) gets an offer to show `H2O`. `D` and `T` are not element symbols: type `heavy water` instead. The lab adds up the atoms, writes them in Hill order and gathers every molecule with that composition: the built-in crystals and compounds first, then PubChem's formula search. The first match that can be drawn is shown; all of them sit in a strip above the viewer. PubChem's names are written in the same plain lower case as the built-in ones (`dimethyl ether`, `D-glucose`, `iron(III) oxide`). A drawing whose atoms differ from the composition is never shown: the page says so instead. If a word made only of letters compiles but matches nothing (`BaCoN`), it is tried as a name next.
+4. **A crystal** by name (`table salt`, `magnesium oxide`).
+5. **A built-in compound** (`water`, `caffeine`).
+6. **An earlier lookup** kept in this browser.
+7. **A name on PubChem.** The lab asks PubChem for the compound's 3D shape. If PubChem has none, it uses the flat drawing.
 
 If PubChem does not answer within 15 seconds, or says it is busy, the lab asks up to twice more before it says PubChem could not be reached. An answer that cannot be used (a drawing with no atoms, an unknown element, a bond to an atom that is not there) is never shown or kept, and the message says so.
 
@@ -44,6 +49,25 @@ A formula that does not compile gets a plain message that says where it went wro
 - **Molecules and crystals.** Compounds in ball and stick or space filling, with labels if you want them. Salts with lattice data are drawn as an ion crystal with each ion at its own size (Shannon's ionic radii). Quartz and graphite are drawn from their published cells.
 
 Drag to turn. To zoom, scroll while the picture has focus or hold Ctrl and scroll; on a touch screen two fingers turn and pinch, and one finger scrolls the page (true from 0.4.0: before it, three.js's controls blocked one-finger scrolling over the picture).
+
+## Shapes generated in the browser (0.5.0)
+
+A SMILES, or **Generate here** on a PubChem 3D shape, makes a 3D shape in your browser, in a background thread, with OpenChemLib 9.26.0: its conformer generator builds one conformer (seeded, so the same SMILES and seed give the same coordinates), then the MMFF94s force field minimises it. **Generate here** reads the PubChem shape's structure (its stereo from the coordinates), generates the same molecule and shows the heavy-atom RMSD to PubChem's shape: the best rotation (Kabsch, by Horn's quaternion method, never a reflection), with equivalent atoms allowed to swap. Nothing is sent anywhere.
+
+Every structure has a card, **How this shape was made**: the source, the method and its version, the force field, whether minimisation converged and its final energy, the seed, the stereo, the geometry check, and in so many words: in vacuo, one conformer, not a global minimum search. A link carries the SMILES and the seed; the citation names OpenChemLib, MMFF94s and both.
+
+What it does not do, and what it refuses rather than guess:
+
+- **One conformer, in vacuo.** No solvent, no search for the lowest-energy shape, no ensemble. A flexible molecule has many shapes; this is one.
+- **Elements:** H, C, N, O, F, Si, P, S, Cl, Br and I only, the elements MMFF94 is made for. Metals, salts and boron are refused, with the reason.
+- **One piece.** Separate pieces (`CCO.O`, `[Na+].[Cl-]`) are refused: one conformer cannot say where they sit relative to each other. Radicals are refused (MMFF94 has no parameters for them), and so are atoms MMFF94 cannot type (`O=O`).
+- **At most 100 heavy atoms,** so the page stays responsive (PubChem itself computes 3D shapes only up to 50). A new request cancels one still running.
+- **Stereo:** R/S and E/Z are read back from the 3D coordinates and compared with the SMILES; a mismatch is refused. A stereocentre or double bond the SMILES leaves open is drawn one way, and the page says which.
+- **The force field's own gaps.** OpenChemLib 9.26.0 typed carbon dioxide's oxygens as carboxylate oxygens, so MMFF94s drew its C=O at 1.405 Å (experiment 1.162). Molecule Lab patches that one line of OpenChemLib (patch OCL-1, `vendor/openchemlib/PATCHES.md`; BUG-106), and CO2 is now drawn at 1.163 Å. MMFF94 itself has no parameters for the bonds in CS2, SO2, N2 and cyanogen's central C–C, and its fallback rule treats them as single bonds, so they still come out 0.16 to 0.36 Å too long. Every bond between heavy atoms that minimisation moves more than 0.15 Å from the generator's own starting length is refused, naming the bond and both lengths. Two strained cages (bicyclo[1.1.1]pentane, tetrahedrane) are refused by the same check.
+- **The geometry check,** with Friedrich and others' limits (J. Chem. Inf. Model. 2017): a bond more than 0.2 Å from its ideal, an angle more than 12° from its ideal (16° at O, S and P), an aromatic ring more than 20° out of plane, or atoms four or more bonds apart overlapping by more than 30% of their van der Waals radii (Bondi's) refuses the shape. Ideal bonds are sums of Pyykkö's covalent radii (aromatic: the mean of single and double). Ideal angles are VSEPR's (109.47°, 120°, 180°), with our own additions, stated here because VSEPR has no number for them: the angle inside a ring of 3, 4 or 5 atoms is the ring's own (60°, 90°, 108°), and the other angles at such an atom are not checked (cubane's H–C–C is 125° by geometry alone); at an sp2 atom the angles outside its rings share what the ring leaves of 360° (furan's H–C–C, 126°); at an atom shared by two small rings only 3- and 4-ring angles are checked; divalent sulfur and trivalent phosphorus with lone pairs use 95.5°, the middle of their measured 92° to 99° (CCCBDB: H2S 92.1°, PH3 93.3°, thiophene 92.2°, dimethyl sulfide 98.9°); a nitrogen with three neighbours next to a double or aromatic bond is planar; a hydrogen on N or O close to N, O or F is a hydrogen bond, not a clash.
+- **Known false refusals** in the fixed set (`tools/reference/generator-set.json`): metformin (an NH angle 15° from planar, as MMFF94s draws it) and the glycine zwitterion (its carboxylate's O–C–O, 133°). They are refused, not drawn wrong.
+
+The gates: `tools/check_generator.mjs` compares water, ammonia, methane, ethanol and carbon dioxide with CCCBDB's experimental geometries (0.05 Å and 3°), runs the 126 fixed SMILES (108 drawn, 18 refused, each with its locked reason), and generates each drawn one twice to prove the same seed gives the same coordinates. `tools/vendor_openchemlib.sh PACKAGE_DIR` rebuilds the patched OpenChemLib from the npm package and compares it byte for byte.
 
 ## What a picture is, and how to share it
 
@@ -87,6 +111,7 @@ The full statement is `privacy.html` (from `PRIVACY.md`). In short:
 - A lookup sends PubChem, the open chemistry database of the US National Institutes of Health, the typed name or formula, or a record's number, and then asks for that record's title, IUPAC name and InChIKey. Like any web request it also shows PubChem your IP address and this site's address (the `Origin` header); the page sends no `Referer`. With Built-in only on, nothing is sent to PubChem; the site's own server still serves the page, and a PubChem, COD or GitHub link you open is a visit to that site.
 - Lookups are kept in this browser's IndexedDB, so they open offline next time. "Forget all" removes them, compounds and formula searches alike. The offline copy of the lab is in the browser's Cache Storage. The address shows what is on screen, so each lookup is also in the browser's history, which "Forget all" does not clear.
 - What the browser keeps belongs to the site's origin: on a host shared with other pages (a GitHub Pages project page), those pages can read it too.
+- A SMILES or **Generate here** is worked out in your browser (a Web Worker running the site's own OpenChemLib); nothing about it is sent anywhere.
 - The page's security policy allows connections only to its own site and to PubChem.
 
 ## For developers
@@ -97,12 +122,13 @@ Run every gate, in order, with one summary line at the end:
 tools/gates.sh
 ```
 
-It runs the unit tests, the offline rebuild (run in a copy of the repo, whose `data/` must come out byte-identical to this one's; the working tree is never written), the checksums of the vendored three.js and axe-core, a search for local paths, the docs check, the full layout check, a smoke run in Firefox and in WebKit, both injected-defect runs and the mutation gate.
+It runs the unit tests, the offline rebuild (run in a copy of the repo, whose `data/` must come out byte-identical to this one's; the working tree is never written), the checksums of the vendored three.js and axe-core, a search for local paths, the docs check, the generator gate, the full layout check, a smoke run in Firefox and in WebKit, both injected-defect runs and the mutation gate.
 
 The docs check compares a listed set of facts with the code and the data, and fails on any that differ, printing the file and the value to write: the counts the current documents state (page states, unit tests, mutants, elements, salts, PubChem 3D records), every PubChem request shape against the privacy and credits pages, the storage keys and database names against the privacy page, the security policy's connection hosts and the no-referrer line, the version in every file that names it, relative links and the commands below. Its docstring lists exactly what it compares; any other sentence is not checked. It also fails if a statement page or `docs/GEOMETRY-CHECK.md` is not what its script writes:
 
 ```sh
 python3 tools/check_docs.py
+node tools/check_generator.mjs          # the generator: reference geometries, the fixed SMILES, same seed same coordinates
 python3 tools/build_pages.py           # credits.html, privacy.html and accessibility.html from their Markdown
 python3 tools/geometry_check.py --check
 ``` The sections below run them one at a time.
@@ -116,7 +142,7 @@ python3 tools/build_data.py --offline  # rebuilds from tools/cache/ only, no net
 
 `tools/cache/MANIFEST.json` lists every cached file with its source URL, its sha256 and the day it was retrieved. The build stops if a cached file no longer matches its sha256, and stamps `data/*.json` with the latest retrieval day of the files it read, so an offline rebuild gives the same bytes on any day and in any time zone.
 
-Run the unit tests (83 unit tests in `tests/`):
+Run the unit tests (102 unit tests in `tests/`):
 
 ```sh
 node --test tests/*.test.mjs
@@ -125,7 +151,7 @@ node --test tests/*.test.mjs
 Run the layout check. It needs Python 3.13 with the versions in `tools/requirements-check.txt` (Playwright and Pillow). It serves the repo itself and answers PubChem requests from `tools/cache/` and constructed stand-ins, so nothing leaves the machine.
 
 ```sh
-python3.13 tools/check_layout.py               # every theme, font and screen size, 129 page states each, plus the statement pages
+python3.13 tools/check_layout.py               # every theme, font and screen size, 143 page states each, plus the statement pages
 python3.13 tools/check_layout.py --jobs 4      # 4 combinations at a time (default: half the CPU count; --jobs 1 is serial)
 python3.13 tools/check_layout.py --quick       # theme font only
 python3.13 tools/check_layout.py --smoke       # one theme, one font, one size: every state in under a minute
@@ -153,7 +179,7 @@ MOL_INJECT_DEFECT=2 python3.13 tools/check_layout.py --quick   # the app's guard
                                                                 # answering copper sulfate with the sodium chloride drawing
 ```
 
-The mutation gate puts small mistakes into a temporary copy of the app, one at a time (a flipped sign, a removed guard, a wrong count; 127 mutants), and runs the unit tests and the smoke check on each. Every mistake must be caught:
+The mutation gate puts small mistakes into a temporary copy of the app, one at a time (a flipped sign, a removed guard, a wrong count; 141 mutants), and runs the unit tests and the smoke check on each. Every mistake must be caught:
 
 ```sh
 python3.13 tools/mutants.py            # --jobs N runs N mutants at once, each in its own copy
@@ -173,7 +199,8 @@ A kill is a failed assertion and nothing else: unit tests that end with a failin
 - The composition search offers at most 8 molecules for one composition. It only lists named, neutral compounds and leaves out isotope-labelled records. Mixtures of separate molecules (PubChem lists "cyclopropane--water (1/1)" under C3H8O) are left out whenever a single molecule has the composition. Salts and hydrates, which are several units by nature, are kept.
 - Charges are not supported in formulas. Type the neutral composition.
 - The plain metal crystals from ASE (Ashcroft and Mermin) state no temperature, and some of their cell edges are given to fewer digits than the measurement had (niobium 3.30 Å). The page says where a value comes from.
-- The 3D shapes are computed conformers from PubChem, not measurements. Real molecules bend and vibrate.
+- The 3D shapes are computed conformers from PubChem, or one conformer generated in the browser, not measurements. Real molecules bend and vibrate.
+- The generator refuses CS2, SO2, N2 and cyanogen (MMFF94 has no parameters for their bonds and its fallback makes them single bonds, BUG-106), metformin and the glycine zwitterion (the geometry check), and anything outside its elements, one piece and 100 heavy atoms. The fixed set's results are in `tools/reference/generator-set.json`.
 - The Bohr atom is a model. Real electrons form clouds, and the nucleus is drawn far too big.
 
 ## Licence

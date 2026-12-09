@@ -1,5 +1,6 @@
 // What a shared link carries, and the words that go with a picture: the citation and the caption under a saved picture.
 // Pure functions (no page, no network), so tests/share.test.mjs checks them under node.
+import { SEED_DEFAULT, validSeed } from './smiles.js';
 
 /** The project's address; the citation names it beside the page's own address. */
 export const REPO = 'https://github.com/Joona-t/lovespark-molecule-lab';
@@ -7,6 +8,10 @@ export const REPO = 'https://github.com/Joona-t/lovespark-molecule-lab';
 export const PUBCHEM_PAPER = 'Kim S, Chen J, Cheng T, et al. PubChem 2025 update. Nucleic Acids Res. 2025;53(D1):D1516-D1525. doi:10.1093/nar/gkae1059';
 /** The paper behind PubChem's computed 3D shapes. */
 export const PUBCHEM3D_PAPER = 'Bolton EE, Chen J, Kim S, et al. PubChem3D: A new resource for scientists. J Cheminform. 2011;3(1):32. doi:10.1186/1758-2946-3-32';
+/** The force field the generator minimises with (0.5.0). Cited from its bibliographic record; the paper itself is paywalled and was not read. */
+export const MMFF94S_PAPER = 'Halgren TA. MMFF VI. MMFF94s option for energy minimization studies. J Comput Chem. 1999;20(7):720-729.';
+/** The library that generates and minimises the shape in the browser. */
+export const OPENCHEMLIB = 'https://github.com/cheminfo/openchemlib-js';
 /** The COD's own paper (research/sources/cod-nar2012.txt, its PubMed Central page). */
 export const COD_PAPER = 'Gražulis S, et al. Crystallography Open Database (COD): an open-access collection of crystal structures and platform for world-wide collaboration. Nucleic Acids Res. 2012;40(Database issue):D420-D427. doi:10.1093/nar/gkr900';
 export const CELLS_MAX = 3;
@@ -19,12 +24,14 @@ export const NAME_MAX = 400;
  * exactly that record), s=fill (space filling), l=names or l=numbers (labels), b (block size of a crystal, 2 or 3).
  * The defaults (ball and stick, no labels, 1 cell) are left out, so a plain link stays short.
  */
-export function encodeView({ e, v, f, n, c, cid, style, labels, cells } = {}) {
+export function encodeView({ e, v, f, n, c, cid, smi, seed, style, labels, cells } = {}) {
   const h = new URLSearchParams();
-  if (e != null) { h.set('e', e); h.set('v', v === 'form' ? 'form' : 'atom'); }
+  // smi + seed: a shape generated in the browser (0.5.0); the seed is always written, so the link draws the same coordinates
+  if (smi != null) { h.set('smi', smi); h.set('seed', String(validSeed(String(seed)) ?? SEED_DEFAULT)); }
+  else if (e != null) { h.set('e', e); h.set('v', v === 'form' ? 'form' : 'atom'); }
   else if (f != null) { h.set('f', f); if (n != null) h.set('n', n); }
   else if (c != null) h.set('c', c);
-  if (cid != null && e == null) h.set('cid', String(cid));
+  if (cid != null && e == null && smi == null) h.set('cid', String(cid));
   if (style === 'fill') h.set('s', 'fill');
   if (labels === 'names' || labels === 'numbers') h.set('l', labels);
   if (cells > 1 && cells <= CELLS_MAX) h.set('b', String(cells));
@@ -40,13 +47,14 @@ export function decodeView(hash) {
   let tooLong = false;
   const short = k => { const v = h.get(k); if (v != null && v.length > NAME_MAX) { tooLong = true; return null; } return v; };
   const out = { e: short('e'), v: h.get('v') === 'form' ? 'form' : 'atom', f: short('f'), n: short('n'), c: short('c'), cid: null,
+    smi: short('smi'), seed: validSeed(h.get('seed') ?? '') ?? SEED_DEFAULT,
     style: h.get('s') === 'fill' ? 'fill' : 'ball', labels: ['names', 'numbers'].includes(h.get('l')) ? h.get('l') : null, cells: 1 };
   out.tooLong = tooLong;
   const cid = h.get('cid');
   if (cid != null && /^[1-9]\d{0,11}$/.test(cid)) out.cid = +cid;
   const b = h.get('b');
   if (b != null && /^\d$/.test(b) && +b >= 1 && +b <= CELLS_MAX) out.cells = +b;
-  out.place = out.e != null || out.f != null || out.c != null;
+  out.place = out.e != null || out.f != null || out.c != null || out.smi != null;
   return out;
 }
 
@@ -94,6 +102,7 @@ const when = (date, exact) => (date ? `Retrieved ${exact ? '' : 'on or before '}
  *   kind 'cod'      source (a COD record: cod, authors, year, journal, volume, pages, doi)
  *   kind 'ase'      element and lattice from ASE's reference states
  *   kind 'element'  element data from the PubChem periodic table
+ *   kind 'generated' a shape generated in the browser: gen { smiles, seed, forceField, converged, energy, versions, from? }
  *   kind 'bond'     a two-atom molecule drawn at its measured bond length: bond { value, kind, source, reference, url, retrieved }
  */
 export function citeText(what) {
@@ -111,6 +120,13 @@ export function citeText(what) {
     lines.push(`Crystal structure: ${s.authors} (${s.year}). ${s.journal}${s.volume ? ` ${s.volume}` : ''}${s.pages ? `, ${s.pages}` : ''}.${s.doi ? ` doi:${s.doi}` : ''}`);
     lines.push(`Via the Crystallography Open Database, record ${s.cod}: ${COD_URL(s.cod)}.`);
     lines.push(COD_PAPER);
+  } else if (what.kind === 'generated') {
+    // a shape generated in the browser (0.5.0): how it was made, enough to make it again (the same SMILES and seed)
+    const g = what.gen;
+    lines.push(`3D shape generated in the browser from the SMILES ${g.smiles}: OpenChemLib ${g.versions.openchemlib} conformer generator (seed ${g.seed}), minimised with ${g.forceField} (${g.converged ? 'converged' : 'not converged'}; final energy ${g.energy.toFixed(2)} kcal/mol). One conformer, in vacuo, not a global minimum search.`);
+    if (g.from) lines.push(`Generated from the structure of PubChem compound ${g.from.cid}: ${pubchemRecordURL(g.from.cid, 3)}.`);
+    lines.push(`OpenChemLib: ${OPENCHEMLIB}.`);
+    lines.push(MMFF94S_PAPER);
   } else if (what.kind === 'bond') {
     // a two-atom molecule drawn at its measured bond length (CHEM-1, decision 9): the database it was read from, and the
     // work that database gives as the value's source
