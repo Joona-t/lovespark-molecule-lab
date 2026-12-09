@@ -58,7 +58,7 @@ Every structure has a card, **How this shape was made**: the source, the method 
 
 What it does not do, and what it refuses rather than guess:
 
-- **One conformer, in vacuo.** No solvent, no search for the lowest-energy shape, no ensemble. A flexible molecule has many shapes; this is one.
+- **One conformer, in vacuo.** No solvent and no search for the lowest-energy shape. A flexible molecule has many shapes; this is one (**Make conformers**, below, gives a sampled set).
 - **Elements:** H, C, N, O, F, Si, P, S, Cl, Br and I only, the elements MMFF94 is made for. Metals, salts and boron are refused, with the reason.
 - **One piece.** Separate pieces (`CCO.O`, `[Na+].[Cl-]`) are refused: one conformer cannot say where they sit relative to each other. Radicals are refused (MMFF94 has no parameters for them), and so are atoms MMFF94 cannot type (`O=O`).
 - **At most 100 heavy atoms,** so the page stays responsive (PubChem itself computes 3D shapes only up to 50). A new request cancels one still running.
@@ -67,7 +67,28 @@ What it does not do, and what it refuses rather than guess:
 - **The geometry check,** with Friedrich and others' limits (J. Chem. Inf. Model. 2017): a bond more than 0.2 Å from its ideal, an angle more than 12° from its ideal (16° at O, S and P), an aromatic ring more than 20° out of plane, or atoms four or more bonds apart overlapping by more than 30% of their van der Waals radii (Bondi's) refuses the shape. Ideal bonds are sums of Pyykkö's covalent radii (aromatic: the mean of single and double). Ideal angles are VSEPR's (109.47°, 120°, 180°), with our own additions, stated here because VSEPR has no number for them: the angle inside a ring of 3, 4 or 5 atoms is the ring's own (60°, 90°, 108°), and the other angles at such an atom are not checked (cubane's H–C–C is 125° by geometry alone); at an sp2 atom the angles outside its rings share what the ring leaves of 360° (furan's H–C–C, 126°); at an atom shared by two small rings only 3- and 4-ring angles are checked; divalent sulfur and trivalent phosphorus with lone pairs use 95.5°, the middle of their measured 92° to 99° (CCCBDB: H2S 92.1°, PH3 93.3°, thiophene 92.2°, dimethyl sulfide 98.9°); a nitrogen with three neighbours next to a double or aromatic bond is planar; a hydrogen on N or O close to N, O or F is a hydrogen bond, not a clash.
 - **Known false refusals** in the fixed set (`tools/reference/generator-set.json`): metformin (an NH angle 15° from planar, as MMFF94s draws it) and the glycine zwitterion (its carboxylate's O–C–O, 133°). They are refused, not drawn wrong.
 
-The gates: `tools/check_generator.mjs` compares water, ammonia, methane, ethanol and carbon dioxide with CCCBDB's experimental geometries (0.05 Å and 3°), runs the 126 fixed SMILES (108 drawn, 18 refused, each with its locked reason), and generates each drawn one twice to prove the same seed gives the same coordinates. `tools/vendor_openchemlib.sh PACKAGE_DIR` rebuilds the patched OpenChemLib from the npm package and compares it byte for byte.
+The gates: `tools/check_generator.mjs` compares water, ammonia, methane, ethanol and carbon dioxide with CCCBDB's experimental geometries (0.05 Å and 3°), runs the 126 fixed SMILES (108 drawn, 18 refused, each with its locked reason), and generates each drawn one twice to prove the same seed gives the same coordinates. Its fourth part (0.6.0) makes conformer ensembles of butane, cyclohexane, hexane, propanol, L-alanine and methylcyclohexane twice each and fails unless the same seed gives the same ensemble, the energies are sorted, no two kept conformers are within 0.1 Å of each other (measured again by the gate, against its own stated cutoff), butane's lowest is anti and cyclohexane's lowest is a chair. `tools/vendor_openchemlib.sh PACKAGE_DIR` rebuilds the patched OpenChemLib from the npm package and compares it byte for byte.
+
+## Conformers, measuring, and files in and out (0.6.0)
+
+**Conformers.** On a generated shape, **Make conformers** asks OpenChemLib's conformer generator for 1 to 50 conformers (10 by default), seeded with the shape's seed: likely torsion sets first, then random ones. Each is minimised with MMFF94s and checked as a single shape is (atom typing, the bond cross-check, stereo, the geometry check); one that fails is dropped and counted. Duplicates are removed: a conformer within 0.1 Å heavy-atom RMSD of a lower one (best rotation, the molecule's own symmetries allowed to swap atoms; never a reflection, so mirror-image conformers such as butane's two gauche forms are both kept) is the same shape. Measured on the generator's own output, duplicates came out at 0.000 Å and distinct conformers at 0.459 Å or more, so the cutoff sits well inside the gap. The list gives each conformer's energy relative to the lowest kept (kcal/mol), its energy and whether minimisation converged; **Previous**, **Next** and the menu step through them, and each has its own link (`#smi=…&seed=…&conf=10&k=2`) that makes the same ensemble again and opens that conformer. The card says how many were requested, made, dropped, removed as duplicates and kept, the cutoff, and "a stochastic sample, not an exhaustive search". It runs in the worker; **Stop** cancels it.
+
+**Dihedral angles.** **Bonds and angles** has a third table: every proper torsion A–B–C–D over each bond B–C, heavy atoms only unless the box asks for hydrogens too. The sign is IUPAC's: looking along B to C, positive when the near bond turns clockwise to cover the far one, −180° to 180° (`tests/structures.test.mjs` checks it analytically, ethane staggered at 60° and 180°, butane anti at 180°, cyclohexane's chair at ±55°).
+
+**Measuring between atoms.** Click 2, 3 or 4 atoms on the picture (a press that does not drag), or type their names as **Numbers** shows them (`C1 C2 C3 C4`, any case) and press Enter: 2 give a distance, 3 an angle, 4 a dihedral. The result is written under the box and said by the page's status line; picked atoms get a halo. A name that is not there is said, with an example.
+
+**Opening a file.** **Open a structure file**, or drop one on the picture: MOL and SDF (V2000 and V3000, the first record), XYZ (bonds perceived from covalent radii, and said so) or PDB (small molecules: ATOM, HETATM and CONECT). It is read in the browser and never uploaded. The coordinates are drawn as given; the card says "Imported file NAME, coordinates as given, not minimised", the geometry check runs and its verdict is shown (the file is not refused for it), and R/S and E/Z are read from the coordinates. **Minimise with MMFF94s** makes a new structure, labelled as minimised; the file's own coordinates stay as they were. A file that cannot be read is refused with its line number and reason; a protein over 10,000 atoms is pointed to Mol*. A link cannot carry a file, and Copy link says so.
+
+**Saving files.** **Export** (beside the share buttons) saves SDF, MOL, XYZ or PDB, and input files for ORCA, Gaussian, Psi4 and NWChem, each with a comment naming the source, method, energy, Molecule Lab version and date. The quantum-chemistry inputs carry the charge and the multiplicity computed from the structure (asked for when a radical, an odd electron count or a transition metal leaves it open) and a method line, B3LYP/def2-SVP geometry optimisation, marked in the file as a common default to edit, not chosen for anyone's problem. **Save PNG** draws the picture at 1×, 2× or 4× its size on screen or at a width in pixels, optionally on a transparent background, with the labels as shown and the provenance in the PNG's text. `docs/EXPORT-FORMATS.md` gives each format's syntax with the manual pages it follows.
+
+What these do not do:
+
+- **Conformers are a sample.** A conformation the generator did not reach is not listed; nothing guarantees the global minimum. All in vacuo, MMFF94s only.
+- **Exports choose no method.** No solvent, dispersion, frequencies, memory or processor settings; the inputs are checked against the manuals' syntax, not run in the programs.
+- **Multiplicity is not detected** for an even-electron molecule whose ground state is not a singlet (O2 is a triplet): choose it in the menu.
+- **XYZ** has no bonds or charges: stereo is not perceived and minimising is not offered for it. **PDB** holds 3 decimals, so its round trip is within 5e-4 Å, not 1e-4 Å (MOL, SDF and XYZ are within 1e-4 Å).
+- **No structure file** for a crystal, an atom, a gas or a flat drawing; the page says why and offers the PNG.
+- **Imported files** are not kept in the browser and have no link.
 
 ## What a picture is, and how to share it
 
@@ -112,6 +133,7 @@ The full statement is `privacy.html` (from `PRIVACY.md`). In short:
 - Lookups are kept in this browser's IndexedDB, so they open offline next time. "Forget all" removes them, compounds and formula searches alike. The offline copy of the lab is in the browser's Cache Storage. The address shows what is on screen, so each lookup is also in the browser's history, which "Forget all" does not clear.
 - What the browser keeps belongs to the site's origin: on a host shared with other pages (a GitHub Pages project page), those pages can read it too.
 - A SMILES or **Generate here** is worked out in your browser (a Web Worker running the site's own OpenChemLib); nothing about it is sent anywhere.
+- A file you open is read in your browser and never uploaded; conformers, minimising and every file you save are made in your browser too.
 - The page's security policy allows connections only to its own site and to PubChem.
 
 ## For developers
@@ -128,7 +150,8 @@ The docs check compares a listed set of facts with the code and the data, and fa
 
 ```sh
 python3 tools/check_docs.py
-node tools/check_generator.mjs          # the generator: reference geometries, the fixed SMILES, same seed same coordinates
+node tools/check_generator.mjs          # the generator: reference geometries, the fixed SMILES, same seed same coordinates, ensembles
+node tools/make_fixtures.mjs            # rewrites tests/fixtures/, the structure files the tests and the layout check open
 python3 tools/build_pages.py           # credits.html, privacy.html and accessibility.html from their Markdown
 python3 tools/geometry_check.py --check
 ``` The sections below run them one at a time.
@@ -142,7 +165,7 @@ python3 tools/build_data.py --offline  # rebuilds from tools/cache/ only, no net
 
 `tools/cache/MANIFEST.json` lists every cached file with its source URL, its sha256 and the day it was retrieved. The build stops if a cached file no longer matches its sha256, and stamps `data/*.json` with the latest retrieval day of the files it read, so an offline rebuild gives the same bytes on any day and in any time zone.
 
-Run the unit tests (102 unit tests in `tests/`):
+Run the unit tests (129 unit tests in `tests/`):
 
 ```sh
 node --test tests/*.test.mjs
@@ -151,7 +174,7 @@ node --test tests/*.test.mjs
 Run the layout check. It needs Python 3.13 with the versions in `tools/requirements-check.txt` (Playwright and Pillow). It serves the repo itself and answers PubChem requests from `tools/cache/` and constructed stand-ins, so nothing leaves the machine.
 
 ```sh
-python3.13 tools/check_layout.py               # every theme, font and screen size, 143 page states each, plus the statement pages
+python3.13 tools/check_layout.py               # every theme, font and screen size, 171 page states each, plus the statement pages
 python3.13 tools/check_layout.py --jobs 4      # 4 combinations at a time (default: half the CPU count; --jobs 1 is serial)
 python3.13 tools/check_layout.py --quick       # theme font only
 python3.13 tools/check_layout.py --smoke       # one theme, one font, one size: every state in under a minute
@@ -179,7 +202,7 @@ MOL_INJECT_DEFECT=2 python3.13 tools/check_layout.py --quick   # the app's guard
                                                                 # answering copper sulfate with the sodium chloride drawing
 ```
 
-The mutation gate puts small mistakes into a temporary copy of the app, one at a time (a flipped sign, a removed guard, a wrong count; 141 mutants), and runs the unit tests and the smoke check on each. Every mistake must be caught:
+The mutation gate puts small mistakes into a temporary copy of the app, one at a time (a flipped sign, a removed guard, a wrong count; 177 mutants), and runs the unit tests and the smoke check on each. Every mistake must be caught:
 
 ```sh
 python3.13 tools/mutants.py            # --jobs N runs N mutants at once, each in its own copy

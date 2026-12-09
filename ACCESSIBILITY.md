@@ -1,6 +1,6 @@
 # Accessibility
 
-Molecule Lab aims to meet the Web Content Accessibility Guidelines (WCAG) 2.2 at level AA. Measured against them, version 0.5.0 **partially conforms**: the criteria the page touches are met in the automated checks below, but it has not yet been tried with real screen readers, by people who use them, or on real phones. The full criterion-by-criterion report is `docs/ACCESSIBILITY-CONFORMANCE.md`.
+Molecule Lab aims to meet the Web Content Accessibility Guidelines (WCAG) 2.2 at level AA. Measured against them, version 0.6.0 **partially conforms**: the criteria the page touches are met in the automated checks below, but it has not yet been tried with real screen readers, by people who use them, or on real phones. The full criterion-by-criterion report is `docs/ACCESSIBILITY-CONFORMANCE.md`.
 
 ## What is built in
 

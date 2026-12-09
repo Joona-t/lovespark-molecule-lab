@@ -84,6 +84,24 @@ Change-set E, planned by Claude (Fable), implemented by an Opus subagent on the 
 - **Proof the new checks fail on real defects:** the docs check failed 12 facts on the tree before the worker files were in sw.js and the statement pages had `worker-src` (each fixed after); the unit tests failed on BUG-107, the layout check on BUG-108 and the fixed set on BUG-110 to BUG-112 before their fixes, and the mutation gate's baseline failed on BUG-109 (the print sheet). The mutants' kills are in the verification below.
 - **Open, for the planner:** carbon dioxide fails the reference gate, because the generator refuses it (BUG-106). The threshold was not loosened and the molecule was not taken out of the reference set.
 
+### ITER-010 (2026-12-09): 0.6.0, structures for scientists
+
+Change-set F, on the branch `feat/v0.6.0-structures`, implemented by an Opus subagent: conformer ensembles (OpenChemLib's ConformerGenerator, MMFF94s, symmetry-aware duplicate removal at 0.1 Å, chosen from measured gaps: duplicates 0.000 Å, distinct conformers 0.459 Å and more), a dihedral table with IUPAC's sign, measuring between picked atoms (clicks and typed names), opening MOL, SDF (V2000, V3000), XYZ and PDB files, an explicit MMFF94s minimisation of an opened file, saving SDF, MOL, XYZ, PDB and ORCA, Gaussian, Psi4 and NWChem inputs with provenance, and PNG at any size. New module `src/formats.js`. Defects BUG-116 to BUG-122.
+
+- **New gates:** `tests/formats.test.mjs` (18 tests, fuzzing included) and `tests/structures.test.mjs` (9); `tools/check_generator.mjs` part 4; 28 page states and five new step kinds in `tools/check_layout.py` (upload through the file chooser, a drop, clicks on atoms in front, a real download read back by the page's own reader, a real PNG decoded); mutants F59 to F94.
+- **Not done:** listed in the verification below.
+
+## Verification of 0.6.0 (2026-12-09, ITER-010)
+
+Measured on this Mac, by Claude (the implementing agent). Firefox was not run (it cannot start on this Mac).
+
+- **Unit tests:** 129 of 129 (27 new: `tests/formats.test.mjs` 18, `tests/structures.test.mjs` 9). **Docs:** `DOCS OK` (171 states, 129 tests, 177 mutants).
+- **Generator gate:** `GENERATOR OK`, parts 1 to 4. Part 4 before and after, each defect put into a scratch copy: seed ignored (3 FAIL), conformers in the order made (7, butane not anti among them), cutoff 0 (27), highest energy first (11), duplicate check comparing nothing (26), duplicates without symmetry (6), dihedral without its sign (1, cyclohexane not a chair); all exit 1, and `GENERATOR OK` again on the restored copy. **Not caught:** conformers left unminimised (exit 0).
+- **Layout smoke, each theme, `--jobs 4`:** kr-seoul, kr-gingham, kr-holo, kr-neon: `LAYOUT OK: 0 problems in 177 page states` each. The first run failed `reflow-320-wide-font` in all four (BUG-121).
+- **Mutation gate, whole, `--jobs 4`:** `MUTANTS OK: 177 of 177 killed (645 s)`. The runs before it: a stale count on A8 (0.6.0 added six guards of its kind; ERROR, fixed), then `176 of 177, survived: F76` (BUG-122). F59 to F94 are 0.6.0's, one per new rule; 21 are killed by unit tests, 15 by page states.
+- **Not covered:** real screen readers; Firefox; the six new stale-answer guards are mutated together as A8 (killed by `smiles-stale`), not one by one; the exports are checked against the manuals' syntax, not run in ORCA, Gaussian, Psi4 or NWChem; no gate fails when conformers are left unminimised.
+- RSI: about 75 minutes of gate time -> top loss: two whole-gate reruns caused by checks written against containers and counts (BUG-121, BUG-122) -> fix: assert on the named element (caption, `#prov-list`), done; next automation: none needed for counts (the gate already refuses a stale count before its baseline, in under a second, as it did for A8).
+
 ## Verification of BUG-113 to BUG-115 (2026-12-09)
 
 Measured on this Mac, by Claude (the implementing agent).
@@ -983,6 +1001,51 @@ Reported by the planner as "BUG-050"; that number was already taken in this chan
 - **Root cause:** a refusal changes only the message; the picture, title and provenance stay as they were, which is the lab's rule for every failure ("a failure leaves the screen as it was"), but the message did not say so.
 - **Choice:** keep the picture and say so, rather than clear the viewer. The message that gives the refusal now ends "Still showing the previous molecule, OCO." (after Generate here: "Still showing PubChem's shape of nitrogen."), in the same live region, so a screen reader hears it with the refusal. Clearing would throw away the earlier result the person may be comparing against, would differ from every other failure in the lab, and after Generate here would remove the very record being examined; the title above the picture still names OCO, and now the message ties the two together.
 - **Prevention:** `smiles-refused-cs2`, `smiles-refused-metal` and `generate-here-refused` assert the line; mutant F58 removes it.
+### BUG-116: the conformer gate's duplicate check moved with the generator's own cutoff
+
+- **Problem:** part 4 of `tools/check_generator.mjs` checked "no two kept conformers within the cutoff" against `CONFORMER_RMSD`, imported from `src/geometry.js`. With that constant set to 0 (a deliberate defect: every duplicate kept), the gate still printed `GENERATOR OK`.
+- **Root cause:** a check that reads the value it is checking cannot fail when that value is wrong.
+- **Fix:** the gate holds the stated cutoff itself (`DUPLICATE_RMSD = 0.1`, the number the README and the card state), measures every pair again with `heavyRMSD`, and fails if the generator's constant differs. On the same defect it now fails 27 times.
+- **Prevention:** every part-4 check was run against a deliberate defect in a scratch copy before it was counted (verification of 0.6.0 below).
+
+### BUG-117: a planar molecule in a 3D file would have been refused as a flat drawing
+
+- **Problem:** the first reader refused any file whose z coordinates were all 0 as "a flat (2D) drawing". Benzene, formaldehyde or a methyl radical laid in the xy plane of a real 3D file have every z at 0 too.
+- **Root cause:** the absence of z was taken as the sign of a drawing; a molfile says what it is in its own program line (columns 21-22, `2D` or `3D`).
+- **Fix:** a molfile marked `2D` is refused (line 2); any other file with every z at 0 is read and the page says the atoms lie in one plane. Unit test `refusals name the line and the reason`; mutant F69.
+- **Prevention:** the plane case is a unit test.
+
+### BUG-118: an SDF of three records was counted as four
+
+- **Problem:** `parseMolfile` counted the records after the first `$$$$` and added one if anything followed it, so a file of three records said "4 records".
+- **Root cause:** the text after the first terminator, not the last, was tested for a trailing record.
+- **Fix:** the text after the last `$$$$`. Found by the first run of `tests/formats.test.mjs`; mutant F62 removes the count.
+
+### BUG-119: the measurement line was a second live region
+
+- **Problem:** the picked-atom result (`#pick-out`) was written as `role="status" aria-live="polite"`; the a11y unit test ("one live region") failed, 4 against 3.
+- **Root cause:** a new status line added its own live region instead of using the page's one (`#live`, `announce()`).
+- **Fix at the source:** `#pick-out` is plain text, described by the input; the result is said through `announce()`. The test was not changed.
+
+### BUG-120: two quantum-chemistry lines followed memory, not the manuals read
+
+- **Problem:** the first Gaussian writer used `#P` and the Psi4 writer `set reference uks` for open shells. Neither is in the manual pages fetched for `docs/EXPORT-FORMATS.md` (the route page documents "#" as the start of the route; the Psi4 pages show `set reference uhf` for an open-shell atom).
+- **Root cause:** written before the cited pages were reread line by line.
+- **Fix:** `# B3LYP/Def2SVP Opt` and `set reference uhf`, each with its quotation in `docs/EXPORT-FORMATS.md`. That Psi4 runs UHF as unrestricted Kohn-Sham for a DFT method is marked [unverified] there.
+
+### BUG-121: the 320 px table check counted tables instead of naming them
+
+- **Problem:** the first four-theme smoke run of 0.6.0 failed `reflow-320-wide-font` in every theme: "at 320 px both Bonds and angles tables should fit the card". Both tables fit (264 of 264 px, measured); the new dihedral table made three, and `TABLES_FIT` asked for exactly two.
+- **Root cause:** the check identified the bond and angle tables by their count, so any new table broke it. The dihedral table itself is 379 px in OpenDyslexic against a 264 px card: four atom names do not fit, and it scrolls with its visible cue (SCROLL_CUE passes), the lab's design for a wide table since BUG-098.
+- **Fix (stricter, not looser):** `TABLES_FIT` finds the two tables by their captions, requires both to fit, and requires all three tables to be there. Mutants F37 and F46 (the BUG-098 and BUG-105 defects) were run again against the new check.
+
+### BUG-122: the card's "stochastic sample" line was checked where the list also said it
+
+- **Problem:** the whole mutation gate ended `176 of 177 killed, survived: F76`. F76 removes "A stochastic sample, not an exhaustive search" from the provenance card, and `conformers-butane` still passed.
+- **Root cause:** the state looked for the words anywhere in `#prov`, and the conformer list under the card (inside `#prov`) says them too, so the card could lose them unseen.
+- **Fix:** the state asks for the words in the card itself (`#prov-list`) and, separately, in the list (`#conf-list`). F76 is killed (`#prov-list should say 'A stochastic sample, not an exhaustive search'`).
+- **Prevention:** a text the brief requires in one place is asserted on that element, not on a container that holds two copies.
+
 ## Verification (2026-12-04, ITER-004)
 
 All counts below were measured on 2026-12-04, after the last change of round 3.

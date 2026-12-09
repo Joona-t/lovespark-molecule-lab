@@ -1,6 +1,6 @@
 {
   "name": "lovespark-molecule-lab",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "description": "Elements, crystals and molecules in 3D, from PubChem and the Crystallography Open Database: free, open source, collects nothing.",
   "private": true,
   "type": "module",
