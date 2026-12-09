@@ -154,6 +154,7 @@
   "F92": "state:conformers-bad-count",
   "F93": "unit:tests/formats.test.mjs",
   "F94": "state:import-sdf",
+  "F95": "unit:tests/structures.test.mjs",
   "N1": "unit:tests/chem.test.mjs",
   "N10": "state:shared-requests",
   "N11": "state:formula-refused",

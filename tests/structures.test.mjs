@@ -3,7 +3,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { dihedral, torsions, pickedMeasure, dedupeConformers, CONFORMER_RMSD } from '../src/geometry.js';
+import * as OCL from '../vendor/openchemlib/openchemlib.js';
+import { dihedral, torsions, pickedMeasure, dedupeConformers, CONFORMER_RMSD, toMolfile } from '../src/geometry.js';
 import { generate, conformers, register, Refused, CONFORMERS_MAX, CONFORMERS_DEFAULT } from '../src/generate.js';
 import { encodeView, decodeView, citeText, CONF_MAX } from '../src/share.js';
 
@@ -88,4 +89,23 @@ test('conformer link: count and index round-trip with the SMILES and seed; out o
 test('conformer citation: which conformer, of how many, the cutoff, and that it is a sample', () => {
   const lines = citeText({ kind: 'generated', title: 'Butane', address: 'https://x', version: '0.6.0', gen: { smiles: 'CCCC', seed: 42, forceField: 'MMFF94s', converged: true, energy: 1.234, versions: { openchemlib: '9.26.0' }, conf: { index: 2, kept: 3, requested: 10, rel: 0.78, cutoff: 0.1 } } });
   assert.match(lines[1], /conformer 2 of 3 kept from 10 requested/); assert.match(lines[1], /below 0\.1 Å heavy-atom RMSD/); assert.match(lines[1], /stochastic sample, not an exhaustive search/);
+});
+
+// every kept conformer is at an MMFF94s minimum, measured here: its exact coordinates minimised again by a fresh force
+// field converge and drop by less than 1e-3 kcal/mol (0 to 2e-9 on the real code); the shown energy and "converged" agree
+test('every kept conformer is at an MMFF94s minimum (minimised again: converges, drops under 1e-3 kcal/mol)', () => {
+  for (const smiles of ['CCCC', 'CC(C)Cc1ccc(cc1)[C@H](C)C(=O)O']) {
+    const r = conformers({ smiles, seed: 42, count: 10 });
+    r.kept.forEach((k, i) => {
+      const mol = OCL.Molecule.fromMolfile(toMolfile(k.model));
+      k.model.atoms.forEach((a, j) => { assert.equal(mol.getAtomLabel(j), a.el); mol.setAtomX(j, a.x); mol.setAtomY(j, a.y); mol.setAtomZ(j, a.z); });
+      const e0 = new OCL.ForceFieldMMFF94(mol, 'MMFF94s').getTotalEnergy();
+      const rc = new OCL.ForceFieldMMFF94(mol, 'MMFF94s').minimise({ maxIts: 4000 });
+      const drop = e0 - new OCL.ForceFieldMMFF94(mol, 'MMFF94s').getTotalEnergy();
+      assert.equal(rc, 0, `${smiles} conformer ${i + 1}: minimising again did not converge`);
+      assert.ok(drop < 1e-3, `${smiles} conformer ${i + 1}: minimising again lowered the energy by ${drop} kcal/mol`);
+      assert.equal(k.converged, true, `${smiles} conformer ${i + 1}: shown as not converged`);
+      assert.ok(Math.abs(k.energy - e0) <= 1e-6, `${smiles} conformer ${i + 1}: shown at ${k.energy}, its coordinates give ${e0}`);
+    });
+  }
 });

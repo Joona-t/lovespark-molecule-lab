@@ -67,7 +67,7 @@ What it does not do, and what it refuses rather than guess:
 - **The geometry check,** with Friedrich and others' limits (J. Chem. Inf. Model. 2017): a bond more than 0.2 Å from its ideal, an angle more than 12° from its ideal (16° at O, S and P), an aromatic ring more than 20° out of plane, or atoms four or more bonds apart overlapping by more than 30% of their van der Waals radii (Bondi's) refuses the shape. Ideal bonds are sums of Pyykkö's covalent radii (aromatic: the mean of single and double). Ideal angles are VSEPR's (109.47°, 120°, 180°), with our own additions, stated here because VSEPR has no number for them: the angle inside a ring of 3, 4 or 5 atoms is the ring's own (60°, 90°, 108°), and the other angles at such an atom are not checked (cubane's H–C–C is 125° by geometry alone); at an sp2 atom the angles outside its rings share what the ring leaves of 360° (furan's H–C–C, 126°); at an atom shared by two small rings only 3- and 4-ring angles are checked; divalent sulfur and trivalent phosphorus with lone pairs use 95.5°, the middle of their measured 92° to 99° (CCCBDB: H2S 92.1°, PH3 93.3°, thiophene 92.2°, dimethyl sulfide 98.9°); a nitrogen with three neighbours next to a double or aromatic bond is planar; a hydrogen on N or O close to N, O or F is a hydrogen bond, not a clash.
 - **Known false refusals** in the fixed set (`tools/reference/generator-set.json`): metformin (an NH angle 15° from planar, as MMFF94s draws it) and the glycine zwitterion (its carboxylate's O–C–O, 133°). They are refused, not drawn wrong.
 
-The gates: `tools/check_generator.mjs` compares water, ammonia, methane, ethanol and carbon dioxide with CCCBDB's experimental geometries (0.05 Å and 3°), runs the 126 fixed SMILES (108 drawn, 18 refused, each with its locked reason), and generates each drawn one twice to prove the same seed gives the same coordinates. Its fourth part (0.6.0) makes conformer ensembles of butane, cyclohexane, hexane, propanol, L-alanine and methylcyclohexane twice each and fails unless the same seed gives the same ensemble, the energies are sorted, no two kept conformers are within 0.1 Å of each other (measured again by the gate, against its own stated cutoff), butane's lowest is anti and cyclohexane's lowest is a chair. `tools/vendor_openchemlib.sh PACKAGE_DIR` rebuilds the patched OpenChemLib from the npm package and compares it byte for byte.
+The gates: `tools/check_generator.mjs` compares water, ammonia, methane, ethanol and carbon dioxide with CCCBDB's experimental geometries (0.05 Å and 3°), runs the 126 fixed SMILES (108 drawn, 18 refused, each with its locked reason), and generates each drawn one twice to prove the same seed gives the same coordinates. Its fourth part (0.6.0) makes conformer ensembles of butane, cyclohexane, hexane, propanol, L-alanine, methylcyclohexane and ibuprofen (one stereocentre) twice each and fails unless the same seed gives the same ensemble, the energies are sorted, every kept conformer is at an MMFF94s minimum (its coordinates minimised again by a fresh force field converge and drop by less than 0.001 kcal/mol, and the energy and "converged" shown agree with that measurement), no two kept conformers are within 0.1 Å of each other (measured again by the gate, against its own stated cutoff), butane's lowest is anti and cyclohexane's lowest is a chair. `tools/vendor_openchemlib.sh PACKAGE_DIR` rebuilds the patched OpenChemLib from the npm package and compares it byte for byte.
 
 ## Conformers, measuring, and files in and out (0.6.0)
 
@@ -165,7 +165,7 @@ python3 tools/build_data.py --offline  # rebuilds from tools/cache/ only, no net
 
 `tools/cache/MANIFEST.json` lists every cached file with its source URL, its sha256 and the day it was retrieved. The build stops if a cached file no longer matches its sha256, and stamps `data/*.json` with the latest retrieval day of the files it read, so an offline rebuild gives the same bytes on any day and in any time zone.
 
-Run the unit tests (129 unit tests in `tests/`):
+Run the unit tests (130 unit tests in `tests/`):
 
 ```sh
 node --test tests/*.test.mjs
@@ -202,7 +202,7 @@ MOL_INJECT_DEFECT=2 python3.13 tools/check_layout.py --quick   # the app's guard
                                                                 # answering copper sulfate with the sodium chloride drawing
 ```
 
-The mutation gate puts small mistakes into a temporary copy of the app, one at a time (a flipped sign, a removed guard, a wrong count; 177 mutants), and runs the unit tests and the smoke check on each. Every mistake must be caught:
+The mutation gate puts small mistakes into a temporary copy of the app, one at a time (a flipped sign, a removed guard, a wrong count; 178 mutants), and runs the unit tests and the smoke check on each. Every mistake must be caught:
 
 ```sh
 python3.13 tools/mutants.py            # --jobs N runs N mutants at once, each in its own copy

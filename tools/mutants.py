@@ -231,6 +231,7 @@ MUTANTS = [
     ("F92", "src/app.js", "if (!(Number.isInteger(count) && count >= 1 && count <= CONF_MAX)) {", "if (!(Number.isInteger(count) && count <= CONF_MAX)) {", 1, "a count of 0 conformers is sent to the generator (conformers-bad-count)"),
     ("F93", "src/formats.js", "    if (!(order >= 1 && order <= 4)) throw new FormatError(n, `bond ${i + 1} has type", "    if (!(order >= 1 && order <= 8)) throw new FormatError(n, `bond ${i + 1} has type", 1, "a V2000 query bond (type 8) read as a bond (unit test)"),
     ("F94", "src/app.js", "  if (m.imp) return [document.createTextNode(`3D shape: the file ${m.imp.name}, opened in this browser (nothing was uploaded)", "  if (m.imp) return [document.createTextNode(`3D shape: the file ${m.imp.name}", 1, "the source line does not say the file stayed in the browser (import-sdf)"),
+    ("F95", "src/generate.js", "let rc = ff.minimise({ maxIts: maxIters }), attempts = 1;", "let rc = what === 'conformer' ? 0 : ff.minimise({ maxIts: maxIters }), attempts = 1;", 1, "conformers kept without MMFF94s minimisation and shown as converged (unit test; generator gate part 4)"),
     ("B15", "tools/crystal.py", "math.sqrt(3) / 2 * a * a * a * c_over_a", "a * a * a * c_over_a", 1, "hcp cell volume wrong: the density assertion must stop the build"),
     ("B16", "tools/build_data.py", "row = min(rows, key=lambda r: (abs(ROMAN[r[\"cn\"]] - want), ROMAN[r[\"cn\"]]))", "row = rows[0]", 1, "ionic radius for the wrong coordination number"),
 ]

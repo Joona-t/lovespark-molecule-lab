@@ -86,7 +86,7 @@ Change-set E, planned by Claude (Fable), implemented by an Opus subagent on the 
 
 ### ITER-010 (2026-12-09): 0.6.0, structures for scientists
 
-Change-set F, on the branch `feat/v0.6.0-structures`, implemented by an Opus subagent: conformer ensembles (OpenChemLib's ConformerGenerator, MMFF94s, symmetry-aware duplicate removal at 0.1 Å, chosen from measured gaps: duplicates 0.000 Å, distinct conformers 0.459 Å and more), a dihedral table with IUPAC's sign, measuring between picked atoms (clicks and typed names), opening MOL, SDF (V2000, V3000), XYZ and PDB files, an explicit MMFF94s minimisation of an opened file, saving SDF, MOL, XYZ, PDB and ORCA, Gaussian, Psi4 and NWChem inputs with provenance, and PNG at any size. New module `src/formats.js`. Defects BUG-116 to BUG-122.
+Change-set F, on the branch `feat/v0.6.0-structures`, implemented by an Opus subagent: conformer ensembles (OpenChemLib's ConformerGenerator, MMFF94s, symmetry-aware duplicate removal at 0.1 Å, chosen from measured gaps: duplicates 0.000 Å, distinct conformers 0.459 Å and more), a dihedral table with IUPAC's sign, measuring between picked atoms (clicks and typed names), opening MOL, SDF (V2000, V3000), XYZ and PDB files, an explicit MMFF94s minimisation of an opened file, saving SDF, MOL, XYZ, PDB and ORCA, Gaussian, Psi4 and NWChem inputs with provenance, and PNG at any size. New module `src/formats.js`. Defects BUG-116 to BUG-123.
 
 - **New gates:** `tests/formats.test.mjs` (18 tests, fuzzing included) and `tests/structures.test.mjs` (9); `tools/check_generator.mjs` part 4; 28 page states and five new step kinds in `tools/check_layout.py` (upload through the file chooser, a drop, clicks on atoms in front, a real download read back by the page's own reader, a real PNG decoded); mutants F59 to F94.
 - **Not done:** listed in the verification below.
@@ -95,11 +95,11 @@ Change-set F, on the branch `feat/v0.6.0-structures`, implemented by an Opus sub
 
 Measured on this Mac, by Claude (the implementing agent). Firefox was not run (it cannot start on this Mac).
 
-- **Unit tests:** 129 of 129 (27 new: `tests/formats.test.mjs` 18, `tests/structures.test.mjs` 9). **Docs:** `DOCS OK` (171 states, 129 tests, 177 mutants).
-- **Generator gate:** `GENERATOR OK`, parts 1 to 4. Part 4 before and after, each defect put into a scratch copy: seed ignored (3 FAIL), conformers in the order made (7, butane not anti among them), cutoff 0 (27), highest energy first (11), duplicate check comparing nothing (26), duplicates without symmetry (6), dihedral without its sign (1, cyclohexane not a chair); all exit 1, and `GENERATOR OK` again on the restored copy. **Not caught:** conformers left unminimised (exit 0).
+- **Unit tests:** 130 of 130 (28 new: `tests/formats.test.mjs` 18, `tests/structures.test.mjs` 10). **Docs:** `DOCS OK` (171 states, 130 tests, 178 mutants).
+- **Generator gate:** `GENERATOR OK`, parts 1 to 4. Part 4 before and after, each defect put into a scratch copy: seed ignored (3 FAIL), conformers in the order made (7, butane not anti among them), cutoff 0 (27), highest energy first (11), duplicate check comparing nothing (26), duplicates without symmetry (6), dihedral without its sign (1, cyclohexane not a chair); all exit 1, and `GENERATOR OK` again on the restored copy. Conformers left unminimised were not caught at first (exit 0); BUG-123 closed it (54 and 27 FAIL lines).
 - **Layout smoke, each theme, `--jobs 4`:** kr-seoul, kr-gingham, kr-holo, kr-neon: `LAYOUT OK: 0 problems in 177 page states` each. The first run failed `reflow-320-wide-font` in all four (BUG-121).
-- **Mutation gate, whole, `--jobs 4`:** `MUTANTS OK: 177 of 177 killed (645 s)`. The runs before it: a stale count on A8 (0.6.0 added six guards of its kind; ERROR, fixed), then `176 of 177, survived: F76` (BUG-122). F59 to F94 are 0.6.0's, one per new rule; 21 are killed by unit tests, 15 by page states.
-- **Not covered:** real screen readers; Firefox; the six new stale-answer guards are mutated together as A8 (killed by `smiles-stale`), not one by one; the exports are checked against the manuals' syntax, not run in ORCA, Gaussian, Psi4 or NWChem; no gate fails when conformers are left unminimised.
+- **Mutation gate, whole, `--jobs 4`:** `MUTANTS OK: 177 of 177 killed (645 s)`; after BUG-123, `MUTANTS OK: 178 of 178 killed (556 s)`, F95 killed by the unit tests. The runs before it: a stale count on A8 (0.6.0 added six guards of its kind; ERROR, fixed), then `176 of 177, survived: F76` (BUG-122). F59 to F94 are 0.6.0's, one per new rule; 21 are killed by unit tests, 15 by page states.
+- **Not covered:** real screen readers; Firefox; the six new stale-answer guards are mutated together as A8 (killed by `smiles-stale`), not one by one; the exports are checked against the manuals' syntax, not run in ORCA, Gaussian, Psi4 or NWChem; the four smoke runs were not repeated after BUG-123 (no page code changed: `src/generate.js` is untouched, only tests and the gate).
 - RSI: about 75 minutes of gate time -> top loss: two whole-gate reruns caused by checks written against containers and counts (BUG-121, BUG-122) -> fix: assert on the named element (caption, `#prov-list`), done; next automation: none needed for counts (the gate already refuses a stale count before its baseline, in under a second, as it did for A8).
 
 ## Verification of BUG-113 to BUG-115 (2026-12-09)
@@ -1045,6 +1045,13 @@ Reported by the planner as "BUG-050"; that number was already taken in this chan
 - **Root cause:** the state looked for the words anywhere in `#prov`, and the conformer list under the card (inside `#prov`) says them too, so the card could lose them unseen.
 - **Fix:** the state asks for the words in the card itself (`#prov-list`) and, separately, in the list (`#conf-list`). F76 is killed (`#prov-list should say 'A stochastic sample, not an exhaustive search'`).
 - **Prevention:** a text the brief requires in one place is asserted on that element, not on a container that holds two copies.
+
+### BUG-123: no gate failed when conformers were left unminimised
+
+- **Problem:** the brief requires every kept conformer to be minimised with MMFF94s. With minimisation skipped for conformers (a deliberate defect in a scratch copy), `tools/check_generator.mjs` part 4 still printed `GENERATOR OK` (exit 0), and no unit test failed. Reported as not covered in the first 0.6.0 report; the coordinator asked for it closed.
+- **Root cause:** part 4 checked the ensemble's order, duplicates and shapes, and read "converged" from the generator's own report; nothing measured whether a kept conformer was at a minimum.
+- **Fix:** part 4 now minimises each kept conformer's exact coordinates again with a fresh MMFF94s force field (OpenChemLib exposes no gradient, so the energy drop of a second minimisation stands in for it). It fails unless that converges and lowers the energy by less than 0.001 kcal/mol, the shown energy is the energy at those coordinates, and the shown "converged" matches the measurement. Ibuprofen (one stereocentre) joins the ensemble set. A unit test does the same on butane and ibuprofen, written separately from the gate, so mutant F95 can be killed by the mutation gate, which runs unit tests and not the generator gate.
+- **Before and after:** on the real code the largest drop is 1.6e-9 kcal/mol (ibuprofen). Minimisation skipped and shown as converged: the gate exits 1 with 54 FAIL lines (butane's conformer 1 drops 3.20 kcal/mol, cyclohexane's 55.7), and the unit test fails. Skipped and shown as not converged: exit 1, 27 FAIL lines. The restored copy: `GENERATOR OK`.
 
 ## Verification (2026-12-04, ITER-004)
 

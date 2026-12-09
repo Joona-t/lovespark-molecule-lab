@@ -22,11 +22,16 @@
 //    ensemble twice (energies and coordinates identical); the kept conformers are sorted by energy; no two kept are within
 //    the duplicate cutoff of each other (measured again here with heavyRMSD, not read from the generator's own report);
 //    butane's lowest is anti (C1-C2-C3-C4 within 10 degrees of 180) and cyclohexane's lowest is a chair (every ring
-//    dihedral 45 to 65 degrees, signs alternating round the ring).
+//    dihedral 45 to 65 degrees, signs alternating round the ring). Every kept conformer is at an MMFF94s minimum, measured
+//    here and not read from the generator: its exact coordinates are minimised again by a fresh MMFF94s force field, which
+//    must converge (return code 0) and lower the energy by less than MIN_DROP; the energy the card shows must be the
+//    energy at those coordinates, and the card's "converged" must be what was measured. OpenChemLib exposes no gradient,
+//    so the energy drop of a second minimisation stands in for it (on the real code the drops are 0 to 2e-9 kcal/mol).
 import { readFileSync, writeFileSync } from 'node:fs';
+import * as OCL from '../vendor/openchemlib/openchemlib.js';
 import { fileURLToPath } from 'node:url';
 import { generate, conformers, register, Refused } from '../src/generate.js';
-import { heavyMappings, kabschRMSD, heavyRMSD, distance, angleAt, dihedral, torsions, rings, COVALENT, CONFORMER_RMSD } from '../src/geometry.js';
+import { heavyMappings, kabschRMSD, heavyRMSD, distance, angleAt, dihedral, torsions, rings, COVALENT, CONFORMER_RMSD, toMolfile } from '../src/geometry.js';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const ARGS = process.argv.slice(2);
@@ -138,7 +143,19 @@ if (!only || only === '--set') {
 // the cutoff the README and the provenance card state, held here on its own: a check that read the generator's constant
 // would move with it (a cutoff of 0 kept every duplicate and this part still passed, 2026-12-09)
 export const DUPLICATE_RMSD = 0.1;
-export const ENSEMBLE = [['butane', 'CCCC'], ['cyclohexane', 'C1CCCCC1'], ['hexane', 'CCCCCC'], ['propanol', 'CCCO'], ['L-alanine', 'C[C@@H](C(=O)O)N'], ['methylcyclohexane', 'CC1CCCCC1']];
+export const ENSEMBLE = [['butane', 'CCCC'], ['cyclohexane', 'C1CCCCC1'], ['hexane', 'CCCCCC'], ['propanol', 'CCCO'], ['L-alanine', 'C[C@@H](C(=O)O)N'], ['methylcyclohexane', 'CC1CCCCC1'],
+  ['ibuprofen, one stereocentre', 'CC(C)Cc1ccc(cc1)[C@H](C)C(=O)O']];
+// a kept conformer is at a minimum when minimising it again lowers its MMFF94s energy by less than this (kcal/mol)
+export const MIN_DROP = 1e-3;
+/** Minimise a kept conformer's exact coordinates again with a fresh MMFF94s force field: { rc, drop, energy } or { why }. */
+function reminimise(model) {
+  const mol = OCL.Molecule.fromMolfile(toMolfile(model));
+  if (mol.getAllAtoms() !== model.atoms.length || model.atoms.some((a, j) => mol.getAtomLabel(j) !== a.el)) return { why: 'its atoms could not be read back in the same order' };
+  model.atoms.forEach((a, j) => { mol.setAtomX(j, a.x); mol.setAtomY(j, a.y); mol.setAtomZ(j, a.z); });   // full precision, not the molfile's 4 decimals
+  const energy = new OCL.ForceFieldMMFF94(mol, 'MMFF94s').getTotalEnergy();
+  const rc = new OCL.ForceFieldMMFF94(mol, 'MMFF94s').minimise({ maxIts: 4000 });
+  return { rc, energy, drop: energy - new OCL.ForceFieldMMFF94(mol, 'MMFF94s').getTotalEnergy() };
+}
 if (!only || only === '--ensemble') {
   console.log(`== 4. conformer ensembles (${ENSEMBLE.length} molecules, 10 requested, seed ${SEED}, cutoff ${DUPLICATE_RMSD} Å)`);
   if (CONFORMER_RMSD !== DUPLICATE_RMSD) fail(`the generator's duplicate cutoff is ${CONFORMER_RMSD} Å; the stated cutoff is ${DUPLICATE_RMSD} Å`);
@@ -157,6 +174,16 @@ if (!only || only === '--ensemble') {
       if (r) closest = Math.min(closest, r.rmsd);
       if (r && r.rmsd < DUPLICATE_RMSD) fail(`${name}: conformers ${i + 1} and ${j + 1} are ${r.rmsd.toFixed(3)} Å apart, inside the ${DUPLICATE_RMSD} Å cutoff: one is a duplicate`);
     }
+    let worstDrop = 0;
+    a.kept.forEach((k, i) => {
+      const m = reminimise(k.model);
+      if (m.why) { fail(`${name}: conformer ${i + 1}: ${m.why}`); return; }
+      worstDrop = Math.max(worstDrop, m.drop);
+      const atMinimum = m.rc === 0 && m.drop < MIN_DROP;
+      if (!atMinimum) fail(`${name}: conformer ${i + 1} is not at an MMFF94s minimum: minimising it again ${m.rc === 0 ? 'converged' : `stopped with code ${m.rc}`} and lowered its energy by ${m.drop.toExponential(2)} kcal/mol (limit ${MIN_DROP})`);
+      if (k.converged !== atMinimum) fail(`${name}: conformer ${i + 1} is shown as ${k.converged ? 'converged' : 'not converged'}, and measured ${atMinimum ? 'at' : 'not at'} a minimum`);
+      if (Math.abs(k.energy - m.energy) > 1e-6) fail(`${name}: conformer ${i + 1} is shown at ${k.energy} kcal/mol; its coordinates give ${m.energy}`);
+    });
     const low = a.kept[0].model;
     let shape = '';
     if (name === 'butane') {
@@ -170,7 +197,7 @@ if (!only || only === '--ensemble') {
       const chair = ds.every(d => Math.abs(d) >= 45 && Math.abs(d) <= 65) && ds.every((d, k) => Math.sign(d) !== Math.sign(ds[(k + 1) % ds.length]));
       if (!chair) fail(`cyclohexane: the lowest conformer is not a chair (ring dihedrals ${ds.map(d => d.toFixed(1)).join(', ')})`);
     }
-    console.log(`ensemble ${name}: ${a.requested} requested, ${a.generated} made, ${a.duplicates} duplicates, ${a.kept.length} kept, energies ${a.kept.map(k => k.rel.toFixed(2)).join(' ')} kcal/mol, closest pair ${Number.isFinite(closest) ? closest.toFixed(3) + ' Å' : 'none'}${shape} (${Date.now() - t} ms, twice)`);
+    console.log(`ensemble ${name}: ${a.requested} requested, ${a.generated} made, ${a.duplicates} duplicates, ${a.kept.length} kept, energies ${a.kept.map(k => k.rel.toFixed(2)).join(' ')} kcal/mol, closest pair ${Number.isFinite(closest) ? closest.toFixed(3) + ' Å' : 'none'}, largest drop on minimising again ${worstDrop.toExponential(1)} kcal/mol${shape} (${Date.now() - t} ms, twice)`);
   }
 }
 
