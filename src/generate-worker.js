@@ -1,9 +1,11 @@
 // The generator's own thread (0.5.0): OpenChemLib makes and minimises the shape here, so the page never freezes. The page
 // starts this module worker, sends one request at a time and terminates it to cancel (src/app.js, runGenerator).
 // Request:  { smiles, seed } or { molfile, seed } (a PubChem shape, for "Generate here": its SMILES is read from it here)
-// Answer:   { ok: true, result } (src/generate.js, generate()) or { ok: false, reason } (a refusal, said as it is)
+//           0.6.0: { kind: 'conformers', smiles, seed, count }, { kind: 'analyse', molfile } (an imported file's stereo),
+//           { kind: 'minimise', molfile } (an imported file's own coordinates, minimised with MMFF94s)
+// Answer:   { ok: true, result } (src/generate.js) or { ok: false, reason } (a refusal, said as it is)
 // Nothing here makes a request except the one for OpenChemLib's own resource file, from this site.
-import { register, generate, smilesOfMolfile, Refused } from './generate.js';
+import { register, generate, conformers, analyse, minimiseImported, smilesOfMolfile, Refused } from './generate.js';
 
 const ready = fetch(new URL('../vendor/openchemlib/resources.json', import.meta.url))
   .then(r => { if (!r.ok) throw new Error(`OpenChemLib's resource file: status ${r.status}`); return r.text(); })
@@ -12,8 +14,15 @@ const ready = fetch(new URL('../vendor/openchemlib/resources.json', import.meta.
 self.onmessage = async ({ data }) => {
   try {
     await ready;
-    const smiles = typeof data.molfile === 'string' ? smilesOfMolfile(data.molfile) : data.smiles;
-    self.postMessage({ ok: true, result: generate({ smiles, seed: data.seed }) });
+    let result;
+    if (data.kind === 'conformers') result = conformers({ smiles: data.smiles, seed: data.seed, count: data.count });
+    else if (data.kind === 'analyse') result = analyse(data.molfile);
+    else if (data.kind === 'minimise') result = minimiseImported({ molfile: data.molfile });
+    else {
+      const smiles = typeof data.molfile === 'string' ? smilesOfMolfile(data.molfile) : data.smiles;
+      result = generate({ smiles, seed: data.seed });
+    }
+    self.postMessage({ ok: true, result });
   } catch (err) {
     self.postMessage({ ok: false, refused: err instanceof Refused, reason: err instanceof Refused ? err.reason : `The generator stopped with an error: ${String(err?.message || err)}` });
   }

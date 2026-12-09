@@ -51,6 +51,11 @@
       <button class="btn" type="submit">Build it</button>
     </form>
     <p id="msg" class="msg" role="status" aria-live="polite"></p>
+    <div class="import-row">
+      <button type="button" class="tog" id="import-open" aria-describedby="import-hint">Open a structure file</button>
+      <input type="file" id="import-file" accept=".mol,.sdf,.sd,.xyz,.pdb,.ent" hidden>
+    </div>
+    <p id="import-hint" class="hint">MOL, SDF, XYZ or PDB, or drop the file on the picture. It is read in this browser; nothing is uploaded.</p>
     <div class="switch-row">
       <label class="check"><input type="checkbox" id="builtin" aria-describedby="builtin-note"><span>Built-in only: never ask PubChem</span></label>
     </div>
@@ -128,7 +133,49 @@
       <button type="button" class="tog" id="reset">Reset view</button>
     </div>
     <p id="labels-why" class="hint" hidden></p>
+    <div id="pick" class="pick" hidden>
+      <label for="pick-atoms" class="pick-l">Measure between atoms</label>
+      <div class="field-row">
+        <input id="pick-atoms" type="text" placeholder="C1 C2 C3 C4" spellcheck="false" autocomplete="off" autocapitalize="off" aria-describedby="pick-hint pick-out">
+        <button type="button" class="tog" id="pick-clear">Clear</button>
+      </div>
+      <p id="pick-hint" class="hint">Click 2, 3 or 4 atoms on the picture, or type their names as Numbers shows them: 2 atoms give a distance, 3 an angle, 4 a dihedral.</p>
+      <p id="pick-out" class="pick-out"></p>
+    </div>
     <ul id="legend" class="legend" aria-label="What the colours mean"></ul>
+    <!-- 0.6.0: Export after everything that operates or reads the picture (turn and zoom, share, help, display
+         controls, measuring, the legend), so an open Export never pushes them away from it (BUG-126) -->
+    <details id="export" class="joins export" hidden>
+      <summary>Export</summary>
+      <p id="export-what" class="hint"></p>
+      <div id="export-files">
+      <div class="field-row">
+        <label for="export-format">File</label>
+        <select id="export-format">
+          <option value="sdf">SDF (.sdf)</option><option value="mol">MOL file (.mol)</option><option value="xyz">XYZ (.xyz)</option><option value="pdb">PDB (.pdb)</option>
+          <option value="orca">ORCA input (.inp)</option><option value="gaussian">Gaussian input (.gjf)</option><option value="psi4">Psi4 input (.dat)</option><option value="nwchem">NWChem input (.nw)</option>
+        </select>
+      </div>
+      <div id="spin-row" class="field-row" hidden>
+        <p id="export-charge"></p>
+        <label for="export-mult">Multiplicity</label>
+        <select id="export-mult" aria-describedby="spin-why"></select>
+      </div>
+      <p id="spin-why" class="hint" hidden></p>
+      <p id="qm-note" class="hint" hidden>The input file’s method line (B3LYP/def2-SVP, geometry optimisation) is a common default, marked in the file to be edited: it was not chosen for your problem.</p>
+      <button type="button" class="tog" id="export-save">Save file</button>
+      </div>
+      <h3 class="h-small export-h">Picture as PNG</h3>
+      <div class="field-row">
+        <label for="png-size">Size, times the picture on screen</label>
+        <select id="png-size"><option value="1">1×</option><option value="2" selected>2×</option><option value="4">4×</option><option value="w">A width</option></select>
+        <label for="png-width" id="png-width-label" hidden>Width in pixels</label>
+        <input id="png-width" type="number" min="64" max="8192" step="1" value="2400" inputmode="numeric" hidden>
+      </div>
+      <label class="check"><input type="checkbox" id="png-clear"><span>Transparent background</span></label>
+      <button type="button" class="tog" id="png-save">Save PNG</button>
+      <p id="export-status" class="hint share-status" hidden></p>
+    </details>
     <p id="desc" class="desc"></p>
     <details id="joins" class="joins" hidden>
       <summary>Every atom and what it is bonded to</summary>
@@ -136,6 +183,7 @@
     </details>
     <details id="measure" class="joins" hidden>
       <summary>Bonds and angles</summary>
+      <label class="check" id="torsion-all-row"><input type="checkbox" id="torsion-all"><span>Dihedrals with hydrogen atoms too</span></label>
       <div id="measure-body"></div>
     </details>
   </section>
@@ -150,6 +198,25 @@
       <dl id="prov-list" class="dl"></dl>
       <p id="gen-here-hint" class="hint" hidden>Generate here makes this molecule’s shape in this browser, from its structure, and compares it with PubChem’s. Nothing is sent anywhere.</p>
       <button type="button" class="tog" id="gen-here" aria-describedby="gen-here-hint" hidden>Generate here</button>
+      <button type="button" class="tog" id="imp-min" aria-describedby="imp-min-hint" hidden>Minimise with MMFF94s</button>
+      <p id="imp-min-hint" class="hint" hidden>Minimise these coordinates with MMFF94s in this browser. The result is a new structure, labelled as minimised; the file’s own coordinates stay as they were.</p>
+      <div id="conf" class="conf" hidden>
+        <h4 id="conf-h" class="h-small">Conformers</h4>
+        <div class="field-row">
+          <label for="conf-n">How many to make (1 to 50)</label>
+          <input id="conf-n" type="number" min="1" max="50" step="1" value="10" inputmode="numeric">
+          <button type="button" class="tog" id="conf-run">Make conformers</button>
+          <button type="button" class="tog" id="conf-stop" hidden>Stop</button>
+        </div>
+        <p id="conf-hint" class="hint">Seeded with this shape’s seed, so the same count gives the same conformers. Each is minimised with MMFF94s; duplicates are removed.</p>
+        <div id="conf-list"></div>
+        <div id="conf-step" class="field-row" role="group" aria-label="Step through the conformers" hidden>
+          <button type="button" class="tog" id="conf-prev">Previous</button>
+          <label for="conf-pick" class="sr">Conformer shown</label>
+          <select id="conf-pick"></select>
+          <button type="button" class="tog" id="conf-next">Next</button>
+        </div>
+      </div>
     </section>
     <details id="cite" class="joins cite">
       <summary>Cite this</summary>

@@ -17,6 +17,10 @@ export const COD_PAPER = 'Gražulis S, et al. Crystallography Open Database (COD
 export const CELLS_MAX = 3;
 /** The longest name or formula looked up: the search box's maxlength (index.html), and the same for one from a link (RT-8). */
 export const NAME_MAX = 400;
+/** The most conformers one request may ask for (src/generate.js CONFORMERS_MAX; tests/share.test.mjs keeps the two equal). */
+export const CONF_MAX = 50;
+/** A conformer count or index in a link: a whole number from 1 to CONF_MAX, written without leading zeros. */
+const validConf = v => /^[1-9]\d?$/.test(String(v ?? '')) && +v <= CONF_MAX;
 
 /**
  * The address's part after # for what is shown and how: e (element symbol) + v (atom or form), f (a typed composition)
@@ -24,10 +28,14 @@ export const NAME_MAX = 400;
  * exactly that record), s=fill (space filling), l=names or l=numbers (labels), b (block size of a crystal, 2 or 3).
  * The defaults (ball and stick, no labels, 1 cell) are left out, so a plain link stays short.
  */
-export function encodeView({ e, v, f, n, c, cid, smi, seed, style, labels, cells } = {}) {
+export function encodeView({ e, v, f, n, c, cid, smi, seed, conf, k, style, labels, cells } = {}) {
   const h = new URLSearchParams();
   // smi + seed: a shape generated in the browser (0.5.0); the seed is always written, so the link draws the same coordinates
-  if (smi != null) { h.set('smi', smi); h.set('seed', String(validSeed(String(seed)) ?? SEED_DEFAULT)); }
+  if (smi != null) {
+    h.set('smi', smi); h.set('seed', String(validSeed(String(seed)) ?? SEED_DEFAULT));
+    // conf + k (0.6.0): one conformer of an ensemble of conf requested, the k-th kept (1-based, lowest energy first)
+    if (validConf(conf) && validConf(k)) { h.set('conf', String(conf)); h.set('k', String(k)); }
+  }
   else if (e != null) { h.set('e', e); h.set('v', v === 'form' ? 'form' : 'atom'); }
   else if (f != null) { h.set('f', f); if (n != null) h.set('n', n); }
   else if (c != null) h.set('c', c);
@@ -47,11 +55,12 @@ export function decodeView(hash) {
   let tooLong = false;
   const short = k => { const v = h.get(k); if (v != null && v.length > NAME_MAX) { tooLong = true; return null; } return v; };
   const out = { e: short('e'), v: h.get('v') === 'form' ? 'form' : 'atom', f: short('f'), n: short('n'), c: short('c'), cid: null,
-    smi: short('smi'), seed: validSeed(h.get('seed') ?? '') ?? SEED_DEFAULT,
+    smi: short('smi'), seed: validSeed(h.get('seed') ?? '') ?? SEED_DEFAULT, conf: null, k: null,
     style: h.get('s') === 'fill' ? 'fill' : 'ball', labels: ['names', 'numbers'].includes(h.get('l')) ? h.get('l') : null, cells: 1 };
   out.tooLong = tooLong;
   const cid = h.get('cid');
   if (cid != null && /^[1-9]\d{0,11}$/.test(cid)) out.cid = +cid;
+  if (out.smi != null && validConf(h.get('conf')) && validConf(h.get('k'))) { out.conf = +h.get('conf'); out.k = +h.get('k'); }
   const b = h.get('b');
   if (b != null && /^\d$/.test(b) && +b >= 1 && +b <= CELLS_MAX) out.cells = +b;
   out.place = out.e != null || out.f != null || out.c != null || out.smi != null;
@@ -103,6 +112,7 @@ const when = (date, exact) => (date ? `Retrieved ${exact ? '' : 'on or before '}
  *   kind 'ase'      element and lattice from ASE's reference states
  *   kind 'element'  element data from the PubChem periodic table
  *   kind 'generated' a shape generated in the browser: gen { smiles, seed, forceField, converged, energy, versions, from? }
+ *   kind 'imported' a structure file opened in the browser: imported { name, format, minimised? { forceField, openchemlib, converged, energy } }
  *   kind 'bond'     a two-atom molecule drawn at its measured bond length: bond { value, kind, source, reference, url, retrieved }
  */
 export function citeText(what) {
@@ -123,7 +133,8 @@ export function citeText(what) {
   } else if (what.kind === 'generated') {
     // a shape generated in the browser (0.5.0): how it was made, enough to make it again (the same SMILES and seed)
     const g = what.gen;
-    lines.push(`3D shape generated in the browser from the SMILES ${g.smiles}: OpenChemLib ${g.versions.openchemlib} conformer generator (seed ${g.seed}), minimised with ${g.forceField} (${g.converged ? 'converged' : 'not converged'}; final energy ${g.energy.toFixed(2)} kcal/mol). One conformer, in vacuo, not a global minimum search.`);
+    if (g.conf) lines.push(`3D shape generated in the browser from the SMILES ${g.smiles}: conformer ${g.conf.index} of ${g.conf.kept} kept from ${g.conf.requested} requested, OpenChemLib ${g.versions.openchemlib} conformer generator (seed ${g.seed}), each minimised with ${g.forceField} (this one ${g.converged ? 'converged' : 'not converged'}; final energy ${g.energy.toFixed(2)} kcal/mol, ${g.conf.rel.toFixed(2)} kcal/mol above the lowest kept). Duplicates removed below ${g.conf.cutoff} Å heavy-atom RMSD. A stochastic sample, not an exhaustive search; in vacuo.`);
+    else lines.push(`3D shape generated in the browser from the SMILES ${g.smiles}: OpenChemLib ${g.versions.openchemlib} conformer generator (seed ${g.seed}), minimised with ${g.forceField} (${g.converged ? 'converged' : 'not converged'}; final energy ${g.energy.toFixed(2)} kcal/mol). One conformer, in vacuo, not a global minimum search.`);
     if (g.from) lines.push(`Generated from the structure of PubChem compound ${g.from.cid}: ${pubchemRecordURL(g.from.cid, 3)}.`);
     lines.push(`OpenChemLib: ${OPENCHEMLIB}.`);
     lines.push(MMFF94S_PAPER);
@@ -133,6 +144,11 @@ export function citeText(what) {
     const b = what.bond;
     lines.push(`Bond length ${b.value} Å (${b.kind === 're' ? 'equilibrium, re' : b.kind}): ${b.source}. URL: ${b.url}. Retrieved ${b.retrieved}.`);
     lines.push(`Value from: ${b.reference}.`);
+  } else if (what.kind === 'imported') {
+    // a structure file opened in this browser (0.6.0): the file is the source; the lab only drew it (and minimised it, when asked)
+    const i = what.imported;
+    lines.push(i.minimised ? `3D shape: the coordinates of the file ${i.name} (${i.format}), minimised in the browser with ${i.minimised.forceField}, OpenChemLib ${i.minimised.openchemlib} (${i.minimised.converged ? 'converged' : 'not converged'}; final energy ${i.minimised.energy.toFixed(2)} kcal/mol). Cite the file's own source as well.`
+      : `3D shape: the coordinates of the file ${i.name} (${i.format}), as given, not minimised. Cite the file's own source; Molecule Lab only drew it.`);
   } else if (what.kind === 'ase') {
     lines.push('Crystal type and cell edge: Ashcroft and Mermin, Solid State Physics (1976), as given in the reference states of ASE, the Atomic Simulation Environment.');
   } else if (what.kind === 'element') {

@@ -3,6 +3,18 @@
 Each version, newest first. The full record of what was found and fixed, with root causes, is `BUGS_AND_ITERATIONS.md`.
 Dates are the day each version was committed. Versions are not tagged yet.
 
+## 0.6.0 (2026-12-09)
+
+Change-set F: structures for scientists. Conformers, dihedrals, measuring between atoms, and structure files in and out.
+
+- **Conformers.** On a generated shape, **Make conformers** (1 to 50, default 10, seeded) runs OpenChemLib's conformer ensemble in the worker, minimises each with MMFF94s, drops duplicates by symmetry-aware heavy-atom RMSD under 0.1 Å, and lists them by energy relative to the lowest, with convergence. **Previous**, **Next** and a menu step through them; each has its own link (`conf` and `k` after the SMILES and seed). The card states the count requested, made, dropped, removed and kept, the cutoff, and "a stochastic sample, not an exhaustive search". **Stop** cancels.
+- **Dihedral angles:** a third table in Bonds and angles (heavy atoms by default, hydrogens on request), IUPAC's sign convention stated.
+- **Measuring between atoms:** click 2, 3 or 4 atoms, or type their names: a distance, an angle or a dihedral, written and said.
+- **Open a structure file** (button or drop on the picture): MOL and SDF V2000 and V3000, XYZ (bonds perceived from covalent radii, said), PDB small molecules. Read in the browser. "Coordinates as given, not minimised"; the geometry check and stereo perception run; **Minimise with MMFF94s** makes a new, labelled structure. Malformed files are refused with the line number and reason; proteins over 10,000 atoms are pointed to Mol*.
+- **Export:** SDF, MOL (V3000 past 999 atoms), XYZ, PDB, and ORCA, Gaussian, Psi4 and NWChem inputs with the charge and multiplicity computed from the structure (asked for when ambiguous) and a method line marked as a default to edit. Every file carries a provenance comment. `docs/EXPORT-FORMATS.md` cites each program's manual.
+- **Save PNG** at 1×, 2×, 4× or a width in pixels, optionally transparent, drawn offscreen, with the provenance in a PNG text chunk.
+- Gates: `tests/formats.test.mjs` and `tests/structures.test.mjs` (27 tests: readers, writers, round trips, refusals with line numbers, fuzzing, dihedral known answers, dedupe, multiplicity, the PNG chunk, the conformer link); `tools/check_generator.mjs` part 4 (ensembles; every kept conformer measured at an MMFF94s minimum); 28 new page states with new steps (upload, drop, clicks on atoms, real downloads read back); mutants F59 to F99. Export sits after the picture's controls, legend and measuring, so an open Export never pushes them away from the picture (BUG-126). A click picks the atom whose ball is nearest under the pointer, and a click on a bond in front of an atom picks nothing (BUG-124); the structure menus are as wide as their widest choice in the font in use (BUG-125). `tools/make_fixtures.mjs` writes the test files.
+
 ## 0.5.0 (2026-12-09)
 
 Change-set E: shapes generated in the browser.

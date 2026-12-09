@@ -1,6 +1,6 @@
 # Privacy
 
-Molecule Lab collects nothing. It has no analytics, no cookies, no accounts and no advertising. This page says exactly what stays in your browser and what is sent, and where. It describes version 0.5.0; the code it describes is `src/app.js`, `src/store.js`, `src/boot.js`, `src/page.js` and `sw.js`.
+Molecule Lab collects nothing. It has no analytics, no cookies, no accounts and no advertising. This page says exactly what stays in your browser and what is sent, and where. It describes version 0.6.0; the code it describes is `src/app.js`, `src/store.js`, `src/boot.js`, `src/page.js` and `sw.js`.
 
 ## What is sent, and to whom
 
@@ -15,6 +15,7 @@ Molecule Lab collects nothing. It has no analytics, no cookies, no accounts and 
 - **Links that open another site.** With Built-in only off, a molecule from PubChem links to its PubChem record and a crystal to its record in the Crystallography Open Database (`www.crystallography.net`). Hydrogen and fluorine link to the page of NIST's CCCBDB (`cccbdb.nist.gov`) their bond length was read from, whether Built-in only is on or off, since that link sends nothing to PubChem. **Report a problem** opens the project's issue page on GitHub. Each opens in a new tab only when you choose it, and opening it is a visit to that site: it sees your IP address, and its own cookies and terms apply. Nothing is written to GitHub until you submit an issue there.
 
 - **Shapes generated in your browser** (0.5.0): a SMILES you type, and **Generate here** on a PubChem shape, are worked out entirely in your browser, in a background thread (a Web Worker) that runs this site's own copy of OpenChemLib. Nothing about them is sent anywhere: the thread fetches only OpenChemLib's own resource file from this site. A generated shape is not kept in your browser's storage; the address carries its SMILES and seed, so it is in the browser's history like every other view.
+- **Files you open and save** (0.6.0): a structure file you open (MOL, SDF, XYZ or PDB, by the Open button or by dropping it on the picture) is read by this page in your browser and never uploaded; it is not kept in your browser's storage, and the address does not carry it. Conformers, **Minimise with MMFF94s** and every file you save (structure files, quantum-chemistry inputs, PNG pictures) are made in your browser too; a saved file goes to your own downloads and nowhere else. Each saved file carries a comment saying where the structure came from, which Molecule Lab made it and the date; nothing about you.
 
 The page's security policy allows connections only to its own site and to PubChem; any other request the page tried to make would be blocked by the browser. A link you open is a new visit in its own tab, not a request from the page.
 

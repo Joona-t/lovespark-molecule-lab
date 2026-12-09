@@ -84,6 +84,26 @@ Change-set E, planned by Claude (Fable), implemented by an Opus subagent on the 
 - **Proof the new checks fail on real defects:** the docs check failed 12 facts on the tree before the worker files were in sw.js and the statement pages had `worker-src` (each fixed after); the unit tests failed on BUG-107, the layout check on BUG-108 and the fixed set on BUG-110 to BUG-112 before their fixes, and the mutation gate's baseline failed on BUG-109 (the print sheet). The mutants' kills are in the verification below.
 - **Open, for the planner:** carbon dioxide fails the reference gate, because the generator refuses it (BUG-106). The threshold was not loosened and the molecule was not taken out of the reference set.
 
+### ITER-010 (2026-12-09): 0.6.0, structures for scientists
+
+Change-set F, on the branch `feat/v0.6.0-structures`, implemented by an Opus subagent: conformer ensembles (OpenChemLib's ConformerGenerator, MMFF94s, symmetry-aware duplicate removal at 0.1 Å, chosen from measured gaps: duplicates 0.000 Å, distinct conformers 0.459 Å and more), a dihedral table with IUPAC's sign, measuring between picked atoms (clicks and typed names), opening MOL, SDF (V2000, V3000), XYZ and PDB files, an explicit MMFF94s minimisation of an opened file, saving SDF, MOL, XYZ, PDB and ORCA, Gaussian, Psi4 and NWChem inputs with provenance, and PNG at any size. New module `src/formats.js`. Defects BUG-116 to BUG-126.
+
+- **New gates:** `tests/formats.test.mjs` (18 tests, fuzzing included) and `tests/structures.test.mjs` (9); `tools/check_generator.mjs` part 4; 28 page states and five new step kinds in `tools/check_layout.py` (upload through the file chooser, a drop, clicks on atoms in front, a real download read back by the page's own reader, a real PNG decoded); mutants F59 to F94.
+- **Not done:** listed in the verification below.
+
+## Verification of 0.6.0 (2026-12-09, ITER-010)
+
+Measured on this Mac, by Claude (the implementing agent). Firefox was not run (it cannot start on this Mac).
+
+- **Unit tests:** 130 of 130 (28 new: `tests/formats.test.mjs` 18, `tests/structures.test.mjs` 10). **Docs:** `DOCS OK` (171 states, 130 tests, 178 mutants).
+- **Generator gate:** `GENERATOR OK`, parts 1 to 4. Part 4 before and after, each defect put into a scratch copy: seed ignored (3 FAIL), conformers in the order made (7, butane not anti among them), cutoff 0 (27), highest energy first (11), duplicate check comparing nothing (26), duplicates without symmetry (6), dihedral without its sign (1, cyclohexane not a chair); all exit 1, and `GENERATOR OK` again on the restored copy. Conformers left unminimised were not caught at first (exit 0); BUG-123 closed it (54 and 27 FAIL lines).
+- **Layout smoke, each theme, `--jobs 4`:** kr-seoul, kr-gingham, kr-holo, kr-neon: `LAYOUT OK: 0 problems in 177 page states` each. The first run failed `reflow-320-wide-font` in all four (BUG-121).
+- **Mutation gate, whole, `--jobs 4`:** `MUTANTS OK: 177 of 177 killed (645 s)`; after BUG-123, `MUTANTS OK: 178 of 178 killed (556 s)`, F95 killed by the unit tests. The runs before it: a stale count on A8 (0.6.0 added six guards of its kind; ERROR, fixed), then `176 of 177, survived: F76` (BUG-122). F59 to F94 are 0.6.0's, one per new rule; 21 are killed by unit tests, 15 by page states.
+- **After BUG-124 and BUG-125 (the coordinator's full run: 88 problems in 6243 states):** full layout check `python3.13 tools/check_layout.py --jobs 4`: `LAYOUT OK: 0 problems in 6340 page states (36 theme x font x size combinations, 173 states and 3 statement pages each, plus the motion, offline, touch and ratio-2 extras; chromium)` in 1114 s; unit tests 130 of 130; `DOCS OK`; `GENERATOR OK`; `MUTANTS OK: 181 of 181 killed (752 s)`. Firefox and WebKit were not run here (the Firefox pick was not reproduced).
+- **After BUG-126:** full layout check: `LAYOUT OK: 0 problems in 6376 page states (36 theme x font x size combinations, 174 states and 3 statement pages each, plus the motion, offline, touch and ratio-2 extras; chromium)` in 1128 s; unit tests 130 of 130; `DOCS OK` (174 states, 130 tests, 182 mutants); `GENERATOR OK`; `MUTANTS OK: 182 of 182 killed (748 s)`.
+- **Not covered:** real screen readers; Firefox; the six new stale-answer guards are mutated together as A8 (killed by `smiles-stale`), not one by one; the exports are checked against the manuals' syntax, not run in ORCA, Gaussian, Psi4 or NWChem; the four smoke runs were not repeated after BUG-123 (no page code changed: `src/generate.js` is untouched, only tests and the gate).
+- RSI: about 75 minutes of gate time -> top loss: two whole-gate reruns caused by checks written against containers and counts (BUG-121, BUG-122) -> fix: assert on the named element (caption, `#prov-list`), done; next automation: none needed for counts (the gate already refuses a stale count before its baseline, in under a second, as it did for A8).
+
 ## Verification of BUG-113 to BUG-115 (2026-12-09)
 
 Measured on this Mac, by Claude (the implementing agent).
@@ -983,6 +1003,81 @@ Reported by the planner as "BUG-050"; that number was already taken in this chan
 - **Root cause:** a refusal changes only the message; the picture, title and provenance stay as they were, which is the lab's rule for every failure ("a failure leaves the screen as it was"), but the message did not say so.
 - **Choice:** keep the picture and say so, rather than clear the viewer. The message that gives the refusal now ends "Still showing the previous molecule, OCO." (after Generate here: "Still showing PubChem's shape of nitrogen."), in the same live region, so a screen reader hears it with the refusal. Clearing would throw away the earlier result the person may be comparing against, would differ from every other failure in the lab, and after Generate here would remove the very record being examined; the title above the picture still names OCO, and now the message ties the two together.
 - **Prevention:** `smiles-refused-cs2`, `smiles-refused-metal` and `generate-here-refused` assert the line; mutant F58 removes it.
+### BUG-116: the conformer gate's duplicate check moved with the generator's own cutoff
+
+- **Problem:** part 4 of `tools/check_generator.mjs` checked "no two kept conformers within the cutoff" against `CONFORMER_RMSD`, imported from `src/geometry.js`. With that constant set to 0 (a deliberate defect: every duplicate kept), the gate still printed `GENERATOR OK`.
+- **Root cause:** a check that reads the value it is checking cannot fail when that value is wrong.
+- **Fix:** the gate holds the stated cutoff itself (`DUPLICATE_RMSD = 0.1`, the number the README and the card state), measures every pair again with `heavyRMSD`, and fails if the generator's constant differs. On the same defect it now fails 27 times.
+- **Prevention:** every part-4 check was run against a deliberate defect in a scratch copy before it was counted (verification of 0.6.0 below).
+
+### BUG-117: a planar molecule in a 3D file would have been refused as a flat drawing
+
+- **Problem:** the first reader refused any file whose z coordinates were all 0 as "a flat (2D) drawing". Benzene, formaldehyde or a methyl radical laid in the xy plane of a real 3D file have every z at 0 too.
+- **Root cause:** the absence of z was taken as the sign of a drawing; a molfile says what it is in its own program line (columns 21-22, `2D` or `3D`).
+- **Fix:** a molfile marked `2D` is refused (line 2); any other file with every z at 0 is read and the page says the atoms lie in one plane. Unit test `refusals name the line and the reason`; mutant F69.
+- **Prevention:** the plane case is a unit test.
+
+### BUG-118: an SDF of three records was counted as four
+
+- **Problem:** `parseMolfile` counted the records after the first `$$$$` and added one if anything followed it, so a file of three records said "4 records".
+- **Root cause:** the text after the first terminator, not the last, was tested for a trailing record.
+- **Fix:** the text after the last `$$$$`. Found by the first run of `tests/formats.test.mjs`; mutant F62 removes the count.
+
+### BUG-119: the measurement line was a second live region
+
+- **Problem:** the picked-atom result (`#pick-out`) was written as `role="status" aria-live="polite"`; the a11y unit test ("one live region") failed, 4 against 3.
+- **Root cause:** a new status line added its own live region instead of using the page's one (`#live`, `announce()`).
+- **Fix at the source:** `#pick-out` is plain text, described by the input; the result is said through `announce()`. The test was not changed.
+
+### BUG-120: two quantum-chemistry lines followed memory, not the manuals read
+
+- **Problem:** the first Gaussian writer used `#P` and the Psi4 writer `set reference uks` for open shells. Neither is in the manual pages fetched for `docs/EXPORT-FORMATS.md` (the route page documents "#" as the start of the route; the Psi4 pages show `set reference uhf` for an open-shell atom).
+- **Root cause:** written before the cited pages were reread line by line.
+- **Fix:** `# B3LYP/Def2SVP Opt` and `set reference uhf`, each with its quotation in `docs/EXPORT-FORMATS.md`. That Psi4 runs UHF as unrestricted Kohn-Sham for a DFT method is marked [unverified] there.
+
+### BUG-121: the 320 px table check counted tables instead of naming them
+
+- **Problem:** the first four-theme smoke run of 0.6.0 failed `reflow-320-wide-font` in every theme: "at 320 px both Bonds and angles tables should fit the card". Both tables fit (264 of 264 px, measured); the new dihedral table made three, and `TABLES_FIT` asked for exactly two.
+- **Root cause:** the check identified the bond and angle tables by their count, so any new table broke it. The dihedral table itself is 379 px in OpenDyslexic against a 264 px card: four atom names do not fit, and it scrolls with its visible cue (SCROLL_CUE passes), the lab's design for a wide table since BUG-098.
+- **Fix (stricter, not looser):** `TABLES_FIT` finds the two tables by their captions, requires both to fit, and requires all three tables to be there. Mutants F37 and F46 (the BUG-098 and BUG-105 defects) were run again against the new check.
+
+### BUG-122: the card's "stochastic sample" line was checked where the list also said it
+
+- **Problem:** the whole mutation gate ended `176 of 177 killed, survived: F76`. F76 removes "A stochastic sample, not an exhaustive search" from the provenance card, and `conformers-butane` still passed.
+- **Root cause:** the state looked for the words anywhere in `#prov`, and the conformer list under the card (inside `#prov`) says them too, so the card could lose them unseen.
+- **Fix:** the state asks for the words in the card itself (`#prov-list`) and, separately, in the list (`#conf-list`). F76 is killed (`#prov-list should say 'A stochastic sample, not an exhaustive search'`).
+- **Prevention:** a text the brief requires in one place is asserted on that element, not on a container that holds two copies.
+
+### BUG-123: no gate failed when conformers were left unminimised
+
+- **Problem:** the brief requires every kept conformer to be minimised with MMFF94s. With minimisation skipped for conformers (a deliberate defect in a scratch copy), `tools/check_generator.mjs` part 4 still printed `GENERATOR OK` (exit 0), and no unit test failed. Reported as not covered in the first 0.6.0 report; the coordinator asked for it closed.
+- **Root cause:** part 4 checked the ensemble's order, duplicates and shapes, and read "converged" from the generator's own report; nothing measured whether a kept conformer was at a minimum.
+- **Fix:** part 4 now minimises each kept conformer's exact coordinates again with a fresh MMFF94s force field (OpenChemLib exposes no gradient, so the energy drop of a second minimisation stands in for it). It fails unless that converges and lowers the energy by less than 0.001 kcal/mol, the shown energy is the energy at those coordinates, and the shown "converged" matches the measurement. Ibuprofen (one stereocentre) joins the ensemble set. A unit test does the same on butane and ibuprofen, written separately from the gate, so mutant F95 can be killed by the mutation gate, which runs unit tests and not the generator gate.
+- **Before and after:** on the real code the largest drop is 1.6e-9 kcal/mol (ibuprofen). Minimisation skipped and shown as converged: the gate exits 1 with 54 FAIL lines (butane's conformer 1 drops 3.20 kcal/mol, cyclohexane's 55.7), and the unit test fails. Skipped and shown as not converged: exit 1, 27 FAIL lines. The restored copy: `GENERATOR OK`.
+
+### BUG-124: picking atoms: a click on a bond picked the atom behind it, and the check clicked off the screen
+
+- **Problem:** the coordinator's full runs. Chromium, 24 times at 390 and 768 px: `pick-clicked: the state did not finish at step 1 ('pickvisible', 3): Page.evaluate: TypeError: Cannot read properties of null (reading 'kind')`. Firefox on Windows: `clicked atoms [0, 1, 2]; the page picked [7, 1, 2]`.
+- **Root cause, the page (`src/viewer.js` `atomAt`, 0.6.0 as first committed):** the ray was tested against the balls alone, `const hit = ray.intersectObject(this.atomMesh, false)[0];`. The sticks are drawn but were not in the test, so a click on a stick drawn in front of a ball picked the ball behind it, an atom that is not what the pointer is on. Front-most among balls was right (three.js sorts hits nearest first), and the canvas mapping was right: the canvas fills the stage, `getBoundingClientRect` gives its CSS box, and the device pixel ratio only scales the drawing buffer, which the ray does not use.
+- **Root cause, the check (`tools/check_layout.py` `pickvisible`):** the helper chose atoms with the viewer's own `atomPoint` and `atomAt`, so it could not catch a wrong hit test. It never brought the picture into view: at 390 px the picture's atoms are at y 1063 to 1109 in an 844 px window (measured), the clicks fell outside the page, nothing was picked, and the state's `window.molLab.pick.kind` threw. It also clicked fractional points on atoms whose centre was only just in front, so a browser that rounds pointer coordinates can land on the neighbour. That is the likely cause of Firefox's [7, 1, 2] [unverified: Firefox cannot run on this Mac].
+- **Fix, the page:** `atomAt` meets balls, sticks and cell tubes with one ray, and picks an atom only when its ball is the nearest surface. A click on a stick picks nothing.
+- **Fix, the check:** `PICK_GEOMETRY` works out the scene itself, from the camera, the root's matrix and the balls and bonds as drawn, and uses no viewer hit-testing code. It scrolls the picture into view (and back after) and chooses atoms whose centre is seen with 3 px to spare from every other ball and stick, at least 5 px across, inside the window and under no other element. Atoms with another atom behind them on the ray come first, and clicks are at whole pixels. Fewer than asked is a clear failure, never a click. `pick-stick-front` (new) clicks a single bond in front of a ball, turning the molecule with the arrow keys until one is found, and nothing may be picked. The `ratio2` extra repeats both at a device pixel ratio of 2 at 390 and 1440 px, in contexts made at that ratio. A DevTools override of a live page left the later screenshots misread after the page scrolled ("Build it" 1.12:1, measured twice); a new context has no such override.
+- **Proof:** mutant F96 (the old balls-only ray) fails `pick-stick-front`; F97 (the farthest hit) fails `pick-clicked` ("clicked atoms [1, 3, 6]; the page picked [2, 13, 0]"). `pick-clicked` passes at 390, 768 and 1440 px in every font, and the ratio-2 extra passes.
+
+### BUG-125: structure menus cut off their choice in OpenDyslexic
+
+- **Problem:** the full check in all four themes at 390, 768 and 1440 px: `#png-size "2× the picture on screen" (291 px in 284)`, `#conf-pick "2: +0.78 kcal/mol" (186 px in 185)`, `"1: 0.00 kcal/mol" (176 px in 174)`. The smoke run (one font) never saw them.
+- **Root cause:** these menus were left to the browser's own width for a drawn menu (`appearance: none`), which came out 1 to 7 px narrower than their bold text in OpenDyslexic. Windows draws that font wider than this Mac does, so any fixed width would only just fit here.
+- **Fix:** `fitMenus()` in `src/app.js` sets each structure menu's width from its widest option, measured in the menu's own font. It runs when the options change, when the font or theme changes, and when a web font finishes loading; `max-width: 100%` still keeps it inside its card. The PNG sizes are now "1×", "2×", "4×" and "A width", under the label "Size, times the picture on screen".
+- **Proof:** with the width line removed (mutant F98), `menus-structures-dyslexic` (new; cyclohexane's one conformer, the exact case) fails `#conf-pick "1: 0.00 kcal/mol" (176 px in 174)`; with it, it passes. The full check was run before this report (verification below).
+
+### BUG-126: an open Export pushed the picture's own controls away from it
+
+- **Problem:** found by the coordinator reading the screenshots (kr-seoul 1440 `conformers-butane`, kr-gingham 1440 `export-quantum`). Export sat between the share buttons and the picture's help text and display controls (Ball and stick, Space filling, Labels, Motion, Reset view). Opened, its panel (file menu, charge, multiplicity, method note, Save file, the PNG options) put those controls 726 to 1298 px below the picture they work (measured: 1440, 768 and 390 px, three fonts).
+- **Root cause:** 0.6.0 put the Export block next to the share buttons, by kind (saving), not by what the reader needs next to the picture; no check measured where the controls end up with Export open.
+- **Choice:** everything that operates or reads the picture stays together directly under it: the turn and zoom buttons and Copy link, Save picture and Full screen (inside the viewer box, as before), then the help text, the display controls, Measure between atoms and the colour legend. Export follows them, before the description and the tables. Saving a file is done after looking and measuring, and Export no longer pushes anything away from the picture. No CSS reorders the page and no element has a positive tabindex, so the tab order and the screen-reader reading order follow the visual order.
+- **Prevention:** step `controlsnear` in `export-open-controls-near` (new): with Export open on an ORCA input, Ball and stick must come before the Export panel in the page's order and end at most 420 px below the picture (221 to 370 px measured with the new order; 390 px in OpenDyslexic is the most). Mutant F99 moves Export back: both assertions fail in every font at 390, 768 and 1440 px (726 to 1298 px).
+
 ## Verification (2026-12-04, ITER-004)
 
 All counts below were measured on 2026-12-04, after the last change of round 3.

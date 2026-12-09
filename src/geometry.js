@@ -347,3 +347,81 @@ export function toMolfile(model, title = '') {
   lines.push('M  END');
   return lines.join('\n') + '\n';
 }
+
+// ------------------------------------------------------------------ 0.6.0: torsions, picked measurements, conformer duplicates
+
+/**
+ * Every proper torsion a-b-c-d of a model: b-c is a bond, a is bonded to b and d to c (a, d not the bond's own atoms, and
+ * a != d, so a three-membered ring's a-b-c-a is left out). Each torsion once, read along the bond b-c in the order the
+ * bond is stored. heavy: only torsions whose four atoms are all heavy (not hydrogen), the default of the page's table.
+ * The value is dihedral(): IUPAC's sign convention (IUPAC Gold Book, "torsion angle"; Klyne and Prelog 1960): looking
+ * along b to c, positive when the near bond a-b must turn clockwise, by less than 180 degrees, to eclipse the far bond
+ * c-d. Range -180 to 180.
+ */
+export function torsions(model, { heavy = true } = {}) {
+  const near = neighbours(model), out = [], keep = i => !heavy || model.atoms[i].el !== 'H';
+  for (const bond of model.bonds) {
+    const b = bond.a, c = bond.b;
+    if (!keep(b) || !keep(c)) continue;
+    for (const { j: a } of near[b]) {
+      if (a === c || !keep(a)) continue;
+      for (const { j: d } of near[c]) {
+        if (d === b || d === a || !keep(d)) continue;
+        out.push({ atoms: [a, b, c, d], degrees: dihedral(model.atoms[a], model.atoms[b], model.atoms[c], model.atoms[d]) });
+      }
+    }
+  }
+  return out;
+}
+
+/**
+ * The measurement picked atoms give, in the order picked: 2 atoms a distance (angstrom), 3 an angle at the middle one,
+ * 4 a dihedral (IUPAC sign, as torsions()). The atoms need not be bonded. Returns { kind, value, unit } or null for
+ * fewer than 2 atoms; throws when an atom is picked twice or more than 4 are given.
+ */
+export function pickedMeasure(model, picked) {
+  if (picked.length > 4) throw new Error('at most four atoms are measured at once');
+  if (new Set(picked).size !== picked.length) throw new Error('an atom is picked twice');
+  const p = picked.map(i => model.atoms[i]);
+  if (p.some(a => !a)) throw new Error('an atom that is not there');
+  if (p.length === 2) return { kind: 'distance', value: distance(p[0], p[1]), unit: 'Å' };
+  if (p.length === 3) return { kind: 'angle', value: angleAt(p[0], p[1], p[2]), unit: '°' };
+  if (p.length === 4) return { kind: 'dihedral', value: dihedral(p[0], p[1], p[2], p[3]), unit: '°' };
+  return null;
+}
+
+/**
+ * Conformers that are the same shape: the symmetry-aware heavy-atom RMSD (heavyRMSD's measure, the best rotation and the
+ * graph's own symmetries, so two methyls or a ring flip map onto each other) to every conformer kept before it. list
+ * must be sorted, lowest energy first: a conformer within cutoff (angstrom) of one already kept is a duplicate of that
+ * one. Mirror images are not the same shape (a rotation never reflects): butane's two gauche forms are both kept.
+ * Returns { kept: [index], duplicateOf: { index: keptIndex }, minRMSD: smallest RMSD between two kept, maps, capped }.
+ */
+export const CONFORMER_RMSD = 0.1;
+export const SYMMETRY_CAP = 1000;
+export function dedupeConformers(models, cutoff = CONFORMER_RMSD) {
+  if (!models.length) return { kept: [], duplicateOf: {}, minRMSD: null, maps: 0, capped: false };
+  const auto = heavyMappings(models[0], models[0], SYMMETRY_CAP), heavyIdx = auto.heavyA;
+  const pts = m => heavyIdx.map(i => [m.atoms[i].x, m.atoms[i].y, m.atoms[i].z]);
+  const P = models.map(pts);
+  const rmsd = (i, j) => {
+    let best = Infinity;
+    for (const map of auto.maps) best = Math.min(best, kabschRMSD(P[i], map.map(k => [models[j].atoms[k].x, models[j].atoms[k].y, models[j].atoms[k].z])));
+    return best;
+  };
+  const kept = [], duplicateOf = {};
+  let minRMSD = null;
+  for (let i = 0; i < models.length; i++) {
+    let dup = -1;
+    const rs = [];
+    for (const k of kept) {
+      const r = heavyIdx.length ? rmsd(k, i) : 0;
+      if (r <= cutoff) { dup = k; break; }
+      rs.push(r);
+    }
+    if (dup >= 0) { duplicateOf[i] = dup; continue; }
+    kept.push(i);
+    for (const r of rs) minRMSD = minRMSD == null ? r : Math.min(minRMSD, r);
+  }
+  return { kept, duplicateOf, minRMSD, maps: auto.maps.length, capped: auto.capped };
+}
