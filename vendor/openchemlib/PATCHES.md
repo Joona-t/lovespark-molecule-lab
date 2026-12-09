@@ -8,7 +8,7 @@ byte. `resources.json` and `LICENSE` are unchanged.
 | file | sha256 |
 |---|---|
 | package/dist/openchemlib.js (unpatched) | `2d7fb693bc4ee83dbc8d3a2fd3cd7edcc0195ac2af3b5daac948b4f99cede4b3` |
-| vendor/openchemlib/openchemlib.js (patched) | `36a2cdf3281aa72f3ba99ca70056c9901eff5367a70ad8d1b08dda73dcd559c7` |
+| vendor/openchemlib/openchemlib.js (patched) | `b030aabf78152bdf3b2e21e3274c7fd40fb620b47469a789c710ee08a76b30e6` |
 
 ## OCL-1: carbon dioxide's oxygens typed as carboxylate oxygens (BUG-106)
 
@@ -74,3 +74,20 @@ MMFF94's parameters, not a typing defect, and the generator refuses them with it
 **Tests.** `tests/generate.test.mjs`, "patch OCL-1": fails on the unpatched file (checked: 18 of 19 pass, this one
 fails), passes on the patched one. Mutant F57 reverts the patch. The reference gate (`tools/check_generator.mjs`)
 compares CO2 with CCCBDB at 0.05 Å and 3°.
+
+## OCL-2: the force field's partial charges, made readable (0.7.0)
+
+**Not a defect: a missing door.** MMFF94 computes a partial charge on every atom for its electrostatic term
+(`com.actelion.research.chem.forcefield.mmff.type.Charge.getCharges`, Halgren 1996's bond-charge-increment rule), but
+OpenChemLib's JavaScript `ForceFieldMMFF94` exposes only `size`, `getTotalEnergy` and `minimise` (its `.d.ts`), so the
+charges it already has cannot be read. Two text replacements open them, computing nothing new:
+
+- **OCL-2a** keeps the parameter table's name on the wrapper (`this.t=e` in the constructor `sv(t,e,A)`).
+- **OCL-2b** adds `getPartialCharges()`, which calls the minified `Charge.getCharges` (`V$`) on the force field's own
+  `MMFFMolecule` (`this.a.b`) with its own tables (`Ku(bl,this.t)`) and returns a plain array, one charge per atom, in e.
+
+**Proof.** `tests/charges.test.mjs` checks nine molecules against charges worked out by hand from the charge rule and
+MMFF94's own rows (water, ammonia, methane, methanol, formaldehyde, CF4, benzene, methylammonium, acetate), and that
+they add up to the formal charge. On the unpatched file all three tests fail with
+"getPartialCharges is not a function" (checked: 0 of 3 pass); on the patched file 3 of 3 pass. Mutant F100 removes
+OCL-2b's method.

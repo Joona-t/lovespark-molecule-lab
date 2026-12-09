@@ -3,7 +3,7 @@
 #
 # vendor/openchemlib/ holds three files of the npm package openchemlib@9.26.0 (BSD-3-Clause):
 #   vendor/openchemlib/openchemlib.js   = package/dist/openchemlib.js with the patches of tools/patch_openchemlib.py
-#                                         (one text replacement, OCL-1; why and how in vendor/openchemlib/PATCHES.md).
+#                                         (three text replacements, OCL-1, OCL-2a, OCL-2b; why and how in vendor/openchemlib/PATCHES.md).
 #                                         The unpatched file's sha256 is 2d7fb693bc4ee83dbc8d3a2fd3cd7edcc0195ac2af3b5daac948b4f99cede4b3
 #   vendor/openchemlib/resources.json   = package/dist/resources.json   (torsion statistics and MMFF94 tables), unchanged
 #   vendor/openchemlib/LICENSE          = package/LICENSE, unchanged
