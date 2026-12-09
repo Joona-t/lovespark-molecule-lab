@@ -3,6 +3,15 @@
 Each version, newest first. The full record of what was found and fixed, with root causes, is `BUGS_AND_ITERATIONS.md`.
 Dates are the day each version was committed. Versions are not tagged yet.
 
+## 0.7.0 (2026-12-09)
+
+Change-set G: draw a structure, its point group, its partial charges.
+
+- **Draw a structure:** a 2D editor of our own (`src/editor.js`, `src/draw.js`; OpenChemLib's CanvasEditor was checked and fails keyboard operation and names, `docs/EDITOR.md`). Element palette, bonds and their order, charges, wedges and hashes, benzene, cyclohexane and cyclopentane rings, delete, undo and redo, implicit hydrogens written on the drawing; every action by keyboard, the selection said in words. The SMILES follows the drawing both ways through OpenChemLib in the editor's own worker. **Make 3D** runs the page's generator, so drawn molecules get its provenance, stereo check, audit and refusals; the card says "from a drawing in the editor". A drawing OpenChemLib refuses (a carbon with five bonds) says why and marks the atom.
+- **Point group** of every molecule on screen, with its tolerance (0.1 Å after centring on the centre of mass) and its symmetry elements in words (`src/symmetry.js`, `docs/POINT-GROUP.md`).
+- **Colour by charge:** MMFF94 partial charges for generated, conformer and minimised shapes, a legend in e and every atom's charge in words, labelled "MMFF94 force-field partial charges, not measured, not a quantum-chemical population analysis". OpenChemLib patch OCL-2 opens the charges its force field already computes.
+- Gates: `tests/symmetry.test.mjs`, `tests/charges.test.mjs`, `tests/editor.test.mjs` (18 tests: thirteen known point groups on hand-built and generated shapes, nine molecules' charges worked out by hand from MMFF94's rows, the editor's model, undo, the molfile and SMILES round trips and stereo); 13 new page states (the editor empty, by keyboard, from a SMILES, undo, Make 3D, the error state; point groups; colour by charge on, off and unavailable); mutants F100 to F117.
+
 ## 0.6.0 (2026-12-09)
 
 Change-set F: structures for scientists. Conformers, dihedrals, measuring between atoms, and structure files in and out.

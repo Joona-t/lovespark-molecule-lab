@@ -8,6 +8,8 @@ import { encodeView, decodeView, citeText, addressBreaks, captionLines, citeAddr
 import { smilesReading, SEED_DEFAULT } from './smiles.js';
 import { heavyRMSD, toMolfile, torsions, pickedMeasure, audit as auditGeometry } from './geometry.js';
 import { readStructure, FormatError, EXPORTS, spinState, writeMolfile, pngWithText, FILE_MAX } from './formats.js';
+import { pointGroup, TOL as PG_TOL } from './symmetry.js';
+import { wireDraw } from './draw.js';
 
 // for src/floor.js: this module was loaded and run, so the browser is not below the floor
 document.documentElement.dataset.started = 'yes';
@@ -27,7 +29,7 @@ const root = document.documentElement;
 
 // by, byName and compounds have no prototype: a typed "constructor" or "__proto__" finds nothing, not Object's members.
 // motion: boot.js set data-motion from the saved choice (ml-motion), or from the system's reduced-motion setting.
-const S = { ens: null, picked: [], elements: [], by: Object.create(null), byName: Object.create(null), compounds: Object.create(null), known: new Set(), library: null, lattices: [], sel: null, comp: null, turn: 0, style: 'ball', labels: false, numbers: false, motion: root.dataset.motion !== 'off', cells: 1, mine: [], kept: 0,
+const S = { chargeColour: false, ens: null, picked: [], elements: [], by: Object.create(null), byName: Object.create(null), compounds: Object.create(null), known: new Set(), library: null, lattices: [], sel: null, comp: null, turn: 0, style: 'ball', labels: false, numbers: false, motion: root.dataset.motion !== 'off', cells: 1, mine: [], kept: 0,
   linkCells: 1, version: null, place: null, builtinOnly: false, choiceKept: true };
 S.builtinOnly = builtinChoice();
 let viewer = null;
@@ -540,8 +542,9 @@ async function generateFrom(req, focus, opts = {}) {
     gen.rmsd = heavyRMSD(opts.from.model, g);                        // null only when the atoms differ, which the generator would have refused
   }
   gen.input = opts.from ? r.smiles : req.smiles;
+  if (opts.drawn) gen.drawn = true;                                  // 0.7.0: from the 2D editor; the provenance card says so
   const model = { atoms: g.atoms.map(a => ({ el: a.el, x: a.x, y: a.y, z: a.z, q: a.q || 0, ...(a.iso ? { iso: a.iso } : {}) })), bonds: g.bonds.map(b => ({ a: b.a, b: b.b, order: b.order })),
-    dim: 3, origin: 'generated', gen };
+    dim: 3, origin: 'generated', gen, charges: r.charges };
   selectCompound(opts.from ? opts.from.name : req.smiles, model, focus);
   if (!opts.from && smilesReading(req.smiles) === 'either') say(`“${req.smiles}” is read here as SMILES.`, '', { label: `Read ${req.smiles} as a formula`, run: () => lookup(req.smiles, true, false) });
 }
@@ -564,7 +567,7 @@ function drawProvenance(m) {
   let rows;
   if (m.origin === 'generated') {
     const g = m.gen, a = g.audit;
-    rows = [['Source', g.from ? `Generated in this browser from PubChem compound ${g.from.cid} (its structure read as the SMILES ${g.smiles})` : `Generated in this browser from the SMILES ${g.input}`],
+    rows = [['Source', g.from ? `Generated in this browser from PubChem compound ${g.from.cid} (its structure read as the SMILES ${g.smiles})` : g.drawn ? `Generated in this browser from a drawing in the editor, read by OpenChemLib as the SMILES ${g.input}` : `Generated in this browser from the SMILES ${g.input}`],
       ['Method', `${g.method}, OpenChemLib ${g.versions.openchemlib}`],
       ['Force field', g.forceField],
       ['Minimised', g.converged ? `Yes, converged (limit ${g.iterationsCap.toLocaleString('en')} steps)` : `Yes, but not converged within ${g.iterationsCap.toLocaleString('en')} steps`],
@@ -621,6 +624,60 @@ function generateHere() {
 /** Generate here is offered on PubChem's own 3D shapes of molecules the generator can take: one piece, its elements. */
 const GEN_ELEMENTS = new Set(['H', 'C', 'N', 'O', 'F', 'Si', 'P', 'S', 'Cl', 'Br', 'I']);
 const canGenerateHere = m => m.origin === 'pubchem-3d' && !!m.cid && m.atoms.every(a => GEN_ELEMENTS.has(a.el) && !a.rad) && pieceFacts(m).pieces === 1;
+
+// ------------------------------------------------------------------ 0.7.0: point group, colour by charge, the 2D editor
+const PG_MAX = 300;                                                 // atoms: past this the point group is not looked for (said so)
+/** "C2v" as C with a subscript 2v: the letter, then the rest lowered. */
+const groupNodes = g => [text(g[0]), el('sub', { text: g.slice(1) })];
+/**
+ * The point group of the molecule on screen, with its tolerance and its symmetry elements in words (src/symmetry.js;
+ * method in docs/POINT-GROUP.md). Molecules only: not atoms, gases or crystals. A flat drawing is not a 3D shape, so it
+ * has none here.
+ */
+function drawPointGroup(model, spec) {
+  const p = $('pg'), on = model.kind === 'structure' && !spec && model.atoms.length >= 2;
+  p.hidden = !on;
+  if (!on) { p.replaceChildren(); return; }
+  if (model.dim === 2) { p.textContent = 'Point group: not determined, because this is a flat drawing, not a 3D shape.'; return; }
+  if (model.atoms.length > PG_MAX) { p.textContent = `Point group: not determined for more than ${PG_MAX} atoms (this structure has ${model.atoms.length.toLocaleString('en')}).`; return; }
+  const g = pointGroup(model.atoms, { tol: PG_TOL, massOf: e => S.by[e]?.mass });
+  p.replaceChildren(el('strong', { text: 'Point group: ' }), ...groupNodes(g.group),
+    text(` (tolerance ${PG_TOL} Å: centred on the centre of mass, each symmetry operation moves every atom to within ${PG_TOL} Å of an atom of the same element). Symmetry elements: ${g.text}.${g.linear ? '' : ' Rotation axes above C8 are not looked for.'}`));
+}
+const hasCharges = m => !!m && Array.isArray(m.charges) && m.charges.length === m.atoms.length;
+/** A diverging scale for charges in e: red negative, blue positive, near-white zero (ColorBrewer RdBu); clamped at ±1 e. */
+const CHARGE_STOPS = [[-1, '#b2182b'], [-0.5, '#ef8a62'], [0, '#f7f7f7'], [0.5, '#67a9cf'], [1, '#2166ac']];
+function chargeColor(q) {
+  const v = Math.max(-1, Math.min(1, q || 0));
+  let k = 0;
+  while (k < CHARGE_STOPS.length - 2 && v > CHARGE_STOPS[k + 1][0]) k++;
+  const [q0, c0] = CHARGE_STOPS[k], [q1, c1] = CHARGE_STOPS[k + 1], t = (v - q0) / (q1 - q0);
+  const ch = (c, i) => parseInt(c.slice(1 + 2 * i, 3 + 2 * i), 16);
+  return `#${[0, 1, 2].map(i => Math.round(ch(c0, i) + (ch(c1, i) - ch(c0, i)) * t).toString(16).padStart(2, '0')).join('')}`;
+}
+/** "+0.45 e", "−0.106 e", "0.00 e": three decimals, a last zero dropped (MMFF94's increments have at most three, OCL-2). */
+const chargeText = q => `${q >= 0.0005 ? '+' : q <= -0.0005 ? '−' : ''}${Math.abs(q).toFixed(3).replace(/(\.\d\d)0$/, '$1')} e`;
+const CHARGE_LEGEND = [[CHARGE_STOPS[0][1], '−1 e or below'], [CHARGE_STOPS[1][1], '−0.5 e'], [CHARGE_STOPS[2][1], '0 e'], [CHARGE_STOPS[3][1], '+0.5 e'], [CHARGE_STOPS[4][1], '+1 e or above']];
+/** The Colour by charge button, its note, and every atom's charge as text (the picture's colours in words). */
+function drawCharges(m, model) {
+  const b = $('charge-colour'), molecule = !!m && model.kind === 'structure';
+  b.hidden = !molecule;
+  const ok = hasCharges(m);
+  b.setAttribute('aria-disabled', !ok);
+  b.setAttribute('aria-pressed', S.chargeColour && ok);
+  $('charge-why').textContent = ok ? '' : 'Partial charges are computed for shapes generated or minimised in this browser (MMFF94). This shape comes from PubChem, the lab or a file as given, so it has none here.';
+  if (ok || !molecule) $('charge-why').hidden = true;
+  const show = S.chargeColour && ok;
+  $('charge-note').hidden = $('charges').hidden = !show;
+  if (!show) { $('charges-list').replaceChildren(); return; }
+  const names = atomLabels(model, S.by).short;
+  $('charges-list').replaceChildren(...m.charges.map((q, i) => el('li', { text: `${names[i]} ${chargeText(q)}` })));
+}
+/** Make 3D from the editor: the drawing's SMILES through the same generator as a typed SMILES. */
+function makeFromDrawing(smiles) {
+  // as Generate here: focus moves to the new shape's title only when one was drawn; a refusal leaves it on Make 3D
+  return byHand(async () => { const before = S.sel; await generateFrom({ smiles, seed: SEED_DEFAULT }, false, { drawn: true, either: false }); if (before !== S.sel) focusTitle(); });
+}
 
 // ------------------------------------------------------------------ 0.6.0: conformers, files in and out, measuring picked atoms
 const AUDIT_MAX = 2000;                                             // atoms: the geometry audit compares every pair, so a protein-sized file skips it (said so)
@@ -699,7 +756,7 @@ function showConformer(k, focus = false) {
     energy: c.energy, converged: c.converged, stereo: c.stereo, audit: c.audit, attempts: c.attempts,
     conf: { index: k + 1, kept: r.kept.length, requested: r.requested, generated: r.generated, duplicates: r.duplicates, dropped: r.dropped.length, cutoff: r.cutoff, rel: c.rel, exhausted: r.exhausted } };
   const g = c.model;
-  const model = { atoms: g.atoms.map(a => ({ el: a.el, x: a.x, y: a.y, z: a.z, q: a.q || 0, ...(a.iso ? { iso: a.iso } : {}) })), bonds: g.bonds.map(b => ({ a: b.a, b: b.b, order: b.order })), dim: 3, origin: 'generated', gen };
+  const model = { atoms: g.atoms.map(a => ({ el: a.el, x: a.x, y: a.y, z: a.z, q: a.q || 0, ...(a.iso ? { iso: a.iso } : {}) })), bonds: g.bonds.map(b => ({ a: b.a, b: b.b, order: b.order })), dim: 3, origin: 'generated', gen, charges: c.charges };
   selectCompound(ens.name, model, focus);
 }
 async function makeConformers() {
@@ -780,7 +837,7 @@ async function minimiseShown() {
   }
   if (S.turn !== turn) return;
   const g = r.model;
-  const model = { atoms: g.atoms.map(a => ({ el: a.el, x: a.x, y: a.y, z: a.z, q: a.q || 0, ...(a.iso ? { iso: a.iso } : {}) })), bonds: g.bonds.map(b => ({ a: b.a, b: b.b, order: b.order })), dim: 3, origin: 'minimised',
+  const model = { atoms: g.atoms.map(a => ({ el: a.el, x: a.x, y: a.y, z: a.z, q: a.q || 0, ...(a.iso ? { iso: a.iso } : {}) })), bonds: g.bonds.map(b => ({ a: b.a, b: b.b, order: b.order })), dim: 3, origin: 'minimised', charges: r.charges,
     imp: { ...m.imp, notes: [], minimised: { energy: r.energy, converged: r.converged, forceField: r.forceField, iterationsCap: r.iterationsCap, openchemlib: r.versions.openchemlib, smiles: r.smiles, rmsd: heavyRMSD(m, g) },
       audit: { ok: true, worst: r.audit.worst }, stereo: { labels: null, why: r.stereo.checked ? `${r.stereo.checked} read from the file’s coordinates, each kept by the minimisation` : 'None in the file’s coordinates' } } };
   selectCompound(`${sel.name} (minimised)`, model, false);
@@ -1168,6 +1225,8 @@ function draw(focus = false) {
     desc = describe(model, S.by);
     joinsAll = joins(model, S.by);
     legend = byEl.map(p => [S.by[p.el]?.color, `${S.by[p.el]?.name || p.el} (${p.n})`]);
+    // 0.7.0: colour by MMFF94 partial charge, for shapes generated or minimised here (the only ones with charges)
+    if (S.chargeColour && hasCharges(m)) { model.atomColors = m.charges.map(chargeColor); legend = CHARGE_LEGEND; }
     if (flat) notes.push(['caveat', 'Flat, not 3D', `PubChem has no 3D shape for this compound, so this is its flat drawing laid in space. ${PUBCHEM_LIMITS}`]);
     if (labelled) notes.push(['note', 'An isotope label', `The small number before a symbol is a mass number: ${parts.filter(p => p.iso).map(p => `${supDigits(p.iso)}${p.el} is ${S.by[p.el].name.toLowerCase()}-${p.iso}, with ${p.iso - S.by[p.el].z} neutron${p.iso - S.by[p.el].z === 1 ? '' : 's'}`).join('; ')}. The molar mass uses the mass number, so it is approximate.`]);
     if (pf.ions) notes.push(['note', 'Made of ions', 'The separate pieces carry opposite charges: they are ions. In the real solid they pack into a crystal with no single molecule.']);
@@ -1197,6 +1256,8 @@ function draw(focus = false) {
   $('legend').replaceChildren(...legend.map(([c, t, mark]) => { const d = el('span', { class: mark ? `dot dot--${mark}` : 'dot' }); d.style.setProperty('--c', c || '#b0a0b8'); return el('li', {}, d, el('span', { text: t })); }));
   $('legend').hidden = !legend.length;                              // no empty named list
   $('desc').textContent = desc;
+  drawPointGroup(model, spec);
+  drawCharges(sel.type === 'compound' ? sel.model : null, model);
   // past JOINS_LIMIT the description summarises; every atom and its neighbours is one click away
   const many = !!joinsAll && joinsAll.length > JOINS_LIMIT;
   $('joins').hidden = !many;
@@ -1555,6 +1616,14 @@ function wire() {
     relabel();
   });
   $('numbers').addEventListener('click', () => { S.numbers = !S.numbers; relabel(); announce(S.numbers ? 'Atom numbers shown' : 'Element symbols shown'); });
+  $('charge-colour').addEventListener('click', () => {
+    if ($('charge-colour').getAttribute('aria-disabled') === 'true') { $('charge-why').hidden = false; announce($('charge-why').textContent); return; }
+    S.chargeColour = !S.chargeColour;
+    draw();
+    announce(S.chargeColour ? 'Atoms coloured by MMFF94 partial charge: red negative, blue positive. The charge of every atom is listed under the legend.' : 'Atoms coloured by element');
+  });
+  const drawn = wireDraw({ $, announce, make: makeFromDrawing });
+  if (window.molLab) window.molLab.draw = drawn;
   $('measure').addEventListener('toggle', drawMeasure);
   $('torsion-all').addEventListener('change', drawMeasure);
   wireStructures();

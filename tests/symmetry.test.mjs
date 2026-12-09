@@ -64,7 +64,7 @@ test('point groups of idealised geometries: the twelve known answers (and eclips
 test('the symmetry elements are counted: water, ammonia, benzene, methane, sulfur hexafluoride', () => {
   const w = pointGroup(water);
   assert.deepEqual([w.axes.length, w.axes[0].order, w.planes.length, w.inversion], [1, 2, 2, false]);
-  assert.match(w.text, /^1 C2 axis; 2 mirror planes: 2 containing it \(σv\)$/);
+  assert.equal(w.text, "1 C2 axis; 2 mirror planes containing the main axis (σv)");
   const nh3 = pointGroup(ammonia);
   assert.deepEqual([nh3.axes.length, nh3.planes.length], [1, 3]);
   const b = pointGroup(benzene);
@@ -100,7 +100,7 @@ test('deviation: the identity moves nothing; a C2 of water is exact, a C3 of wat
 
 // ---------------------------------------------------------------- generated shapes (MMFF94s minima from the page's generator)
 const GENERATED = [['O', 'C2v'], ['N', 'C3v'], ['C', 'Td'], ['c1ccccc1', 'D6h'], ['CC', 'D3d'], ['O=C=O', 'D∞h'], ['C#N', 'C∞v'], ['FC(F)(F)(F)', 'Td'],
-  ['ClCF', 'Cs'], ['FC(Cl)Br', 'C1'], ['C=C=C', 'D2d'], ['C=O', 'C2v'], ['C1CCCCC1', 'D3d']];
+  ['ClCF', 'Cs'], ['FC(Cl)Br', 'C1'], ['C=C=C', 'D2d'], ['C=O', 'C2v'], ['C1CCCCC1', 'D3d'], ['C12C3C4C1C5C2C3C45', 'Oh']];
 test('point groups of generated shapes (seed 42): the same answers within 0.1 A, and how far from exact they are', () => {
   let worst = 0;
   for (const [smiles, want] of GENERATED) {

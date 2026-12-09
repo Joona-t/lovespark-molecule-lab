@@ -277,8 +277,10 @@ export function elementsText(axes, improperAxes, planes, inversion, main) {
   if (planes.length) {
     const k = { σh: 0, σv: 0, σd: 0, σ: 0 };
     for (const p of planes) k[p.kind || 'σ']++;
-    const what = [k.σh ? `${k.σh} across the main axis (σh)` : '', k.σv ? `${k.σv} containing it (σv)` : '', k.σd ? `${k.σd} containing it, between the C2 axes (σd)` : ''].filter(Boolean);
-    parts.push(`${plural(planes.length, 'mirror plane', 'mirror planes')}${main && what.length ? `: ${what.join(', ')}` : ''}`);
+    if (k.σh) parts.push(`1 mirror plane across the main axis (σh)`);
+    if (k.σv) parts.push(plural(k.σv, 'mirror plane containing the main axis (σv)', 'mirror planes containing the main axis (σv)'));
+    if (k.σd) parts.push(plural(k.σd, 'mirror plane containing the main axis between the C2 axes (σd)', 'mirror planes containing the main axis between the C2 axes (σd)'));
+    if (k.σ) parts.push(plural(k.σ, 'mirror plane', 'mirror planes'));
   }
   if (inversion) parts.push('a centre of inversion');
   return parts.length ? parts.join('; ') : 'no symmetry element but the identity';

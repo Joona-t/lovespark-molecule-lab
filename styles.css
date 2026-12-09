@@ -212,6 +212,32 @@ select { -webkit-appearance: none; appearance: none; padding-right: 34px;
 .joins summary { cursor: pointer; font-weight: 700; color: var(--hot-ink); min-height: 32px; display: flex; align-items: center; }
 .joins p { margin-top: 6px; line-height: 1.55; overflow-wrap: anywhere; }
 .joins summary { min-height: 44px; }
+/* 0.7.0: the 2D structure editor (src/draw.js). Colours from the theme's own tokens, so all four themes draw it */
+.draw-palette, .draw-tools { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.draw-palette .tog { min-width: 44px; min-height: 44px; font-weight: 700; }
+.draw-palette .tog[aria-pressed="true"], .tog[aria-pressed="true"].draw-el { background: var(--hot-ink); color: var(--on-accent); border-color: var(--hot-ink); }
+.draw-tools .tog { min-height: 44px; }
+.draw-area { margin-top: 8px; border: 2px solid var(--frame); border-radius: var(--radius); background: var(--sheet-soft); min-height: 220px; display: flex; }
+.draw-area:focus-visible { outline: 3px solid var(--hot-ink); outline-offset: 2px; }
+.draw-svg { display: block; width: 100%; height: 220px; cursor: crosshair; }
+.draw-line { stroke: var(--ink); stroke-width: 2.2; stroke-linecap: round; }
+.draw-wedge { fill: var(--ink); stroke: var(--ink); stroke-width: 1; stroke-linejoin: round; }
+.draw-dot { fill: var(--ink); }
+.draw-label { fill: var(--ink); font: 700 17px var(--font-body); paint-order: stroke; stroke: var(--sheet-soft); stroke-width: 5px; stroke-linejoin: round; }
+.draw-empty { fill: var(--muted); font: 400 13px var(--font-body); }
+.draw-halo { fill: none; stroke: var(--hot); stroke-width: 9; stroke-opacity: .45; stroke-linecap: round; }
+.draw-over { fill: none; stroke: var(--bad); stroke-width: 2.5; stroke-dasharray: 4 3; }
+.draw-said { margin-top: 6px; min-height: 1.55em; line-height: 1.5; overflow-wrap: anywhere; }
+.draw-status { margin-top: 6px; line-height: 1.5; overflow-wrap: anywhere; }
+.draw-status[data-tone="bad"] { color: var(--bad); font-weight: 700; }
+#draw-make { margin-top: 8px; }
+#draw-make[aria-disabled="true"] { background: var(--sheet-soft); color: var(--muted); border-style: dashed; cursor: not-allowed; }
+.field-row #draw-smiles { flex: 1 1 12em; font-family: var(--font-mono); }
+/* 0.7.0: point group and colour by charge */
+.pg { line-height: 1.55; overflow-wrap: anywhere; }
+.pg[hidden], #charge-note[hidden], #charges[hidden] { display: none; }
+.charges-list { columns: 12em auto; column-gap: 18px; margin-top: 6px; font-variant-numeric: tabular-nums; }
+.charges-list li { break-inside: avoid; }
 /* the viewer, its turn and zoom buttons and the share row: what goes full screen together */
 .viewer-box { display: flex; flex-direction: column; gap: 12px; }
 .viewer-box:fullscreen { background: var(--paper); padding: 16px; overflow: auto; }
@@ -381,6 +407,8 @@ select { -webkit-appearance: none; appearance: none; padding-right: 34px;
   .el, .sw, .dot { border: 1.5px solid CanvasText; }
   .el[aria-current="true"] { box-shadow: inset 0 0 0 3px Highlight; }
   .stage { forced-color-adjust: none; background: #170c20; border: 2px solid CanvasText; }
+  .draw-line, .draw-wedge { stroke: CanvasText; } .draw-wedge, .draw-dot, .draw-label, .draw-empty { fill: CanvasText; } .draw-label { stroke: Canvas; }
+  .draw-halo { stroke: Highlight; stroke-opacity: 1; } .draw-over { stroke: Mark; }
 }
 
 /* a print sheet: title, formula, the picture drawn again for paper (src/app.js printSheet), description, facts, notes,

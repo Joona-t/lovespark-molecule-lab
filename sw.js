@@ -3,12 +3,12 @@
 // touched here (the page keeps lookups in IndexedDB itself). The cache is named after the version, so a new version
 // starts a new copy and the old one is deleted. tools/check_docs.py checks VERSION against package.json and that every
 // file in SHELL exists.
-const VERSION = '0.6.0';
+const VERSION = '0.7.0';
 const CACHE = `molecule-lab-${VERSION}`;
 const SHELL = [
   './', 'index.html', 'credits.html', 'privacy.html', 'accessibility.html', 'styles.css',
   'src/boot.js', 'src/app.js', 'src/chem.js', 'src/viewer.js', 'src/store.js', 'src/share.js', 'src/glyph-field.js', 'src/floor.js', 'src/page.js',
-  'src/smiles.js', 'src/geometry.js', 'src/formats.js', 'src/generate.js', 'src/generate-worker.js', 'vendor/openchemlib/openchemlib.js', 'vendor/openchemlib/resources.json',
+  'src/smiles.js', 'src/geometry.js', 'src/formats.js', 'src/generate.js', 'src/generate-worker.js', 'src/editor.js', 'src/draw.js', 'src/symmetry.js', 'vendor/openchemlib/openchemlib.js', 'vendor/openchemlib/resources.json',
   'vendor/three.module.js', 'vendor/three.core.js', 'vendor/OrbitControls.js',
   'data/elements.json', 'data/library.json', 'data/lattices.json', 'data/version.json',
   'fonts/molecule-lab-text.woff2', 'fonts/molecule-lab-display.woff2', 'fonts/atkinson.woff2', 'fonts/atkinson-bold.woff2', 'fonts/opendyslexic.woff2', 'fonts/opendyslexic-bold.woff2',

@@ -186,7 +186,9 @@ export class Viewer {
     };
     // numbers: each atom's short name ("C1", "H3"), the names the description and the bond table use
     const names = this.numbers && m.names?.length === m.atoms.length ? m.names : null;
-    const balls = m.atoms.map((a, i) => ({ x: pos[i].x, y: pos[i].y, z: pos[i].z, r: rOf(a), color: colorOf(a.el), el: a.el, text: names ? names[i] : a.el }));
+    // 0.7.0: m.atomColors (one '#hex' per atom, colour by charge) replaces the element colours of balls and stick halves
+    const atomColor = i => (m.atomColors ? safeColor(m.atomColors[i]) : colorOf(m.atoms[i].el));
+    const balls = m.atoms.map((a, i) => ({ x: pos[i].x, y: pos[i].y, z: pos[i].z, r: rOf(a), color: atomColor(i), el: a.el, text: names ? names[i] : a.el }));
     this.atomMesh = this.spheres(balls, 'atoms'); this.atomBalls = balls;
     this.drawPicked();
     if (ball) {
@@ -205,8 +207,8 @@ export class Viewer {
         const mid = new THREE.Vector3().addVectors(A, B).multiplyScalar(0.5);
         for (let k = 0; k < order; k++) {
           const shift = off.clone().multiplyScalar((k - (order - 1) / 2) * gap);
-          list.push({ p: A.clone().add(shift), q: mid.clone().add(shift), r, color: colorOf(m.atoms[b.a].el) },
-                    { p: mid.clone().add(shift), q: B.clone().add(shift), r, color: colorOf(m.atoms[b.b].el) });
+          list.push({ p: A.clone().add(shift), q: mid.clone().add(shift), r, color: atomColor(b.a) },
+                    { p: mid.clone().add(shift), q: B.clone().add(shift), r, color: atomColor(b.b) });
         }
       }
       this.sticks(list);
@@ -561,6 +563,9 @@ export class Viewer {
           o.getMatrixAt(i, tmpM); const r = Math.round(tmpS.setFromMatrixScale(tmpM).x * 1000) / 1000;
           drawn.radii[el] = Math.max(drawn.radii[el] ?? 0, r);
         }
+        // 0.7.0: every ball's colour as '#rrggbb', in atom order, so a check can read colour by charge on named atoms
+        const c = o.instanceColor?.array, col = new THREE.Color();
+        drawn.colors = c ? Array.from({ length: o.count }, (_, i) => `#${col.setRGB(c[i * 3], c[i * 3 + 1], c[i * 3 + 2]).getHexString()}`) : [];
       }
       else if (part === 'electrons') drawn.electrons += o.count;
       else if (part === 'nucleons') {

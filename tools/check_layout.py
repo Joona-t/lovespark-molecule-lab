@@ -178,6 +178,8 @@ TUNE_FAST = ("eval", "() => { window.molLabTune = { timeoutMs: 400, retryMs: 50 
 TUNE_OFF = ("eval", "() => { delete window.molLabTune; }")
 # nothing a person started is still running: the status line is aria-busy for a search, a pick from the strip and a chip (BUG-049)
 IDLE = "() => !document.getElementById('msg').hasAttribute('aria-busy') && !document.getElementById('msg').textContent.endsWith('…')"
+# 0.7.0: the editor reads its drawing in a worker of its own; it has finished when nothing is pending
+DRAW_IDLE = "() => window.molLab.draw && !window.molLab.draw.state().pending"
 # rows written by an older version (no schema) and a current row whose model cannot be drawn; the app must drop both
 SEED = """([schema]) => new Promise((res, rej) => {
   const r = indexedDB.open('molecule-lab', 1);
@@ -729,6 +731,51 @@ STATES = [
     ("png-save", "#smi=CCCC&seed=42", [("open", "#export"), ("pngsave",)], 14, {"has_text": [("#export-status", "Saved cccc-")]}),
     ("png-transparent-width", "#smi=CCCC&seed=42", [("open", "#export"), ("eval", "() => { const s = document.getElementById('png-size'); s.value = 'w'; s.dispatchEvent(new Event('change')); document.getElementById('png-width').value = '640'; }"),
                                                     ("click", "#png-clear"), ("pngsave",)], 14, {"has_text": [("#export-status", "640 by"), ("#export-status", "transparent background")]}),
+    # ---- 0.7.0 (change-set G): the 2D editor, point groups, colour by charge
+    # the editor, empty: its parts are on the page, Make 3D says it cannot run yet (aria-disabled, focus kept)
+    ("draw-empty", "#c=water", [("open", "#draw"), ("click", "#draw-make")], 3,
+     {"visible": ["#draw-area", "#draw-palette", "#draw-make", "#draw-smiles", "#draw-load"], "title": "water", "attr": ("#draw-make", "aria-disabled", "true"),
+      "has_text": [("#draw-said", "The drawing is empty. Press Enter to add a carbon atom."), ("#draw-status", "Nothing drawn yet.")], "live": "Draw a molecule first."}),
+    # keyboard only: Enter adds C1, Enter grows C2, O makes it oxygen; Left selects C1, Shift+Right the bond, 2 makes it double
+    ("draw-keyboard", "#c=water", [("open", "#draw"), ("press", "#draw-area", "Enter"), ("key", "Enter", "#draw-area"), ("key", "o", "#draw-area"), ("wait", DRAW_IDLE),
+                                   ("key", "ArrowLeft", "#draw-area"), ("key", "Shift+ArrowRight", "#draw-area"), ("key", "2", "#draw-area"), ("wait", DRAW_IDLE)], 3,
+     {"has_text": [("#draw-said", "Selected Bond C1–O2: double."), ("#draw-status", "SMILES from the drawing: C=O")], "live": "Bond now double.", "attr": ("#draw-make", "aria-disabled", "false"),
+      "true": [("() => document.getElementById('draw-smiles').value === 'C=O'", "the SMILES box should read C=O"),
+               ("() => window.molLab.draw.state().labels.join() === 'O'", "the drawing should label only the oxygen (C=O: no hydrogen on O)")]}),
+    # a drawing from a SMILES (laid out by OpenChemLib), with its hydrogens written on the heteroatoms; Undo brings the empty drawing back
+    ("draw-from-smiles", "#c=water", [("open", "#draw"), ("eval", "() => { document.getElementById('draw-smiles').value = 'CC(=O)N'; }"), ("click", "#draw-load"), ("wait", DRAW_IDLE)], 3,
+     {"has_text": [("#draw-status", "SMILES from the drawing: CC(N)=O")], "live": "Drew CC(=O)N: 4 atoms, 3 bonds.",
+      "true": [("() => window.molLab.draw.state().labels.sort().join() === 'NH₂,O'", "acetamide should be drawn with NH2 and O written"),
+               ("() => document.querySelectorAll('#draw-svg .draw-bond').length === 3", "three bonds should be drawn")]}),
+    ("draw-undo", "#c=water", [("open", "#draw"), ("eval", "() => { document.getElementById('draw-smiles').value = 'CCO'; }"), ("click", "#draw-load"), ("wait", DRAW_IDLE), ("click", "#draw-undo"), ("wait", DRAW_IDLE)], 3,
+     {"has_text": [("#draw-said", "The drawing is empty")], "live": "Undone.", "attr": ("#draw-redo", "aria-disabled", "false")}),
+    # Make 3D: the drawing goes through the generator like a typed SMILES; the card says it was drawn
+    ("draw-make-3d", "#c=water", [("open", "#draw"), ("eval", "() => { document.getElementById('draw-smiles').value = 'CC(=O)O'; }"), ("click", "#draw-load"), ("wait", DRAW_IDLE), ("click", "#draw-make", "#title")], 8,
+     {"title": "CC(O)=O", "visible": ["#prov", "#pg"], "has_text": [("#prov", "Generated in this browser from a drawing in the editor, read by OpenChemLib as the SMILES CC(O)=O"), ("#kind", "shape generated here")]}),
+    # the error state: a carbon given a fifth bond; OpenChemLib's reason and the atom are said, Make 3D says why it cannot run
+    ("draw-error", "#c=water", [("open", "#draw"), ("eval", "() => { document.getElementById('draw-smiles').value = 'C(C)(C)(C)C'; }"), ("click", "#draw-load"), ("wait", DRAW_IDLE),
+                                ("press", "#draw-area", "ArrowRight"), ("key", "Enter", "#draw-area"), ("wait", DRAW_IDLE), ("click", "#draw-make")], 3,
+     {"title": "water", "attr": ("#draw-make", "aria-disabled", "true"), "has_text": [("#draw-status", "valence"), ("#draw-status", "Too many bonds on C1.")],
+      "live": "The drawing is not a structure the generator can take.", "true": [("() => document.querySelectorAll('#draw-svg .is-over').length === 1", "the atom with too many bonds should be marked")]}),
+    # point group, with its tolerance and its symmetry elements in words
+    ("point-group-water", "#smi=O&seed=42", [], 3,
+     {"visible": ["#pg"], "has_text": [("#pg", "Point group: C2v (tolerance 0.1 Å"), ("#pg", "Symmetry elements: 1 C2 axis; 2 mirror planes containing the main axis (σv).")]}),
+    ("point-group-benzene", "#smi=c1ccccc1&seed=42", [], 12, {"has_text": [("#pg", "Point group: D6h"), ("#pg", "1 mirror plane across the main axis (σh)"), ("#pg", "a centre of inversion")]}),
+    ("point-group-flat", None, [("search", "flatium chloride")], 2, {"has_text": [("#pg", "not determined, because this is a flat drawing")]}),
+    ("point-group-crystal", "#c=diamond", [], None, {"hidden": ["#pg", "#charge-colour"]}),
+    # colour by charge: each atom's ball in the colour of its MMFF94 charge, the legend in e, every charge in words
+    ("charge-colour", "#smi=O&seed=42", [("click", "#charge-colour")], 3,
+     {"visible": ["#charge-note", "#charges", "#legend"], "attr": ("#charge-colour", "aria-pressed", "true"),
+      "has_text": [("#legend", "−1 e or below"), ("#legend", "+1 e or above"), ("#charge-note", "MMFF94 force-field partial charges, not measured, not a quantum-chemical population analysis"),
+                   ("#charges-list", "O −0.86 e"), ("#charges-list", "H1 +0.43 e"), ("#charges-list", "H2 +0.43 e")],
+      "true": [("() => { const c = window.molLab.stats().drawn.colors; return c.length === 3 && c[0] === '#c3383a' && c[1] === '#7bb4d5' && c[2] === '#7bb4d5'; }",
+                "water's oxygen (−0.86 e) should be drawn #c3383a and each hydrogen (+0.43 e) #7bb4d5")]}),
+    ("charge-colour-off", "#smi=O&seed=42", [("click", "#charge-colour"), ("click", "#charge-colour")], 3,
+     {"hidden": ["#charge-note", "#charges"], "attr": ("#charge-colour", "aria-pressed", "false"), "has_text": [("#legend", "Oxygen (1)")]}),
+    # PubChem's or the lab's own shapes have no charges here: the button says why and keeps focus
+    ("charge-unavailable", "#c=water", [("click", "#charge-colour")], 3,
+     {"visible": ["#charge-why"], "hidden": ["#charges", "#charge-note"], "attr": ("#charge-colour", "aria-disabled", "true"),
+      "live": "Partial charges are computed for shapes generated or minimised in this browser (MMFF94)."}),
 ]
 
 # what the stand-in PubChem answers for a formula search: real rows (2026-12-04) plus the junk the app has to filter out.
