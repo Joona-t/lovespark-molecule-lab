@@ -4,9 +4,10 @@
 import { Viewer, PARTICLE, LABEL_LIMIT } from './viewer.js';
 import { parseSDF, rescaleFlat, hillFormula, formulaText, molarMassText, pieceFacts, alternatingRing, describe, joins, atomLabels, measure, nameExample, crystalNeighbours, JOINS_LIMIT, buildLattice, latticeLabel, isotopeOf, normalise, parseFormula, hillParts, moleculeFormula, typedParts, withoutCount, capitalReading, pickCandidates, areIsomers, checkModel, checkCandidates, sup, supDigits, celsiusText, configParts, SHELL_TOL } from './chem.js';
 import * as store from './store.js';
-import { encodeView, decodeView, citeText, addressBreaks, captionLines, citeAddress, withChoice, pictureName, CELLS_MAX, NAME_MAX, REPO } from './share.js';
+import { encodeView, decodeView, citeText, addressBreaks, captionLines, citeAddress, withChoice, pictureName, CELLS_MAX, NAME_MAX, REPO, CONF_MAX } from './share.js';
 import { smilesReading, SEED_DEFAULT } from './smiles.js';
-import { heavyRMSD, toMolfile } from './geometry.js';
+import { heavyRMSD, toMolfile, torsions, pickedMeasure, audit as auditGeometry } from './geometry.js';
+import { readStructure, FormatError, EXPORTS, spinState, writeMolfile, pngWithText, FILE_MAX } from './formats.js';
 
 // for src/floor.js: this module was loaded and run, so the browser is not below the floor
 document.documentElement.dataset.started = 'yes';
@@ -26,7 +27,7 @@ const root = document.documentElement;
 
 // by, byName and compounds have no prototype: a typed "constructor" or "__proto__" finds nothing, not Object's members.
 // motion: boot.js set data-motion from the saved choice (ml-motion), or from the system's reduced-motion setting.
-const S = { elements: [], by: Object.create(null), byName: Object.create(null), compounds: Object.create(null), known: new Set(), library: null, lattices: [], sel: null, comp: null, turn: 0, style: 'ball', labels: false, numbers: false, motion: root.dataset.motion !== 'off', cells: 1, mine: [], kept: 0,
+const S = { ens: null, picked: [], elements: [], by: Object.create(null), byName: Object.create(null), compounds: Object.create(null), known: new Set(), library: null, lattices: [], sel: null, comp: null, turn: 0, style: 'ball', labels: false, numbers: false, motion: root.dataset.motion !== 'off', cells: 1, mine: [], kept: 0,
   linkCells: 1, version: null, place: null, builtinOnly: false, choiceKept: true };
 S.builtinOnly = builtinChoice();
 let viewer = null;
@@ -91,7 +92,7 @@ const ready = (async function start() {
 // Firefox and WebKit set under Playwright), never for a person's visit. NET counts every request pug() makes either way.
 // pausing: how many retries are waiting (the layout check turns Built-in only on during that wait, never after a guessed time)
 const NETCOUNT = { calls: 0, get pausing() { return waiting.size; } };
-if (navigator.webdriver) window.molLab = { ready, state: S, stats: () => viewer?.stats(), get viewer() { return viewer; }, net: NETCOUNT, get gen() { return GEN; }, field: () => window.molLabField?.frames ?? null, picture: null, submits: 0 };
+if (navigator.webdriver) window.molLab = { ready, state: S, stats: () => viewer?.stats(), get viewer() { return viewer; }, net: NETCOUNT, get gen() { return GEN; }, field: () => window.molLabField?.frames ?? null, picture: null, submits: 0, exported: null, png: null, opened: null, opens: 0, pick: null };
 
 // ------------------------------------------------------------------ routing (the address bar remembers what is shown)
 /**
@@ -109,7 +110,8 @@ async function route() {
       S.style = d.style; S.labels = !!d.labels; S.numbers = d.labels === 'numbers';
       S.linkCells = d.cells;                                        // taken by the crystal's selection, so no address is written without it
     }
-    if (smi != null) await generateFrom({ smiles: smi, seed: d.seed }, false);
+    if (smi != null && d.conf) await runConformers({ smiles: smi, seed: d.seed, count: d.conf }, d.k - 1, smi, false);
+    else if (smi != null) await generateFrom({ smiles: smi, seed: d.seed }, false);
     else if (e != null) {
       const x = S.by[e];
       if (x) selectElement(x, d.v, false);
@@ -524,7 +526,7 @@ async function generateFrom(req, focus, opts = {}) {
   say(`Generating a 3D shape from ${what} in this browser (seed ${req.seed})…`);
   let r;
   try { r = await runGenerator(req); } catch (err) {
-    if (err instanceof Cancelled || S.turn !== turn) return;     // the generator's stale-answer guards are written with S.turn first, so mutant A8 hits these two and A1 the lookups
+    if (err instanceof Cancelled || S.turn !== turn) return;     // the worker's stale-answer guards are written with S.turn first, so mutant A8 hits these (and 0.6.0's six) and A1 the lookups
     console.warn(err);
     const why = (err instanceof Refusal ? `Not drawn. ${err.message}` : `No shape was generated: ${err.message}`) + ' ' + stillShowing(opts.from);
     if (opts.either !== false && !opts.from && smilesReading(req.smiles) === 'either') say(why, 'bad', { label: `Read ${req.smiles} as a formula`, run: () => lookup(req.smiles, true, false) });
@@ -557,6 +559,7 @@ function drawProvenance(m) {
   const box = $('prov'), here = $('gen-here');
   box.hidden = !m;
   here.hidden = $('gen-here-hint').hidden = !m || !canGenerateHere(m);
+  drawStructureTools(m);
   if (!m) return;
   let rows;
   if (m.origin === 'generated') {
@@ -571,6 +574,25 @@ function drawProvenance(m) {
       ['Geometry check', `Passed: worst bond ${a.worst.bond.toFixed(3)} Å and worst angle ${a.worst.angle.toFixed(1)}° from ideal, worst overlap ${Math.round(a.worst.clash * 100)}% (limits 0.2 Å, 12°, 30%; Friedrich et al. 2017)`],
       ...(g.from ? [['Compared with PubChem', g.rmsd ? `Heavy-atom RMSD ${g.rmsd.rmsd.toFixed(2)} Å to PubChem’s 3D shape (${g.rmsd.atoms} atoms, best rotation, equivalent atoms allowed to swap)` : 'Not compared: the atoms do not match one to one']] : []),
       ['What it is', 'In vacuo, one conformer, not a global minimum search.']];
+    if (g.conf) {
+      const c = g.conf;
+      rows[0] = ['Source', `Conformer ${c.index} of ${c.kept} kept, generated in this browser from the SMILES ${g.input}`];
+      rows.splice(1, 0, ['Conformers', `${c.requested} requested; ${c.generated} made${c.exhausted ? ' (the generator ran out of new torsion sets)' : ''}; ${c.dropped} failed a check; ${c.duplicates} duplicate${c.duplicates === 1 ? '' : 's'} removed (symmetry-aware heavy-atom RMSD under ${c.cutoff} Å); ${c.kept} kept`],
+        ['Relative energy', `${c.rel.toFixed(2)} kcal/mol above the lowest conformer kept`]);
+      rows[rows.length - 1] = ['What it is', 'A stochastic sample, not an exhaustive search: a conformation the generator did not reach is not in the list. Each conformer is in vacuo.'];
+    }
+  } else if (m.imp) {
+    const i = m.imp, mn = i.minimised;
+    rows = [['Source', `Imported file ${i.name}, ${mn ? 'minimised in this browser' : 'coordinates as given, not minimised'}`],
+      ['Format', `${i.format}${i.records > 1 ? `, the first of ${i.records} records` : ''}`],
+      ['Bonds', i.bondsPerceived ? 'Perceived from distances (1.2 times the sum of covalent radii), every bond single: the file gives no bond orders' : 'As given in the file'],
+      ...(mn ? [['Method', `${mn.forceField} minimisation of the file’s own coordinates, OpenChemLib ${mn.openchemlib}`],
+        ['Minimised', mn.converged ? `Yes, converged (limit ${mn.iterationsCap.toLocaleString('en')} steps)` : `Yes, but not converged within ${mn.iterationsCap.toLocaleString('en')} steps`],
+        ['Final energy', `${mn.energy.toFixed(2).replace(/^-/, '−')} kcal/mol (${mn.forceField}, in vacuo)`],
+        ['Moved', mn.rmsd ? `Heavy-atom RMSD ${mn.rmsd.rmsd.toFixed(2)} Å from the file’s coordinates` : 'Not compared']] : []),
+      ['Stereo', i.stereo.labels ? (i.stereo.labels.length ? `Read from the coordinates: ${i.stereo.labels.join(', ')}` : 'No stereocentre or stereo double bond') : i.stereo.why],
+      ['Geometry check', auditText(i.audit)],
+      ['What it is', mn ? 'A new structure: the file’s coordinates after minimisation, in vacuo. The file itself is unchanged.' : 'The file’s own coordinates: Molecule Lab has not changed them.']];
   } else if (m.origin === 'pubchem-3d') rows = [['Source', `PubChem, compound ${m.cid}`], ['Method', 'Computed by PubChem (see “A computed shape”)'], ['What it is', 'One of PubChem’s computed conformers, not measured']];
   else if (m.origin === 'pubchem-2d') rows = [['Source', `PubChem, compound ${m.cid}`], ['Method', 'PubChem’s flat drawing, laid in space'], ['What it is', 'Not a 3D shape']];
   else if (m.origin === 'bond-length') rows = [['Source', 'NIST CCCBDB (Huber and Herzberg 1979)'], ['Method', 'Two atoms at the measured bond length'], ['What it is', 'Measured (equilibrium, re)']];
@@ -600,6 +622,345 @@ function generateHere() {
 const GEN_ELEMENTS = new Set(['H', 'C', 'N', 'O', 'F', 'Si', 'P', 'S', 'Cl', 'Br', 'I']);
 const canGenerateHere = m => m.origin === 'pubchem-3d' && !!m.cid && m.atoms.every(a => GEN_ELEMENTS.has(a.el) && !a.rad) && pieceFacts(m).pieces === 1;
 
+// ------------------------------------------------------------------ 0.6.0: conformers, files in and out, measuring picked atoms
+const AUDIT_MAX = 2000;                                             // atoms: the geometry audit compares every pair, so a protein-sized file skips it (said so)
+const STEREO_MAX = 1000;                                            // atoms sent to OpenChemLib to read R/S and E/Z from an imported file
+/** The geometry audit's verdict in words, for the provenance card (an imported file is shown either way). */
+function auditText(a) {
+  if (!a) return `Not run: the file has more than ${AUDIT_MAX.toLocaleString('en')} atoms`;
+  const worst = `worst bond ${a.worst.bond.toFixed(3)} Å and worst angle ${a.worst.angle.toFixed(1)}° from ideal, worst overlap ${Math.round(a.worst.clash * 100)}% (limits 0.2 Å, 12°, 30%; Friedrich et al. 2017)`;
+  if (a.ok !== false) return `Passed: ${worst}`;
+  return `For information, the file is shown as given: ${a.problems.length} problem${a.problems.length === 1 ? '' : 's'} (${a.problems.slice(0, 2).join('; ')}${a.problems.length > 2 ? '; …' : ''}); ${worst}`;
+}
+/** The provenance card's controls: conformers for a generated shape, Minimise for an imported file. */
+function drawStructureTools(m) {
+  const gen = !!m && m.origin === 'generated', imp = !!m && m.origin === 'imported';
+  $('conf').hidden = !gen;
+  $('imp-min').hidden = !imp || m.imp.bondsPerceived;
+  $('imp-min-hint').hidden = !imp;
+  if (imp) $('imp-min-hint').textContent = m.imp.bondsPerceived
+    ? 'Minimising needs bond orders, which this file does not give (its bonds were perceived from distances), so it is not offered. Type the molecule’s SMILES to generate a minimised shape.'
+    : 'Minimise these coordinates with MMFF94s in this browser. The result is a new structure, labelled as minimised; the file’s own coordinates stay as they were.';
+  if (!gen) { $('conf-list').replaceChildren(); $('conf-step').hidden = true; return; }
+  const c = m.gen.conf, ens = S.ens && c && S.ens.smiles === m.gen.input && S.ens.seed === m.gen.seed ? S.ens : null;
+  $('conf-h').textContent = c ? `Conformers: ${c.kept} kept of ${c.requested} requested` : 'Conformers';
+  $('conf-step').hidden = !ens;
+  if (!ens) { $('conf-list').replaceChildren(); return; }
+  const kept = ens.result.kept, pick = $('conf-pick');
+  if (pick.options.length !== kept.length || pick.dataset.of !== ens.key) {
+    pick.replaceChildren(...kept.map((k, i) => el('option', { value: String(i), text: `${i + 1}: ${energyText(k.rel)} kcal/mol` })));
+    pick.dataset.of = ens.key;
+  }
+  pick.value = String(c.index - 1);
+  $('conf-prev').setAttribute('aria-disabled', c.index <= 1); $('conf-next').setAttribute('aria-disabled', c.index >= kept.length);
+  const row = (k, i) => {
+    const tr = el('tr', {}, el('th', { scope: 'row', text: `${i + 1}${i === c.index - 1 ? ' (shown)' : ''}` }), el('td', { class: 'num', text: energyText(k.rel) }),
+      el('td', { class: 'num', text: k.energy.toFixed(2).replace(/^-/, '−') }), el('td', { text: k.converged ? 'yes' : 'no' }), el('td', { class: 'num', text: String(k.duplicates) }));
+    if (i === c.index - 1) { tr.className = 'conf-row-shown'; tr.setAttribute('aria-current', 'true'); }
+    return tr;
+  };
+  const t = el('table', { class: 'mtable' }, el('caption', { text: `Conformers, lowest energy first (${ens.result.forceField}, kcal/mol)` }),
+    el('thead', {}, el('tr', {}, ...[['Conformer'], ['Relative', true], ['Energy', true], ['Converged'], ['Duplicates removed', true]].map(([h, num]) => el('th', { scope: 'col', class: num ? 'num' : '', text: h })))),
+    el('tbody', {}, ...kept.map(row)));
+  const r = ens.result;
+  $('conf-list').replaceChildren(scroller('Conformers', t),
+    el('p', { class: 'hint', text: `${r.requested} requested from OpenChemLib’s conformer generator (seed ${r.seed}): ${r.generated} made${r.exhausted ? `, after which it had no new torsion set (it estimates ${r.potential.toLocaleString('en')} in all)` : ''}, ${r.dropped.length} failed a check, ${r.duplicates} duplicate${r.duplicates === 1 ? '' : 's'} removed (symmetry-aware heavy-atom RMSD under ${r.cutoff} Å), ${kept.length} kept. A stochastic sample, not an exhaustive search.` }));
+}
+const energyText = v => (v < 0.005 ? '0.00' : `+${v.toFixed(2)}`);
+
+/**
+ * Make a conformer ensemble in the worker and show conformer k (0-based) of it. req: { smiles, seed, count }. name: the
+ * title (the shape's name, or the SMILES). Busy while it runs (byHand); Stop or any new request cancels it.
+ */
+async function runConformers(req, k, name, focus) {
+  const turn = ++S.turn;
+  say(`Making ${req.count} conformer${req.count === 1 ? '' : 's'} of ${name} in this browser (seed ${req.seed}): each is minimised with MMFF94s, so this can take a while…`);
+  $('conf-stop').hidden = false; $('conf-run').setAttribute('aria-disabled', 'true');
+  let r;
+  try { r = await runGenerator({ kind: 'conformers', ...req }); }
+  catch (err) {
+    if (err instanceof Cancelled || S.turn !== turn) { if (err instanceof Cancelled && S.turn === turn) say(`Stopped: no conformers were made. ${stillShowing()}`); return; }
+    console.warn(err);
+    say(`${err instanceof Refusal ? 'No conformers.' : 'No conformers were made:'} ${err.message} ${stillShowing()}`, 'bad');
+    return;
+  } finally { $('conf-stop').hidden = true; $('conf-run').removeAttribute('aria-disabled'); }
+  if (S.turn !== turn) return;
+  S.ens = { smiles: req.smiles, seed: req.seed, count: req.count, name, result: r, key: `${req.smiles}|${req.seed}|${req.count}` };
+  let at = k;
+  if (!(at >= 0 && at < r.kept.length)) at = 0;
+  showConformer(at, focus);
+  say(`${r.kept.length} conformer${r.kept.length === 1 ? '' : 's'} kept of ${req.count} requested${k !== at ? `. The link asked for conformer ${k + 1}, but only ${r.kept.length} ${r.kept.length === 1 ? 'was' : 'were'} kept, so conformer 1 is shown` : ''}. Showing conformer ${at + 1}, ${energyText(r.kept[at].rel)} kcal/mol from the lowest.`);
+}
+/** Show conformer k (0-based) of the ensemble on the page: a generated shape, with gen.conf saying which one it is. */
+function showConformer(k, focus = false) {
+  const ens = S.ens, r = ens.result, c = r.kept[k];
+  const gen = { smiles: r.smiles, input: ens.smiles, seed: r.seed, forceField: r.forceField, iterationsCap: r.iterationsCap, method: r.method, versions: r.versions,
+    energy: c.energy, converged: c.converged, stereo: c.stereo, audit: c.audit, attempts: c.attempts,
+    conf: { index: k + 1, kept: r.kept.length, requested: r.requested, generated: r.generated, duplicates: r.duplicates, dropped: r.dropped.length, cutoff: r.cutoff, rel: c.rel, exhausted: r.exhausted } };
+  const g = c.model;
+  const model = { atoms: g.atoms.map(a => ({ el: a.el, x: a.x, y: a.y, z: a.z, q: a.q || 0, ...(a.iso ? { iso: a.iso } : {}) })), bonds: g.bonds.map(b => ({ a: b.a, b: b.b, order: b.order })), dim: 3, origin: 'generated', gen };
+  selectCompound(ens.name, model, focus);
+}
+async function makeConformers() {
+  const m = S.sel?.model;
+  if (!m || m.origin !== 'generated') return;
+  const n = $('conf-n'), count = Number(n.value);
+  if (!(Number.isInteger(count) && count >= 1 && count <= CONF_MAX)) {
+    n.setAttribute('aria-invalid', 'true');
+    say(`Ask for a whole number of conformers from 1 to ${CONF_MAX}.`, 'bad');
+    return;
+  }
+  n.removeAttribute('aria-invalid');
+  await runConformers({ smiles: m.gen.input, seed: m.gen.seed, count }, 0, S.sel.name, false);
+}
+function stepConformer(d) {
+  const c = S.sel?.model?.gen?.conf;
+  if (!c || !S.ens) return;
+  const k = c.index - 1 + d;
+  if (k < 0 || k >= S.ens.result.kept.length) { announce(d < 0 ? 'This is the first conformer' : 'This is the last conformer'); return; }
+  showConformer(k);
+  announce(`Conformer ${k + 1} of ${S.ens.result.kept.length}, ${energyText(S.ens.result.kept[k].rel)} kcal/mol`);
+}
+
+// files in: read here, never uploaded
+const FORMAT_NAMES = { xyz: 'XYZ', pdb: 'PDB' };
+async function openFile(file) {
+  if (!file) return;
+  if (window.molLab) window.molLab.opens++;                          // for the layout check: a file was handed to the page
+  const turn = ++S.turn;
+  stopGenerator();
+  const refuse = why => { say(`Not opened: ${file.name}. ${why} ${stillShowing()}`, 'bad'); if (window.molLab) window.molLab.opened = { name: file.name, refused: why }; };
+  if (file.size > FILE_MAX) { refuse(`The file is ${(file.size / 1048576).toFixed(0)} MB, more than the ${FILE_MAX / 1048576} MB the lab reads.`); return; }
+  let text, r;
+  try { text = await file.text(); } catch (err) { console.warn(err); refuse('This browser could not read it.'); return; }
+  if (S.turn !== turn) return;
+  try { r = readStructure(file.name, text); } catch (err) {
+    if (!(err instanceof FormatError)) { console.warn(err); refuse('It could not be read as a structure file.'); return; }
+    refuse(err.message.replace(/([^.])$/, '$1.')); return;
+  }
+  const v3 = r.format === 'mol' && /V3000/.test(text.split(/\r?\n/, 4)[3] || '');
+  const format = r.format === 'mol' ? `${/\.sdf?$/i.test(file.name) || r.records > 1 ? 'SDF' : 'MOL'} ${v3 ? 'V3000' : 'V2000'}` : FORMAT_NAMES[r.format];
+  const model = { atoms: r.model.atoms, bonds: r.model.bonds, dim: 3, origin: 'imported',
+    imp: { name: file.name, format, notes: r.notes, bondsPerceived: r.bondsPerceived, records: r.records, title: r.title } };
+  model.imp.audit = model.atoms.length <= AUDIT_MAX ? auditGeometry(model) : null;
+  say(`Reading ${file.name}…`);
+  try { model.imp.stereo = await perceiveStereo(model); } catch (err) { if (err instanceof Cancelled) return; throw err; }
+  if (S.turn !== turn) return;
+  selectCompound(file.name, model, false);
+  if (window.molLab) window.molLab.opened = { name: file.name, format, atoms: model.atoms.length, bonds: model.bonds.length };
+  say(`Opened ${file.name} (${format}): ${model.atoms.length.toLocaleString('en')} atoms, coordinates as given, not minimised.${r.notes.length ? ' See “About the file” below.' : ''}`);
+}
+/** R/S and E/Z read from an imported file's coordinates by OpenChemLib, in the worker; or why they were not. */
+async function perceiveStereo(model) {
+  if (model.imp.bondsPerceived) return { why: 'Not perceived: the file gives no bond orders, and R/S and E/Z depend on them' };
+  if (model.atoms.length > STEREO_MAX) return { why: `Not perceived: the file has more than ${STEREO_MAX.toLocaleString('en')} atoms` };
+  let r;
+  try { r = await runGenerator({ kind: 'analyse', molfile: writeMolfile(model) }); } catch (err) { if (err instanceof Cancelled) throw err; return { why: `Not perceived: ${err.message}` }; }
+  if (!r.smiles) return { why: `Not perceived: ${r.why}` };
+  // OpenChemLib numbers its atoms with plain hydrogens last and the others in the file's order (src/generate.js analyse)
+  const others = model.atoms.map((a, i) => i).filter(i => !(model.atoms[i].el === 'H' && !model.atoms[i].iso && !model.atoms[i].q)), short = atomLabels(model, S.by).short;
+  const name = k => short[others[+k]] ?? `atom ${+k + 1}`;
+  const word = v => (v === '?' ? 'unspecified' : /^p\d$/.test(v) ? 'a configuration without a CIP label' : /^cis-/.test(v) ? 'a ring cis/trans centre' : v);
+  return { smiles: r.smiles, labels: [...Object.entries(r.stereo.atoms).map(([k, v]) => `${name(k)} ${word(v)}`), ...Object.entries(r.stereo.bonds).map(([k, v]) => `${k.split('-').map(name).join('=')} ${word(v)}`)] };
+}
+/** "Minimise with MMFF94s" on an imported file: a new structure, labelled as minimised; the file's coordinates are untouched. */
+async function minimiseShown() {
+  const sel = S.sel, m = sel?.model;
+  if (!m || m.origin !== 'imported') return;
+  const turn = ++S.turn;
+  say(`Minimising the coordinates of ${m.imp.name} with MMFF94s in this browser…`);
+  let r;
+  try { r = await runGenerator({ kind: 'minimise', molfile: writeMolfile(m, { title: sel.name }) }); }
+  catch (err) {
+    if (err instanceof Cancelled || S.turn !== turn) return;
+    console.warn(err);
+    say(`Not minimised. ${err.message} Still showing the file’s own coordinates.`, 'bad');
+    return;
+  }
+  if (S.turn !== turn) return;
+  const g = r.model;
+  const model = { atoms: g.atoms.map(a => ({ el: a.el, x: a.x, y: a.y, z: a.z, q: a.q || 0, ...(a.iso ? { iso: a.iso } : {}) })), bonds: g.bonds.map(b => ({ a: b.a, b: b.b, order: b.order })), dim: 3, origin: 'minimised',
+    imp: { ...m.imp, notes: [], minimised: { energy: r.energy, converged: r.converged, forceField: r.forceField, iterationsCap: r.iterationsCap, openchemlib: r.versions.openchemlib, smiles: r.smiles, rmsd: heavyRMSD(m, g) },
+      audit: { ok: true, worst: r.audit.worst }, stereo: { labels: null, why: r.stereo.checked ? `${r.stereo.checked} read from the file’s coordinates, each kept by the minimisation` : 'None in the file’s coordinates' } } };
+  selectCompound(`${sel.name} (minimised)`, model, false);
+  say(`Minimised with MMFF94s: a new structure, labelled as minimised. ${m.imp.name} itself is unchanged; open it again to see its own coordinates.`);
+}
+
+// files out
+/** The provenance every exported file carries, in one line: where the shape came from, how it was made, its energy, the lab and the date. */
+function provenanceText() {
+  const sel = S.sel, sh = S.shown, m = sel.type === 'compound' ? sel.model : null, version = S.version?.version || '';
+  let method = 'as drawn by the lab', energy = 'not computed by Molecule Lab';
+  if (m?.origin === 'generated') {
+    method = `OpenChemLib ${m.gen.versions.openchemlib} conformer generator, seed ${m.gen.seed}${m.gen.conf ? `, conformer ${m.gen.conf.index} of ${m.gen.conf.kept} kept of ${m.gen.conf.requested} requested` : ''}, minimised with ${m.gen.forceField} (${m.gen.converged ? 'converged' : 'not converged'})`;
+    energy = `${m.gen.energy.toFixed(2)} kcal/mol (${m.gen.forceField}, in vacuo)`;
+  } else if (m?.origin === 'minimised') {
+    method = `${m.imp.minimised.forceField} minimisation of the file's coordinates, OpenChemLib ${m.imp.minimised.openchemlib} (${m.imp.minimised.converged ? 'converged' : 'not converged'})`;
+    energy = `${m.imp.minimised.energy.toFixed(2)} kcal/mol (${m.imp.minimised.forceField}, in vacuo)`;
+  } else if (m?.origin === 'imported') method = 'coordinates as given in the file, not minimised';
+  else if (m?.origin === 'pubchem-3d') method = 'PubChem computed 3D conformer';
+  else if (m?.origin === 'bond-length') method = 'two atoms at the measured bond length';
+  const input = m?.origin === 'generated' ? `; SMILES ${m.gen.input}` : '';
+  return `Molecule Lab ${version}, ${new Date().toISOString().slice(0, 10)}. Source: ${sh.source}${input}. Method: ${method}. Energy: ${energy}.`;
+}
+/** Why the shown picture has no structure file, or null when it has one. */
+function noFileWhy() {
+  const sh = S.shown, m = sh?.model;
+  if (!m) return 'Nothing is shown.';
+  if (sh.spec) return 'A crystal is a pattern that repeats without end, not one molecule, so it is not written to a molecule file. The picture can be saved as a PNG below.';
+  if (m.kind === 'atom') return 'This picture is a model of one atom’s particles, not a structure with coordinates, so it is not written to a molecule file. It can be saved as a PNG below.';
+  if (m.kind === 'gas') return 'These are separate atoms of a gas drawn close together for the picture, not a structure, so they are not written to a molecule file. The picture can be saved as a PNG below.';
+  if (m.dim === 2) return 'This is a flat drawing laid in space, not 3D coordinates, so it is not written to a structure file: its coordinates would mean nothing to another program. The picture can be saved as a PNG below.';
+  return null;
+}
+function drawExport() {
+  const why = noFileWhy();
+  $('export').hidden = !viewer || !S.shown;
+  $('export-files').hidden = !!why;
+  $('export-what').textContent = why || 'Save this structure as a file, with a comment saying where it came from and how it was made. Everything is written in this browser.';
+  drawSpin();
+}
+/** The charge and multiplicity of a quantum-chemistry input, computed from the structure; asked for when they are ambiguous. */
+function drawSpin() {
+  const id = $('export-format').value, qm = !!EXPORTS[id]?.qm, m = S.shown?.model;
+  const on = qm && !noFileWhy();
+  $('spin-row').hidden = $('qm-note').hidden = !on;
+  $('spin-why').hidden = true;
+  if (!on) return;
+  const st = spinState(m), sel = $('export-mult'), kept = sel.dataset.of === S.shown.title ? sel.value : '';
+  const NAMES = { 1: 'singlet', 2: 'doublet', 3: 'triplet', 4: 'quartet', 5: 'quintet', 6: 'sextet', 7: 'septet' };
+  sel.replaceChildren(...(st.ambiguous ? [el('option', { value: '', text: 'Choose…' })] : []), ...st.allowed.map(v => el('option', { value: String(v), text: `${v}, ${NAMES[v]}` })));
+  sel.dataset.of = S.shown.title;
+  sel.value = kept && st.allowed.includes(+kept) ? kept : st.ambiguous ? '' : String(st.mult);
+  $('export-charge').textContent = `Charge ${String(st.charge).replace(/^-/, '−')} (the sum of the formal charges), ${st.electrons} electrons.`;
+  $('spin-why').hidden = false;
+  $('spin-why').textContent = st.ambiguous
+    ? `Choose the multiplicity: ${st.why}. The lowest the electrons allow is ${st.suggested}.`
+    : 'Singlet: an even number of electrons and none marked unpaired. A molecule whose ground state is not a singlet (oxygen, O2, is a triplet) is not detected: choose its multiplicity here.';
+}
+function exportSay(t) { const p = $('export-status'); p.textContent = t; p.hidden = !t; if (t) announce(t); }
+function download(blob, name) {
+  const a = el('a', { href: URL.createObjectURL(blob), download: name });
+  document.body.append(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+}
+const fileStem = title => pictureName(title).replace(/-molecule-lab\.png$/, '');
+function saveExport() {
+  const id = $('export-format').value, x = EXPORTS[id], m = S.shown?.model;
+  if (!x || noFileWhy()) return;
+  let charge, mult;
+  if (x.qm) {
+    const st = spinState(m);
+    charge = st.charge; mult = Number($('export-mult').value);
+    if (!mult) { exportSay(`Not saved: choose the multiplicity first (${st.why}).`); $('export-mult').focus(); return; }
+  }
+  let body;
+  try { body = x.write(m, { title: S.shown.title, comment: provenanceText(), version: S.version?.version || '', date: new Date(), charge, mult }); }
+  catch (err) { console.warn(err); exportSay(`Not saved: ${err.message}`); return; }
+  const name = `${fileStem(S.shown.title)}.${x.ext}`;
+  download(new Blob([body], { type: 'text/plain' }), name);
+  if (window.molLab) window.molLab.exported = { name, format: id, text: body };
+  exportSay(`Saved ${name}${x.qm ? ': edit its method line before you run it' : ''}`);
+}
+async function savePNG() {
+  if (!viewer) return;
+  const choice = $('png-size').value, { w: sw, h: sh } = viewer.screenSize();
+  let w, h;
+  if (choice === 'w') {
+    w = Number($('png-width').value);
+    if (!(Number.isInteger(w) && w >= 64 && w <= 8192)) { $('png-width').setAttribute('aria-invalid', 'true'); exportSay('Not saved: type a width from 64 to 8192 pixels.'); return; }
+    $('png-width').removeAttribute('aria-invalid');
+    h = Math.max(1, Math.round(w * sh / sw));
+  } else { w = Math.round(sw * Number(choice)); h = Math.round(sh * Number(choice)); }
+  const clear = $('png-clear').checked;
+  let canvas;
+  try { canvas = viewer.image(w, h, { transparent: clear }); } catch (err) { console.warn(err); exportSay(`Not saved: ${err.message}`); return; }
+  if (!canvas) { exportSay('Not saved: there is no picture to save.'); return; }
+  const blob = await new Promise(r => canvas.toBlob(r, 'image/png'));
+  if (!blob) { exportSay('Not saved: this browser could not make the PNG.'); return; }
+  const text = provenanceText(), bytes = pngWithText(new Uint8Array(await blob.arrayBuffer()), 'Comment', text);
+  const name = `${fileStem(S.shown.title)}-${w}x${h}.png`;
+  download(new Blob([bytes], { type: 'image/png' }), name);
+  if (window.molLab) {
+    window.molLab.png = { name, width: w, height: h, bytes: bytes.length, transparent: clear, text };
+  }
+  exportSay(`Saved ${name}, ${w} by ${h} pixels${clear ? ', transparent background' : ''}`);
+}
+
+// measuring between picked atoms: clicks on the picture, or names typed in the box
+const MEASURE_WORD = { distance: 'distance', angle: 'angle', dihedral: 'dihedral angle' };
+function drawPick() {
+  const sh = S.shown, m = sh?.model, ok = !!viewer && !$('view').hidden && m?.kind === 'structure' && !sh.spec && m.dim !== 2;
+  $('pick').hidden = !ok;
+  S.picked = [];
+  $('pick-atoms').value = ''; $('pick-atoms').removeAttribute('aria-invalid'); $('pick-out').textContent = '';
+  if (viewer) { viewer.picked = []; viewer.onPick = ok ? pickAtom : null; }
+  if (window.molLab) window.molLab.pick = null;
+}
+function pickAtom(i) {
+  const at = S.picked.indexOf(i);
+  if (at >= 0) S.picked.splice(at, 1);                              // a picked atom clicked again is unpicked
+  else if (S.picked.length >= 4) S.picked = [i];                  // a fifth starts again
+  else S.picked.push(i);
+  showPick(true);
+}
+/** The typed names ("C1 c2, C3") as atoms: case does not matter; a name that is not there is said, with an example. */
+function readPicked() {
+  const m = S.shown.model, short = atomLabels(m, S.by).short, by = new Map(short.map((n, i) => [n.toLowerCase(), i]));
+  const words = $('pick-atoms').value.split(/[\s,;–—]+/).filter(Boolean), out = [];
+  for (const w of words) {
+    const i = by.get(w.toLowerCase());
+    if (i == null) return { error: `There is no atom called “${w.slice(0, 20)}” here. Use the names Numbers shows on the picture, such as ${short.slice(0, 2).join(' and ')}.` };
+    if (out.includes(i)) return { error: `${short[i]} is named twice.` };
+    out.push(i);
+  }
+  if (out.length > 4) return { error: 'Name at most 4 atoms: 2 for a distance, 3 for an angle, 4 for a dihedral angle.' };
+  return { atoms: out };
+}
+function showPick(fromClick) {
+  const m = S.shown.model, short = atomLabels(m, S.by).short, box = $('pick-atoms');
+  if (fromClick) box.value = S.picked.map(i => short[i]).join(' ');
+  box.removeAttribute('aria-invalid');
+  viewer?.setPicked(S.picked);
+  let t = '', r = null;
+  if (S.picked.length === 1) t = `${short[S.picked[0]]} picked. Pick 1 to 3 more atoms.`;
+  else if (S.picked.length > 1) {
+    r = pickedMeasure(m, S.picked);
+    const v = r.kind === 'distance' ? `${r.value.toFixed(3)} Å` : `${r.value.toFixed(1).replace(/^-/, '−')}°`;
+    t = `${MEASURE_WORD[r.kind][0].toUpperCase() + MEASURE_WORD[r.kind].slice(1)} ${S.picked.map(i => short[i]).join(' – ')}: ${v}${r.kind === 'dihedral' ? ' (IUPAC sign)' : ''}`;
+  }
+  $('pick-out').textContent = t;
+  if (t) announce(t);                                               // the page's one live region (#live) says it; #pick-out is not another
+  if (window.molLab) window.molLab.pick = { atoms: [...S.picked], text: t, kind: r?.kind ?? null, value: r?.value ?? null };
+}
+function typedPick() {
+  const r = readPicked();
+  if (r.error) { $('pick-atoms').setAttribute('aria-invalid', 'true'); $('pick-out').textContent = r.error; announce(r.error); if (window.molLab) window.molLab.pick = { atoms: [], text: r.error, kind: null, value: null }; return; }
+  S.picked = r.atoms; showPick(false);
+}
+
+function wireStructures() {
+  $('conf-run').addEventListener('click', () => { if ($('conf-run').getAttribute('aria-disabled') === 'true') return; byHand(makeConformers); });
+  $('conf-stop').addEventListener('click', () => { stopGenerator(); $('conf-run').focus(); });
+  $('conf-prev').addEventListener('click', () => stepConformer(-1));
+  $('conf-next').addEventListener('click', () => stepConformer(1));
+  $('conf-pick').addEventListener('change', () => { showConformer(Number($('conf-pick').value)); $('conf-pick').focus(); });
+  $('imp-min').addEventListener('click', () => byHand(async () => { await minimiseShown(); if (S.sel?.model?.origin === 'minimised') focusTitle(); }));
+  $('import-open').addEventListener('click', () => $('import-file').click());
+  $('import-file').addEventListener('change', () => { const f = $('import-file').files[0]; $('import-file').value = ''; byHand(() => openFile(f)); });
+  const box = $('viewer-box');
+  box.addEventListener('dragover', e => { if ([...(e.dataTransfer?.types || [])].includes('Files')) { e.preventDefault(); box.classList.add('dropping'); } });
+  box.addEventListener('dragleave', e => { if (!box.contains(e.relatedTarget)) box.classList.remove('dropping'); });
+  box.addEventListener('drop', e => { box.classList.remove('dropping'); const f = e.dataTransfer?.files?.[0]; if (!f) return; e.preventDefault(); byHand(() => openFile(f)); });
+  $('export-format').addEventListener('change', () => { drawSpin(); exportSay(''); });
+  $('export-save').addEventListener('click', () => byHand(async () => saveExport()));
+  $('png-size').addEventListener('change', () => { const w = $('png-size').value === 'w'; $('png-width').hidden = $('png-width-label').hidden = !w; });
+  $('png-save').addEventListener('click', () => byHand(savePNG));
+  $('pick-atoms').addEventListener('change', typedPick);
+  $('pick-atoms').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); typedPick(); } });
+  $('pick-clear').addEventListener('click', () => { S.picked = []; $('pick-atoms').value = ''; showPick(false); $('pick-atoms').focus(); });
+}
+
 // ------------------------------------------------------------------ selections
 function selectElement(e, view, focus) {
   const drawable = e.form.kind !== 'none';
@@ -616,7 +977,8 @@ function selectCompound(name, model, focus, keep = false) {
   S.sel = { type: 'compound', name, model };
   // a record from PubChem (not a built-in) carries its CID, so the link opens exactly this record
   const cid = model.cid && !isBuiltIn(name) ? model.cid : undefined;
-  if (model.origin === 'generated') remember({ smi: model.gen.input, seed: model.gen.seed });
+  if (model.origin === 'generated') remember({ smi: model.gen.input, seed: model.gen.seed, ...(model.gen.conf ? { conf: model.gen.conf.requested, k: model.gen.conf.index } : {}) });
+  else if (model.imp) remember({});                                  // a link cannot carry a file from this computer (Copy link says so)
   else remember(S.comp ? { f: S.comp.typed, n: name, cid } : { c: name, cid });
   draw(focus);
 }
@@ -791,8 +1153,9 @@ function draw(focus = false) {
   if (sel.type === 'compound') {
     const m = sel.model, parts = hillFormula(m.atoms, true), byEl = hillFormula(m.atoms), mass = molarMassText(parts, S.by), flat = m.dim === 2, pf = pieceFacts(m);
     const labelled = parts.some(p => p.iso);
-    model = { kind: 'structure', atoms: m.atoms, bonds: m.bonds, dim: m.dim, origin: m.origin, bondLength: m.bondLength || null, gen: m.gen || null };
-    title = sel.name; kind = flat ? 'Compound · flat drawing' : m.origin === 'generated' ? 'Compound · shape generated here' : 'Compound';
+    model = { kind: 'structure', atoms: m.atoms, bonds: m.bonds, dim: m.dim, origin: m.origin, bondLength: m.bondLength || null, gen: m.gen || null, imp: m.imp || null };
+    title = sel.name; kind = flat ? 'Compound · flat drawing' : m.origin === 'generated' ? (m.gen.conf ? `Compound · conformer ${m.gen.conf.index} of ${m.gen.conf.kept}, generated here` : 'Compound · shape generated here')
+      : m.origin === 'imported' ? 'Compound · from a file, as given' : m.origin === 'minimised' ? 'Compound · from a file, minimised here' : 'Compound';
     // the molecule's own formula, never the typed text: a typed CH3OCH3 is a composition that ethanol shares (decision 3)
     const own = moleculeFormula(m, S.by);
     formula = own.parts; if (own.label !== 'Formula') formulaLabel = own.label;
@@ -810,7 +1173,8 @@ function draw(focus = false) {
     if (pf.formal) notes.push(['note', 'Formal charges', 'The + and − on some atoms are formal charges: bookkeeping for one way of drawing the bonds. The molecule as a whole is neutral, and the real molecule shares its electrons more evenly than the drawing shows.']);
     if (pf.unpaired) notes.push(['note', 'An unpaired electron', `This ${pf.unpaired > 1 ? 'record marks atoms that each have' : 'molecule has'} an unpaired electron, which makes ${pf.unpaired > 1 ? 'them' : 'it'} very reactive.`]);
     if (alternatingRing(m) || m.bonds.some(b => b.order === 4)) notes.push(['note', 'One drawing of a ring', 'The ring is drawn with single and double bonds taking turns, but in the real molecule its electrons are shared evenly: every bond in the ring is the same length.']);
-    if (!flat && m.origin !== 'bond-length' && m.origin !== 'generated') notes.push(['note', 'A computed shape', COMPUTED_SHAPE]);
+    if (!flat && !['bond-length', 'generated', 'imported', 'minimised'].includes(m.origin)) notes.push(['note', 'A computed shape', COMPUTED_SHAPE]);
+    if (m.imp) for (const t of m.imp.notes) notes.push(['note', 'About the file', t]);
     if (m.origin === 'generated' && m.gen.stereo.undefined.length) notes.push(['caveat', 'Stereo not given', `The SMILES does not say which way ${m.gen.stereo.undefined.length === 1 ? 'one stereocentre or double bond points' : `${m.gen.stereo.undefined.length} stereocentres or double bonds point`}, so the generator picked: ${undefinedStereo(m).join('; ')}. The other ${m.gen.stereo.undefined.length === 1 ? 'choice is' : 'choices are'} just as possible.`]);
     source = sourceOf(m);
   }
@@ -856,7 +1220,7 @@ function draw(focus = false) {
   drawProvenance(sel.type === 'compound' ? sel.model : null);
   S.shown = { title, model, spec, source: sourceLine(sel, spec), formula: formula.length ? formulaText(formula) : '' };
   shareSay('');
-  drawMeasure(); drawCite();
+  drawMeasure(); drawCite(); drawExport(); drawPick();
   // controls that depend on what is shown
   const isEl = sel.type === 'element';
   $('views').hidden = !isEl;
@@ -912,6 +1276,7 @@ function sourceOf(m) {
     el('a', { href: m.bondLength.url, target: '_blank', rel: 'noopener noreferrer', text: 'Open the CCCBDB page' }, el('span', { class: 'sr', text: ' (opens in a new tab)' }))];
   if (m.origin === 'generated') return [document.createTextNode(`3D shape: generated in this browser with OpenChemLib ${m.gen.versions.openchemlib} and ${m.gen.forceField} (seed ${m.gen.seed}).${m.gen.from ? ` Made from the structure of PubChem compound ${m.gen.from.cid}. ` : ''}`),
     ...(m.gen.from ? [recordLink(`https://pubchem.ncbi.nlm.nih.gov/compound/${m.gen.from.cid}`, 'Open its PubChem page')] : [])];
+  if (m.imp) return [document.createTextNode(`3D shape: the file ${m.imp.name}, opened in this browser (nothing was uploaded)${m.origin === 'minimised' ? `, minimised here with ${m.imp.minimised.forceField}` : ', coordinates as given'}.`)];
   const what = m.origin === 'pubchem-2d' ? 'Flat drawing' : '3D shape';
   if (!m.cid) return [document.createTextNode(`${what}: PubChem.`)];
   return [document.createTextNode(`${what}: PubChem, compound ${m.cid}. `), recordLink(`https://pubchem.ncbi.nlm.nih.gov/compound/${m.cid}`, 'Open its PubChem page')];
@@ -935,7 +1300,8 @@ function sourceLine(sel, spec) {
   const m = sel.type === 'compound' ? sel.model : sel.type === 'element' && sel.view === 'form' && sel.e.form.kind === 'molecule' ? fromArrays(S.compounds[sel.e.form.key]) : null;
   if (!m) return 'Element data: PubChem periodic table';
   if (m.origin === 'bond-length') return 'Bond length: NIST CCCBDB';
-  if (m.origin === 'generated') return `Generated here: OpenChemLib ${m.gen.versions.openchemlib}, ${m.gen.forceField}, seed ${m.gen.seed}`;
+  if (m.origin === 'generated') return `Generated here: OpenChemLib ${m.gen.versions.openchemlib}, ${m.gen.forceField}, seed ${m.gen.seed}${m.gen.conf ? `, conformer ${m.gen.conf.index} of ${m.gen.conf.kept}` : ''}`;
+  if (m.imp) return `File ${m.imp.name}${m.origin === 'minimised' ? `, minimised here with ${m.imp.minimised.forceField}` : ', coordinates as given'}`;
   return m.cid ? `PubChem CID ${m.cid}${m.dim === 2 ? ' (flat drawing)' : ' (computed 3D shape)'}` : 'PubChem';
 }
 
@@ -944,6 +1310,7 @@ function drawMeasure() {
   const box = $('measure'), out = $('measure-body'), sh = S.shown, m = sh?.model;
   const show = !!m && m.kind === 'structure';
   box.hidden = !show;
+  $('torsion-all-row').hidden = !show || !!sh.spec || m.dim === 2;   // a crystal has no torsions listed; a flat drawing none that mean anything
   if (!show || !box.open) { out.replaceChildren(); return; }
   const fmt = (v, d) => (Number.isFinite(v) ? v.toLocaleString('en', { minimumFractionDigits: d, maximumFractionDigits: d }) : '—');
   // short cells ("C1 – N2", "single", "1.093 Å") that never break inside a word; numbers right-aligned under their
@@ -973,6 +1340,13 @@ function drawMeasure() {
   const kids = [el('p', { text: `${what} ${names}` }), table('Bond lengths', [['Bond'], ['Kind'], ['Length', true]], r.bonds.map(b => [`${b.tag[0]} – ${b.tag[1]}`, bondWord[b.order] || 'other', `${fmt(b.length, m.bondLength ? m.bondLength.digits : 3)} Å`]))];
   if (r.angles.length) kids.push(table('Angles at atoms with two or more bonds', [['Angle'], ['At'], ['Size', true]], r.angles.map(a => [`${a.tag[0]} – ${a.tag[1]} – ${a.tag[2]}`, a.tag[1], `${fmt(a.degrees, 1)}°`])));
   else kids.push(el('p', { text: 'No atom here has two bonds, so there are no angles to measure.' }));
+  // 0.6.0: dihedral angles, A–B–C–D over each bond B–C, heavy atoms only unless the box asks for hydrogens too
+  const all = $('torsion-all').checked, tors = torsions(m, { heavy: !all }), short = atomLabels(m, S.by).short;
+  if (tors.length) {
+    kids.push(el('p', { text: 'Dihedral angles use IUPAC’s sign: looking along the middle bond, the angle is positive when the near bond turns clockwise to cover the far one, from −180° to 180°.' }));
+    kids.push(table(`Dihedral angles${all ? '' : ', heavy atoms only'}`, [['Dihedral'], ['Around'], ['Angle', true]],
+      tors.map(t => [t.atoms.map(i => short[i]).join(' – '), `${short[t.atoms[1]]} – ${short[t.atoms[2]]}`, `${fmt(t.degrees, 1).replace(/^-/, '−')}°`])));
+  } else kids.push(el('p', { text: all ? 'No chain of four bonded atoms here, so there are no dihedral angles to measure.' : 'No chain of four bonded heavy atoms here, so there are no dihedral angles to measure. Tick the box above to include hydrogen atoms.' }));
   out.replaceChildren(...kids);
 }
 /** A table in its own sideways scroller (as the periodic table's): named by its caption, a tab stop only while it scrolls. */
@@ -997,6 +1371,7 @@ function citeFor() {
   if (!m) return citeText({ ...base, kind: 'element' });
   if (m.origin === 'bond-length') return citeText({ ...base, kind: 'bond', bond: m.bondLength });
   if (m.origin === 'generated') return citeText({ ...base, kind: 'generated', gen: { ...m.gen, smiles: m.gen.input } });
+  if (m.imp) return citeText({ ...base, kind: 'imported', imported: { name: m.imp.name, format: m.imp.format, minimised: m.imp.minimised || null } });
   if (!m.cid) return citeText({ ...base, kind: 'element' });
   return citeText({ ...base, kind: 'pubchem', cid: m.cid, dim: m.dim, iupac: m.ids?.iupac, inchikey: m.ids?.inchikey, retrieved: m.retrieved, retrievedExact: m.retrievedExact !== false });
 }
@@ -1179,9 +1554,12 @@ function wire() {
   });
   $('numbers').addEventListener('click', () => { S.numbers = !S.numbers; relabel(); announce(S.numbers ? 'Atom numbers shown' : 'Element symbols shown'); });
   $('measure').addEventListener('toggle', drawMeasure);
+  $('torsion-all').addEventListener('change', drawMeasure);
+  wireStructures();
   $('cite-copy').addEventListener('click', () => byHand(async () => { announce(await copyText(citeFor().join('\n'), $('cite-text')) ? 'Citation copied' : 'Could not copy: the citation is selected, press Ctrl+C or Command+C to copy it'); }));
   // each share button says what happened on screen as well as to a screen reader (RT-5)
   $('copy-link').addEventListener('click', () => byHand(async () => {
+    if (S.sel?.model?.imp) { shareSay(`A link cannot carry a file opened from this computer, so there is no link to ${S.sel.model.imp.name}. Save it with Export, and share the file.`); return; }
     if (await copyText(location.href, null)) { shareSay('Link copied'); return; }
     const box = $('link-box');
     box.value = location.href; box.hidden = false; box.focus(); box.select();

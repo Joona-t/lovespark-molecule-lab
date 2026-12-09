@@ -41,7 +41,7 @@ gate "offline rebuild is byte-identical" rebuild
 gate "vendor checksums" sum_check
 gate "no local paths" paths
 gate "docs match the code" "$PY" tools/check_docs.py
-gate "generator (reference, fixed set, same seed)" node tools/check_generator.mjs
+gate "generator (reference, fixed set, same seed, ensembles)" node tools/check_generator.mjs
 gate "layout check (full)" "$PY" tools/check_layout.py
 gate "smoke run in Firefox" "$PY" tools/check_layout.py --smoke --browser firefox
 gate "smoke run in WebKit" "$PY" tools/check_layout.py --smoke --browser webkit

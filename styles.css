@@ -256,6 +256,25 @@ select { -webkit-appearance: none; appearance: none; padding-right: 34px;
 .prov .dl { font-size: .92em; }
 .prov .hint { margin-top: 10px; overflow-wrap: anywhere; }
 .prov .tog { margin-top: 8px; }
+/* 0.6.0: conformers, import, export, measuring between picked atoms */
+.field-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; margin-top: 8px; }
+.field-row > label, .pick-l { font-weight: 700; }
+.field-row p { margin: 0; }
+.field-row input:not([type="checkbox"]) { font: 400 1em/1.3 var(--font-body); color: var(--ink); background: var(--sheet-soft); border: 2px solid var(--frame); border-radius: 10px; padding: 8px 10px; min-height: 44px; min-width: 0; box-sizing: border-box; }
+.field-row input[type="number"] { width: 7em; }
+#pick-atoms { flex: 1 1 12em; }
+#export-files[hidden], .field-row[hidden], .pick[hidden], .conf[hidden], .export[hidden], .import-row[hidden], .pick-out:empty, .check[hidden] { display: none; }
+.import-row { margin-top: 10px; }
+.import-row .tog, .field-row .tog, .export .tog { min-height: 44px; }
+.pick { margin-top: 4px; }
+.pick-out { margin-top: 4px; font-weight: 700; color: var(--ink); overflow-wrap: anywhere; }
+.conf { margin-top: 14px; padding-top: 10px; border-top: 1.5px solid var(--sakura); }
+.conf .h-small, .export-h { font-size: 1.05em; margin-top: 14px; }
+.conf .h-small { margin-top: 0; }
+.conf-row-shown th, .conf-row-shown td { font-weight: 700; color: var(--ink); }
+.export .tog { margin-top: 10px; }
+.export > .check { margin-top: 8px; }
+.viewer-box.dropping .stage { outline: 3px dashed var(--hot-ink); outline-offset: 3px; }
 .source .src-line { display: block; margin-top: 4px; }          /* a second source on its own line, not run on after a link */
 .record-off { font-family: var(--font-mono); color: var(--ink-soft); }
 
@@ -371,7 +390,7 @@ select { -webkit-appearance: none; appearance: none; padding-right: 34px;
     --persimmon: #555; --persimmon-ink: #000; --sakura: #999; --frame: #000; --shade: transparent; --on-ink: #fff; --bad: #000; --page-bg: #fff; color-scheme: light; }
   html { background: #fff; }
   body { color: #000; }
-  #glyphField, .skip, .prefs, .find, .table, .tools, .nav, .share, #keys, #views, #same, #labels-why, .joins, .foot, .stage canvas, #nogl, #lost, #gen-here, #gen-here-hint { display: none !important; }
+  #glyphField, .skip, .prefs, .find, .table, .tools, .nav, .share, #keys, #views, #same, #labels-why, .joins, .foot, .stage canvas, #nogl, #lost, #gen-here, #gen-here-hint, #imp-min, #imp-min-hint, .conf .field-row, #conf-hint, #conf-step, .import-row, #import-hint, .pick, #torsion-all-row { display: none !important; }
   .wrap { display: block; max-width: none; padding: 0; }
   .card { box-shadow: none; border: 0; padding: 0; margin-bottom: 14px; background: #fff; }
   .stage { height: auto; max-height: none; background: #fff; border: 1px solid #000; break-inside: avoid; }

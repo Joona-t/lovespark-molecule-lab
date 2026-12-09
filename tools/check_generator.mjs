@@ -4,6 +4,7 @@
 //   node tools/check_generator.mjs              # all three parts; exit 1 on any failure
 //   node tools/check_generator.mjs --reference  # only part 1
 //   node tools/check_generator.mjs --set        # only parts 2 and 3
+//   node tools/check_generator.mjs --ensemble   # only part 4 (0.6.0)
 //   node tools/check_generator.mjs --lock       # write the outcomes of part 2 into tools/reference/generator-set.json
 //                                               # (only after each one has been read and judged by a person or a review)
 //
@@ -17,14 +18,19 @@
 //    (stereo kept and the geometry audit passed, both inside generate()) with the locked count of stereo elements
 //    checked, or refused with a reason that contains the locked words. The pass and refusal counts are locked too.
 // 3. Same seed, same coordinates: every drawn entry is generated a second time and must give identical coordinates.
+// 4. Conformer ensembles (0.6.0, src/generate.js conformers): for each molecule of ENSEMBLE, the same seed gives the same
+//    ensemble twice (energies and coordinates identical); the kept conformers are sorted by energy; no two kept are within
+//    the duplicate cutoff of each other (measured again here with heavyRMSD, not read from the generator's own report);
+//    butane's lowest is anti (C1-C2-C3-C4 within 10 degrees of 180) and cyclohexane's lowest is a chair (every ring
+//    dihedral 45 to 65 degrees, signs alternating round the ring).
 import { readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { generate, register, Refused } from '../src/generate.js';
-import { heavyMappings, kabschRMSD, distance, angleAt, dihedral, COVALENT } from '../src/geometry.js';
+import { generate, conformers, register, Refused } from '../src/generate.js';
+import { heavyMappings, kabschRMSD, heavyRMSD, distance, angleAt, dihedral, torsions, rings, COVALENT, CONFORMER_RMSD } from '../src/geometry.js';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const ARGS = process.argv.slice(2);
-const only = ARGS.find(a => a === '--reference' || a === '--set');
+const only = ARGS.find(a => a === '--reference' || a === '--set' || a === '--ensemble');
 register(readFileSync(ROOT + 'vendor/openchemlib/resources.json', 'utf8'));
 export const BOND_TOL = 0.05, ANGLE_TOL = 3, SEED = 42;
 export const REFERENCE_SMILES = { water: 'O', ammonia: 'N', methane: 'C', 'carbon dioxide': 'O=C=O', ethanol: 'CCO' };
@@ -40,7 +46,7 @@ function referenceModel(m) {
   return { atoms, bonds };
 }
 
-if (only !== '--set') {
+if (!only || only === '--reference') {
   const geo = JSON.parse(readFileSync(ROOT + 'tools/reference/geometry.json', 'utf8'));
   console.log(`== 1. against experiment (CCCBDB, ${Object.keys(REFERENCE_SMILES).length} molecules, seed ${SEED}; limits ${BOND_TOL} Å and ${ANGLE_TOL}°)`);
   let worstBond = 0, worstAngle = 0;
@@ -85,7 +91,7 @@ if (only !== '--set') {
   console.log(`-- worst over all: bond ${worstBond.toFixed(3)} Å, angle ${worstAngle.toFixed(2)}°`);
 }
 
-if (only !== '--reference') {
+if (!only || only === '--set') {
   const path = ROOT + 'tools/reference/generator-set.json';
   const set = JSON.parse(readFileSync(path, 'utf8'));
   console.log(`== 2. the fixed set (${set.entries.length} SMILES, seed ${set.seed}) and 3. same seed, same coordinates`);
@@ -125,6 +131,46 @@ if (only !== '--reference') {
   } else {
     if (got.pass !== set.counts.pass || got.refused !== set.counts.refused) fail(`counts: ${got.pass} drawn and ${got.refused} refused; locked ${set.counts.pass} and ${set.counts.refused}`);
     console.log(`-- ${got.pass} drawn (stereo kept, audit passed, same coordinates twice), ${got.refused} refused with their reasons, in ${((Date.now() - t0) / 1000).toFixed(1)} s`);
+  }
+}
+
+// 4. conformer ensembles: the molecules whose answer is known (butane anti, cyclohexane chair) and three more flexible ones
+// the cutoff the README and the provenance card state, held here on its own: a check that read the generator's constant
+// would move with it (a cutoff of 0 kept every duplicate and this part still passed, 2026-12-09)
+export const DUPLICATE_RMSD = 0.1;
+export const ENSEMBLE = [['butane', 'CCCC'], ['cyclohexane', 'C1CCCCC1'], ['hexane', 'CCCCCC'], ['propanol', 'CCCO'], ['L-alanine', 'C[C@@H](C(=O)O)N'], ['methylcyclohexane', 'CC1CCCCC1']];
+if (!only || only === '--ensemble') {
+  console.log(`== 4. conformer ensembles (${ENSEMBLE.length} molecules, 10 requested, seed ${SEED}, cutoff ${DUPLICATE_RMSD} Å)`);
+  if (CONFORMER_RMSD !== DUPLICATE_RMSD) fail(`the generator's duplicate cutoff is ${CONFORMER_RMSD} Å; the stated cutoff is ${DUPLICATE_RMSD} Å`);
+  for (const [name, smiles] of ENSEMBLE) {
+    const t = Date.now();
+    let a, b;
+    try { a = conformers({ smiles, seed: SEED, count: 10 }); b = conformers({ smiles, seed: SEED, count: 10 }); }
+    catch (err) { fail(`${name} (${smiles}): ${err instanceof Refused ? `refused: ${err.reason}` : `crashed: ${err.stack}`}`); continue; }
+    const same = a.kept.length === b.kept.length && a.kept.every((k, i) => k.energy === b.kept[i].energy && k.model.atoms.every((p, j) => p.x === b.kept[i].model.atoms[j].x && p.y === b.kept[i].model.atoms[j].y && p.z === b.kept[i].model.atoms[j].z));
+    if (!same) fail(`${name}: the same seed gave a different ensemble`);
+    for (let i = 1; i < a.kept.length; i++) if (!(a.kept[i].energy >= a.kept[i - 1].energy)) fail(`${name}: conformer ${i + 1} (${a.kept[i].energy}) is listed after ${i} (${a.kept[i - 1].energy}), not sorted by energy`);
+    if (a.kept[0].rel !== 0 || a.kept.some(k => Math.abs(k.rel - (k.energy - a.kept[0].energy)) > 1e-9)) fail(`${name}: relative energies are not measured from the lowest`);
+    let closest = Infinity;
+    for (let i = 0; i < a.kept.length; i++) for (let j = i + 1; j < a.kept.length; j++) {
+      const r = heavyRMSD(a.kept[i].model, a.kept[j].model);
+      if (r) closest = Math.min(closest, r.rmsd);
+      if (r && r.rmsd < DUPLICATE_RMSD) fail(`${name}: conformers ${i + 1} and ${j + 1} are ${r.rmsd.toFixed(3)} Å apart, inside the ${DUPLICATE_RMSD} Å cutoff: one is a duplicate`);
+    }
+    const low = a.kept[0].model;
+    let shape = '';
+    if (name === 'butane') {
+      const d = torsions(low)[0].degrees;
+      shape = `, lowest C1-C2-C3-C4 ${d.toFixed(1)}°`;
+      if (Math.abs(Math.abs(d) - 180) > 10) fail(`butane: the lowest conformer has C1-C2-C3-C4 at ${d.toFixed(1)}°, not anti (180°)`);
+    }
+    if (name === 'cyclohexane') {
+      const ring = rings(low).rings[0], ds = ring.map((_, k) => dihedral(...[0, 1, 2, 3].map(s => low.atoms[ring[(k + s) % ring.length]])));
+      shape = `, lowest ring dihedrals ${ds.map(d => d.toFixed(0)).join(' ')}°`;
+      const chair = ds.every(d => Math.abs(d) >= 45 && Math.abs(d) <= 65) && ds.every((d, k) => Math.sign(d) !== Math.sign(ds[(k + 1) % ds.length]));
+      if (!chair) fail(`cyclohexane: the lowest conformer is not a chair (ring dihedrals ${ds.map(d => d.toFixed(1)).join(', ')})`);
+    }
+    console.log(`ensemble ${name}: ${a.requested} requested, ${a.generated} made, ${a.duplicates} duplicates, ${a.kept.length} kept, energies ${a.kept.map(k => k.rel.toFixed(2)).join(' ')} kcal/mol, closest pair ${Number.isFinite(closest) ? closest.toFixed(3) + ' Å' : 'none'}${shape} (${Date.now() - t} ms, twice)`);
   }
 }
 

@@ -21,6 +21,7 @@ export const LABEL_MIN_PX = 32;
 const LABEL_BOX_W = [0.58, 0.8], LABEL_BOX_H = 0.66;   // the letters and a margin round them (0.42, 0.62, 0.6 before BUG-103)
 /** Letters and badge: white on near-black plum, 19:1, whatever is behind (tools/check_layout.py measures it on screen). */
 const LABEL_INK = '#ffffff', LABEL_BADGE = '#1e0912';
+const PICK = '#ff2e9a';                                               // 0.6.0: the halo round a picked atom
 /** What each turn and zoom button, and each key, does: one step of the same code. */
 export const STEPS = ['left', 'right', 'up', 'down', 'in', 'out', 'reset'];
 const KEYS = { ArrowLeft: 'left', ArrowRight: 'right', ArrowUp: 'up', ArrowDown: 'down', '+': 'in', '=': 'in', '-': 'out', '_': 'out', '0': 'reset', Home: 'reset' };
@@ -93,6 +94,16 @@ export class Viewer {
     this.controls.addEventListener('change', () => this.requestRender());
     this.controls.addEventListener('start', () => this.grab());
     canvas.addEventListener('keydown', e => this.key(e));
+    // 0.6.0: a click on an atom (a press and release that did not move, not a drag that turns) picks it: onPick(index)
+    this.picked = []; this.onPick = null;
+    let down = null;
+    canvas.addEventListener('pointerdown', e => { down = e.button === 0 ? { x: e.clientX, y: e.clientY } : null; });
+    canvas.addEventListener('pointerup', e => {
+      if (!down || Math.hypot(e.clientX - down.x, e.clientY - down.y) > 4) { down = null; return; }
+      down = null;
+      const i = this.atomAt(e.clientX, e.clientY);
+      if (i != null && this.onPick) this.onPick(i);
+    });
     // the wheel zooms the model only while the picture has focus or with Ctrl held; otherwise the page scrolls past it
     stage.addEventListener('wheel', e => { if (e.target === canvas && !e.ctrlKey && document.activeElement !== canvas) e.stopPropagation(); }, { capture: true });
     // what the model made for itself is freed while the context is lost, where WebGL's deletes are silent no-ops: freed
@@ -120,7 +131,7 @@ export class Viewer {
   clear() {
     // shared geometries (sphere, cylinder) and materials (solid, plus) stay; what one object made for itself goes
     for (const o of [...this.root.children]) { this.root.remove(o); if (o.isInstancedMesh) o.dispose?.(); if (o.userData.ownGeometry) o.geometry.dispose(); if (o.userData.ownMaterial) o.material.dispose(); }
-    this.electrons = null; this.labelSprites = []; this.labelBalls = [];
+    this.electrons = null; this.labelSprites = []; this.labelBalls = []; this.atomMesh = null; this.atomBalls = null;
   }
 
   rebuild(refit) {
@@ -176,7 +187,8 @@ export class Viewer {
     // numbers: each atom's short name ("C1", "H3"), the names the description and the bond table use
     const names = this.numbers && m.names?.length === m.atoms.length ? m.names : null;
     const balls = m.atoms.map((a, i) => ({ x: pos[i].x, y: pos[i].y, z: pos[i].z, r: rOf(a), color: colorOf(a.el), el: a.el, text: names ? names[i] : a.el }));
-    this.spheres(balls, 'atoms');
+    this.atomMesh = this.spheres(balls, 'atoms'); this.atomBalls = balls;
+    this.drawPicked();
     if (ball) {
       const near = m.atoms.map(() => []);
       for (const b of m.bonds) { near[b.a].push(b.b); near[b.b].push(b.a); }
@@ -431,6 +443,78 @@ export class Viewer {
     this.root.traverse(o => { if (o.userData.part === 'ring') o.material.color.set(set.ring); else if (o.userData.part === 'cell') o.material.color.set(set.cell); });
   }
 
+  // ------------------------------------------------------------ 0.6.0: picking atoms, and the picture as a PNG at any size
+  /** The atom under a point of the page (client coordinates), or null: the nearest ball the ray from the camera hits. */
+  atomAt(clientX, clientY) {
+    if (!this.atomMesh) return null;
+    const r = this.canvas.getBoundingClientRect();
+    const ndc = new THREE.Vector2(((clientX - r.left) / r.width) * 2 - 1, -((clientY - r.top) / r.height) * 2 + 1);
+    const ray = new THREE.Raycaster(); ray.setFromCamera(ndc, this.camera);
+    this.root.updateMatrixWorld(true);
+    const hit = ray.intersectObject(this.atomMesh, false)[0];
+    return hit && hit.instanceId != null ? hit.instanceId : null;
+  }
+  /** Where atom i is drawn, in client coordinates (for the layout check's clicks), or null when it is off the picture. */
+  atomPoint(i) {
+    const b = this.atomBalls?.[i];
+    if (!b) return null;
+    this.root.updateMatrixWorld(true);
+    const v = new THREE.Vector3(b.x, b.y, b.z).applyMatrix4(this.root.matrixWorld).project(this.camera), r = this.canvas.getBoundingClientRect();
+    return { x: r.left + ((v.x + 1) / 2) * r.width, y: r.top + ((1 - v.y) / 2) * r.height };
+  }
+  /** Mark these atoms (indices, in the order picked) with a halo each; [] clears them. */
+  setPicked(list) { this.picked = [...list]; this.drawPicked(); this.requestRender(); }
+  drawPicked() {
+    for (const o of this.root.children.filter(o => o.userData.part === 'pick')) { this.root.remove(o); o.dispose?.(); o.material.dispose(); }
+    const balls = this.atomBalls;
+    if (!balls || !this.picked.length) return;
+    const list = this.picked.filter(i => balls[i]).map(i => ({ ...balls[i], r: balls[i].r * 1.6 + 0.08 }));
+    const mat = new THREE.MeshBasicMaterial({ color: PICK, transparent: true, opacity: 0.42, depthWrite: false });
+    const mesh = this.spheres(list.map(b => ({ ...b, color: PICK })), 'pick', mat);
+    mesh.userData.ownMaterial = true; mesh.renderOrder = 2;
+  }
+  /**
+   * The picture drawn offscreen at w x h pixels (0.6.0), in a WebGL render target with 4 samples of antialiasing, never on
+   * the page's own canvas: the colours for paper (dark rims, as Save picture), the labels as shown, the camera as it is.
+   * transparent: no background (alpha 0 outside the molecule), else white. Returns a 2D canvas. Throws RangeError past
+   * the graphics card's largest render buffer.
+   */
+  image(w, h, { transparent = false } = {}) {
+    if (this.lost || !this.model) return null;
+    const gl = this.renderer.getContext(), max = Math.min(gl.getParameter(gl.MAX_RENDERBUFFER_SIZE), gl.getParameter(gl.MAX_TEXTURE_SIZE));
+    if (w > max || h > max) throw new RangeError(`This graphics card draws at most ${max} pixels across.`);
+    const target = new THREE.WebGLRenderTarget(w, h, { samples: 4 }), px = new Uint8Array(w * h * 4);
+    const clear = new THREE.Color(), alpha = this.renderer.getClearAlpha(), aspect = this.camera.aspect; this.renderer.getClearColor(clear);
+    this.setColors(PRINT);
+    this.camera.aspect = w / h; this.camera.updateProjectionMatrix();
+    try {
+      this.renderer.setRenderTarget(target);
+      this.renderer.setClearColor(0x000000, 0); this.renderer.clear();
+      if (this.labelSprites?.length) this.placeLabels();
+      this.renderer.render(this.scene, this.camera);
+      this.renderer.readRenderTargetPixels(target, 0, 0, w, h, px);
+    } finally {
+      this.renderer.setRenderTarget(null); this.renderer.setClearColor(clear, alpha);
+      target.dispose(); this.setColors(SCREEN); this.camera.aspect = aspect; this.camera.updateProjectionMatrix(); this.render();
+    }
+    // rows bottom-up in WebGL; colours blended onto transparent black are premultiplied, so they are divided back out
+    const out = document.createElement('canvas'); out.width = w; out.height = h;
+    const g = out.getContext('2d', { willReadFrequently: true }), img = g.createImageData(w, h);
+    for (let y = 0; y < h; y++) {
+      const from = (h - 1 - y) * w * 4, to = y * w * 4;
+      for (let x = 0; x < w * 4; x += 4) {
+        const a = px[from + x + 3], k = a && a < 255 ? 255 / a : 1;
+        img.data[to + x] = Math.min(255, px[from + x] * k); img.data[to + x + 1] = Math.min(255, px[from + x + 1] * k); img.data[to + x + 2] = Math.min(255, px[from + x + 2] * k); img.data[to + x + 3] = a;
+      }
+    }
+    if (transparent) { g.putImageData(img, 0, 0); return out; }
+    const tmp = document.createElement('canvas'); tmp.width = w; tmp.height = h; tmp.getContext('2d').putImageData(img, 0, 0);
+    g.fillStyle = '#ffffff'; g.fillRect(0, 0, w, h); g.drawImage(tmp, 0, 0);
+    return out;
+  }
+  /** The size of the picture on screen in CSS pixels, for "1x, 2x, 4x". */
+  screenSize() { return { w: this.stage.clientWidth || 1, h: this.stage.clientHeight || 1 }; }
+
   render() {
     if (this.lost) return;
     if (this.labelSprites?.length) this.placeLabels();
@@ -449,7 +533,7 @@ export class Viewer {
     let lit = 0, minX = w, maxX = -1, minY = h, maxY = -1;
     for (let y = 0; y < h; y += 2) for (let x = 0; x < w; x += 2) if (px[(y * w + x) * 4 + 3] > 8) { lit++; if (x < minX) minX = x; if (x > maxX) maxX = x; if (y < minY) minY = y; if (y > maxY) maxY = y; }
     // radii: the largest drawn radius of each element's balls, read back from the instance matrices
-    const drawn = { spheres: 0, atoms: 0, nucleons: 0, protons: 0, neutrons: 0, protonsMarked: 0, electrons: 0, sticks: 0, labels: 0, labelsShown: 0, numbered: 0, rings: 0, cellEdges: 0, rimmed: true,
+    const drawn = { spheres: 0, atoms: 0, nucleons: 0, protons: 0, neutrons: 0, protonsMarked: 0, electrons: 0, sticks: 0, labels: 0, labelsShown: 0, numbered: 0, rings: 0, cellEdges: 0, picked: 0, rimmed: true,
       style: this.drawnStyle ?? null, radii: {} };
     const same = (a, i, c) => Math.abs(a[i * 3] - c.r) < 1e-4 && Math.abs(a[i * 3 + 1] - c.g) < 1e-4 && Math.abs(a[i * 3 + 2] - c.b) < 1e-4;
     const proton = new THREE.Color(PARTICLE.proton), neutron = new THREE.Color(PARTICLE.neutron);
@@ -457,6 +541,7 @@ export class Viewer {
       // labels: one made for every atom; labelsShown: those not hidden behind a ball or under a nearer label
       if (o.isSprite) { drawn.labels++; if (o.visible) drawn.labelsShown++; if (/\d/.test(o.userData.text || '')) drawn.numbered++; return; }
       if (o.userData.part === 'ring') { drawn.rings++; return; }
+      if (o.userData.part === 'pick') { drawn.picked += o.count; return; }   // 0.6.0: the halos of picked atoms are not atoms
       if (!o.isInstancedMesh) return;
       const part = o.userData.part;
       if (part === 'cell') { drawn.cellEdges += o.count; return; }

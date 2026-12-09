@@ -218,7 +218,11 @@ LABELS_BIG = "() => { " + LABEL_BOXES + """
 
 # ---- the screenshot readers' second pass (BUG-098..104)
 # BUG-098: at 320 px both Bonds tables fit their card ("Lengt", "Siz" and the units were cut at its edge in OpenDyslexic)
-TABLES_FIT = "() => { const b = [...document.querySelectorAll('.mscroll')]; return b.length === 2 && b.every(x => x.scrollWidth <= x.clientWidth + 1); }"
+# 0.6.0: a third table (dihedral angles) follows them; it may scroll (SCROLL_CUE says so), the Bonds and Angles tables may not.
+# All three must be there, and the two are found by their captions, not by their count
+TABLES_FIT = """() => { const b = [...document.querySelectorAll('.mscroll')], cap = x => x.querySelector('caption')?.textContent || '';
+  const two = b.filter(x => /^(Bond lengths|Angles at atoms)/.test(cap(x)));
+  return b.length === 3 && b.some(x => /^Dihedral angles/.test(cap(x))) && two.length === 2 && two.every(x => x.scrollWidth <= x.clientWidth + 1); }"""
 # BUG-098: a table that is wider than its scroller says so in a line that is seen, just above it, and is a tab stop; one
 # that fits says nothing
 SCROLL_CUE = """() => [...document.querySelectorAll('.mscroll')].every(b => { const wide = b.scrollWidth > b.clientWidth + 1, cue = b.previousElementSibling;
@@ -241,6 +245,9 @@ LABEL_PAINT = "() => { " + LABEL_BOXES + """
   return boxes.map((b, i) => ({ x: c.left + scrollX + b.x - b.w, y: c.top + scrollY + b.y - b.h, w: 2 * b.w, h: 2 * b.h, ink: hex(shown[i].userData.ink), who: `the atom label "${shown[i].userData.text}"` })); }"""
 
 # state name -> (address hash or None, steps to run, expected atoms drawn or None, what else must be true)
+# a protein-sized PDB (0.6.0): one atom more than the lab draws, so it is refused with a pointer to Mol*
+BIG_PDB = "".join(f"ATOM  {i % 100000:5d}  CA  ALA A{i % 10000:4d}    {i % 50:8.3f}{i % 37:8.3f}{i % 23:8.3f}  1.00  0.00           C\n" for i in range(1, 10002)).encode()
+
 STATES = [
     ("water", "", [], 3, {"sticks": 4}),
     ("oganesson-atom", "#e=Og&v=atom", [], 295, {"atom": "Og"}),
@@ -597,6 +604,65 @@ STATES = [
     ("smiles-cancel", "#c=water", [("eval", "() => { const q = document.getElementById('q'); q.value = 'CC(C)Cc1ccc(cc1)[C@H](C)C(=O)O'; q.form.requestSubmit(); q.value = 'CCO'; q.form.requestSubmit(); }"),
                                    ("wait", "() => document.getElementById('title').textContent === 'CCO' && !document.getElementById('msg').hasAttribute('aria-busy')")], 9,
      {"title": "CCO", "true": [("() => window.molLab.gen.cancelled >= 1", "the first generation should have been cancelled")]}),
+    # ---- 0.6.0 (change-set F): conformers, dihedrals, picking atoms, files in and out
+    # a conformer ensemble: listed by energy, each with its own link; the card says what was asked, kept, the cutoff, and that it is a sample
+    ("conformers-butane", "#smi=CCCC&seed=42", [("click", "#conf-run")], 14,
+     {"hash": "smi=CCCC&seed=42&conf=10&k=1", "msg": "3 conformers kept of 10 requested. Showing conformer 1, 0.00 kcal/mol from the lowest.", "visible": ["#conf-step", "#conf-list table"],
+      "has_text": [("#prov", "Conformer 1 of 3 kept, generated in this browser from the SMILES CCCC"), ("#prov", "10 requested"), ("#prov", "heavy-atom RMSD under 0.1 Å"),
+                   ("#prov-list", "A stochastic sample, not an exhaustive search"), ("#conf-list", "A stochastic sample, not an exhaustive search"), ("#conf-list", "1 (shown)"), ("#conf-list", "+0.78"), ("#kind", "conformer 1 of 3")],
+      "true": [("() => document.querySelectorAll('#conf-list tbody tr').length === 3 && document.querySelectorAll('#conf-list tr[aria-current=\"true\"]').length === 1", "the list should have 3 conformers, one marked as shown")]}),
+    # stepping, by keyboard: Enter on Next shows the next conformer, focus stays, the link follows
+    ("conformers-step", "#smi=CCCC&seed=42", [("click", "#conf-run"), ("press", "#conf-next", "Enter")], 14,
+     {"hash": "smi=CCCC&seed=42&conf=10&k=2", "has_text": [("#kind", "conformer 2 of 3"), ("#conf-list", "2 (shown)")], "live": "Conformer 2 of 3"}),
+    ("conformers-link", "#smi=CCCC&seed=42&conf=10&k=3", [], 14, {"hash": "smi=CCCC&seed=42&conf=10&k=3", "has_text": [("#kind", "conformer 3 of 3"), ("#prov", "Relative energy0.78 kcal/mol")]}),
+    # cyclohexane: the two chairs the generator makes are one shape, so one is kept
+    ("conformers-cyclohexane", "#smi=C1CCCCC1&seed=42&conf=10&k=1", [], 18, {"has_text": [("#prov", "Conformer 1 of 1 kept"), ("#prov", "1 duplicate removed")]}),
+    ("conformers-bad-count", "#smi=CCCC&seed=42", [("eval", "() => { document.getElementById('conf-n').value = '0'; }"), ("click", "#conf-run")], 14,
+     {"msg": "Ask for a whole number of conformers from 1 to 50.", "attr": ("#conf-n", "aria-invalid", "true"), "hash": "smi=CCCC&seed=42"}),
+    # Stop cancels the run: the worker is terminated and the shape before stays
+    ("conformers-stop", "#smi=CCCCCCCCCCCC&seed=42", [("eval", "() => { document.getElementById('conf-n').value = '50'; document.getElementById('conf-run').click(); document.getElementById('conf-stop').click(); }"), ("idle",)], 38,
+     {"msg": "Stopped: no conformers were made.", "hash": "smi=CCCCCCCCCCCC&seed=42", "hidden": ["#conf-stop", "#conf-step"], "true": [("() => window.molLab.gen.cancelled >= 1", "Stop should have cancelled the run")]}),
+    # dihedrals: a third table, heavy atoms by default, hydrogens on request
+    ("dihedral-table", "#smi=CCCC&seed=42", [("open", "#measure")], 14,
+     {"measure": ["Dihedral angles, heavy atoms only", "C1 – C2 – C3 – C4", "IUPAC’s sign"], "visible": ["#torsion-all-row"]}),
+    ("dihedral-hydrogens", "#smi=CCCC&seed=42", [("open", "#measure"), ("click", "#torsion-all")], 14, {"measure": ["Dihedral angles", "H1 – C1 – C2 – C3"]}),
+    # measuring between atoms: typed names (any case), clicked atoms, a name that is not there
+    ("pick-typed", "#smi=CCCC&seed=42", [("eval", "() => { document.getElementById('pick-atoms').value = 'c1 C2 c3 C4'; }"), ("press", "#pick-atoms", "Enter")], 14,
+     {"has_text": [("#pick-out", "Dihedral angle C1 – C2 – C3 – C4: "), ("#pick-out", "° (IUPAC sign)")], "live": "Dihedral angle C1 – C2 – C3 – C4",
+      "true": [("() => window.molLab.stats().drawn.picked === 4 && window.molLab.stats().drawn.atoms === 14", "four halos should be drawn, not counted as atoms"),
+               ("() => Math.abs(Math.abs(window.molLab.pick.value) - 180) < 1", "butane's shape at seed 42 is anti: C1-C2-C3-C4 should measure 180 degrees")]}),
+    ("pick-clicked", "#smi=CCCC&seed=42", [("pickvisible", 3)], 14, {"true": [("() => window.molLab.pick.kind === 'angle' && /^Angle /.test(document.getElementById('pick-out').textContent)", "three clicked atoms should give an angle")]}),
+    ("pick-bad-name", "#smi=CCCC&seed=42", [("eval", "() => { document.getElementById('pick-atoms').value = 'C1 X9'; }"), ("press", "#pick-atoms", "Enter")], 14,
+     {"has_text": [("#pick-out", "There is no atom called “X9” here")], "attr": ("#pick-atoms", "aria-invalid", "true")}),
+    # files in: each format, by the Open button or by a drop; the card says where the coordinates came from
+    ("import-sdf", "#c=water", [("upload", "alanine.sdf")], 13,
+     {"title": "alanine.sdf", "msg": "Opened alanine.sdf (SDF V2000): 13 atoms, coordinates as given, not minimised.", "note": "2 records; the first is shown", "visible": ["#imp-min"],
+      "has_text": [("#prov", "Imported file alanine.sdf, coordinates as given, not minimised"), ("#prov", "Read from the coordinates: C2 S"), ("#kind", "from a file, as given"), ("#source", "nothing was uploaded")]}),
+    ("import-v3000", "#c=water", [("upload", "alanine-v3000.mol")], 13, {"msg": "Opened alanine-v3000.mol (MOL V3000)", "has_text": [("#prov", "Geometry checkPassed")]}),
+    ("import-pdb", "#c=water", [("upload", "acetate.pdb")], 7, {"msg": "Opened acetate.pdb (PDB)", "fact": ("Charges", "O⁻"), "has_text": [("#prov", "BondsAs given in the file")]}),
+    ("import-xyz-drop", "#c=water", [("drop", "water.xyz")], 3,
+     {"msg": "Opened water.xyz (XYZ)", "note": "Bonds perceived from distances", "hidden": ["#imp-min"], "has_text": [("#imp-min-hint", "Minimising needs bond orders"), ("#prov", "StereoNot perceived")]}),
+    ("import-refused", "#c=water", [("upload", "bad.mol")], 3, {"title": "water", "msg": ["Not opened: bad.mol. Line 5: atom 1 has the element “Qq”".replace("“", '"').replace("”", '"'), "Still showing the previous molecule, water."]}),
+    ("import-protein-refused", "#c=water", [("upload", "big.pdb", BIG_PDB)], 3, {"title": "water", "msg": ["Not opened: big.pdb.", "more than the 10,000 the lab draws", "https://molstar.org/viewer/"]}),
+    ("import-minimise", "#c=water", [("upload", "alanine.sdf"), ("click", "#imp-min", "#title")], 13,
+     {"title": "alanine.sdf (minimised)", "msg": "Minimised with MMFF94s: a new structure, labelled as minimised.", "hidden": ["#imp-min"],
+      "has_text": [("#prov", "Imported file alanine.sdf, minimised in this browser"), ("#prov", "Final energy"), ("#kind", "minimised here")]}),
+    ("import-no-link", "#c=water", [("upload", "alanine.sdf"), ("click", "#copy-link")], 13, {"has_text": [("#share-status", "A link cannot carry a file opened from this computer")]}),
+    # files out: each structure format, read back; each quantum-chemistry input against its manual's skeleton
+    ("export-menu", "#smi=CCCC&seed=42", [("open", "#export")], 14, {"visible": ["#export-files", "#export-format", "#png-save", "#png-size"], "hidden": ["#spin-row", "#png-width"]}),
+    ("export-structures", "#smi=CCCC&seed=42", [("open", "#export"), ("export", "sdf"), ("export", "mol"), ("export", "xyz"), ("export", "pdb")], 14, {"has_text": [("#export-status", "Saved cccc.pdb")]}),
+    ("export-quantum", "#smi=CCCC&seed=42", [("open", "#export"), ("export", "orca"), ("export", "gaussian"), ("export", "psi4"), ("export", "nwchem")], 14,
+     {"visible": ["#spin-row", "#qm-note"], "has_text": [("#export-charge", "Charge 0"), ("#spin-why", "Singlet"), ("#export-status", "edit its method line")]}),
+    # a radical: the multiplicity is asked for, never guessed; Save refuses until it is chosen
+    ("export-radical-asks", "#c=water", [("upload", "methyl-radical.mol"), ("open", "#export"), ("eval", "() => { const s = document.getElementById('export-format'); s.value = 'orca'; s.dispatchEvent(new Event('change')); }"), ("click", "#export-save", "#export-mult")], 4,
+     {"has_text": [("#spin-why", "Choose the multiplicity: the structure marks 1 radical electron"), ("#export-status", "Not saved: choose the multiplicity first")]}),
+    ("export-radical-chosen", "#c=water", [("upload", "methyl-radical.mol"), ("open", "#export"), ("eval", "() => { const s = document.getElementById('export-format'); s.value = 'orca'; s.dispatchEvent(new Event('change')); const m = document.getElementById('export-mult'); m.value = '2'; }"), ("export", "orca")], 4,
+     {"true": [("() => /\\* xyz 0 2\\n/.test(window.molLab.exported.text)", "the ORCA input should say charge 0, multiplicity 2")]}),
+    ("export-crystal", "#c=diamond", [("open", "#export")], None, {"hidden": ["#export-files"], "visible": ["#png-save"], "has_text": [("#export-what", "A crystal is a pattern that repeats without end")]}),
+    ("png-width-option", "#smi=CCCC&seed=42", [("open", "#export"), ("eval", "() => { const s = document.getElementById('png-size'); s.value = 'w'; s.dispatchEvent(new Event('change')); }")], 14, {"visible": ["#png-width"]}),
+    ("png-save", "#smi=CCCC&seed=42", [("open", "#export"), ("pngsave",)], 14, {"has_text": [("#export-status", "Saved cccc-")]}),
+    ("png-transparent-width", "#smi=CCCC&seed=42", [("open", "#export"), ("eval", "() => { const s = document.getElementById('png-size'); s.value = 'w'; s.dispatchEvent(new Event('change')); document.getElementById('png-width').value = '640'; }"),
+                                                    ("click", "#png-clear"), ("pngsave",)], 14, {"has_text": [("#export-status", "640 by"), ("#export-status", "transparent background")]}),
 ]
 
 # what the stand-in PubChem answers for a formula search: real rows (2026-12-04) plus the junk the app has to filter out.
@@ -1462,6 +1528,54 @@ def run_step(page, base, step):
         # ("assert", js, what): js is true here, in the middle of the state (on a statement page, before going back)
         if not page.evaluate(arg):
             out.append(f"{step[2]}")
+    # ---- 0.6.0 (change-set F): files in and out, picking atoms
+    elif kind in ("upload", "drop"):
+        # ("upload", name[, bytes]): through the Open button's file chooser; ("drop", name[, bytes]): dropped on the picture
+        # (a synthetic DataTransfer: the browser's own drag needs a real file manager). Bytes default to tests/fixtures/<name>
+        data = step[2] if len(step) > 2 else (ROOT / "tests" / "fixtures" / arg).read_bytes()
+        before = page.evaluate("() => window.molLab.opens")
+        if kind == "upload":
+            with page.expect_file_chooser(timeout=TIMEOUT) as fc:
+                page.click("#import-open")
+            fc.value.set_files(files=[{"name": arg, "mimeType": "application/octet-stream", "buffer": data}])
+        else:
+            page.evaluate("""([name, bytes]) => { const dt = new DataTransfer(); dt.items.add(new File([new Uint8Array(bytes)], name)); const box = document.getElementById('viewer-box');
+                for (const t of ['dragenter', 'dragover', 'drop']) box.dispatchEvent(new DragEvent(t, { dataTransfer: dt, bubbles: true, cancelable: true })); }""", [arg, list(data)])
+        if not until(page, "n => window.molLab.opens > n", before):
+            out.append(f"{arg} was handed to the page ({kind}) but the page did not take it")
+        page.wait_for_function(IDLE)
+        settle(page)
+    elif kind == "pickvisible":
+        # ("pickvisible", n): click n atoms that are in front at their own centre (the ray there hits that atom first); the
+        # page must pick exactly those, in that order, and draw one halo each
+        pts = page.evaluate("""n => { const v = window.molLab.viewer, out = [];
+            for (let i = 0; i < (v.atomBalls || []).length && out.length < n; i++) { const p = v.atomPoint(i); if (p && v.atomAt(p.x, p.y) === i) out.push({ i, x: p.x, y: p.y }); }
+            return out; }""", arg)
+        if len(pts) < arg:
+            out.append(f"only {len(pts)} atoms are in front at their centres, {arg} were to be clicked")
+        for p in pts:
+            page.mouse.click(p["x"], p["y"])
+        frames(page)
+        got = page.evaluate("() => [window.molLab.pick && window.molLab.pick.atoms, window.molLab.stats().drawn.picked]")
+        if got[0] != [p["i"] for p in pts] or got[1] != len(pts):
+            out.append(f"clicked atoms {[p['i'] for p in pts]}; the page picked {got[0]} and drew {got[1]} halos")
+    elif kind == "export":
+        # ("export", format): a real download of that file, read back: the same text the page made, its provenance first,
+        # and (MOL, SDF, XYZ, PDB) read again by the page's own reader to the shown atoms within the format's precision
+        page.select_option("#export-format", arg)
+        with page.expect_download(timeout=TIMEOUT) as d:
+            page.click("#export-save")
+        page.wait_for_function(IDLE)
+        settle(page)
+        out += export_file(page, arg, Path(d.value.path()).read_text(encoding="utf-8"), d.value.suggested_filename)
+        out += focus_on(page, "#export-save", "a click on #export-save")
+    elif kind == "pngsave":
+        with page.expect_download(timeout=TIMEOUT) as d:
+            page.click("#png-save")
+        page.wait_for_function(IDLE)
+        settle(page)
+        out += png_file(page, Path(d.value.path()).read_bytes(), d.value.suggested_filename)
+        out += focus_on(page, "#png-save", "a click on #png-save")
     elif kind == "block":
         page.route(base + arg, lambda r: r.abort())
     elif kind == "unblock":
@@ -1501,6 +1615,83 @@ def picture_file(page, data, filename):
     title = page.evaluate("() => document.getElementById('title').textContent")
     if not info["lines"][0].lower().startswith(title.lower()) or not info["lines"][-1].startswith(f"Molecule Lab {VERSION}"):
         out.append(f"the saved picture's caption is {info['lines']}, expected it to name {title!r} and Molecule Lab {VERSION}")
+    return out
+
+
+EXPORT_SYNTAX = {                                                    # each input's skeleton, as docs/EXPORT-FORMATS.md cites it
+    "orca": [r"^# Molecule Lab ", r"\n! B3LYP def2-SVP Opt\n", r"\n\* xyz -?\d+ \d+\n", r"\n\*\n$"],
+    "gaussian": [r"^! Molecule Lab ", r"\n# B3LYP/Def2SVP Opt\n\n[^\n]+\n\n-?\d+ \d+\n", r"\n\n$"],
+    "psi4": [r"^# Molecule Lab ", r"\nmolecule \{\n-?\d+ \d+\n", r"\nunits angstrom\n\}\n", r"\nset basis def2-svp\noptimize\('b3lyp'\)\n$"],
+    "nwchem": [r"^# Molecule Lab ", r"\ncharge -?\d+\ngeometry units angstroms\n", r"\nbasis spherical\n  \* library def2-svp\nend\n", r"\n  mult \d+\nend\ntask dft optimize\n$"],
+}
+
+
+def export_file(page, fmt, text, filename):
+    """An exported structure file (0.6.0), as saved: what the page made, with its provenance, and readable again."""
+    out, info = [], page.evaluate("() => window.molLab.exported")
+    if not info or info["format"] != fmt or info["text"] != text or filename != info["name"]:
+        return [f"the {fmt} file saved ({filename!r}) is not the one the page says it made"]
+    if f"Molecule Lab {VERSION}" not in text.split("\n", 4)[0] + text.split("\n", 4)[1] + text.split("\n", 4)[2]:
+        out.append(f"the {fmt} file has no provenance (Molecule Lab {VERSION}) at its top: {text[:120]!r}")
+    if fmt in EXPORT_SYNTAX:
+        for rx in EXPORT_SYNTAX[fmt]:
+            if not re.search(rx, text):
+                out.append(f"the {fmt} input does not match its manual's syntax ({rx}): {text[:200]!r}")
+        if "EDIT THE METHOD" not in text:
+            out.append(f"the {fmt} input does not mark its method line to be edited")
+        atoms = page.evaluate("() => window.molLab.state.sel.model.atoms.length")
+        coords = len(re.findall(r"^ *[A-Z][a-z]? +-?\d+\.\d{6} +-?\d+\.\d{6} +-?\d+\.\d{6}$", text, re.M))
+        if coords != atoms:
+            out.append(f"the {fmt} input has {coords} coordinate lines for {atoms} atoms")
+        return out
+    # read again by src/formats.js, compared with the shown model
+    back = page.evaluate("""async ([name, text]) => { const F = await import('./src/formats.js'); const m = window.molLab.state.sel.model;
+        try { const r = F.readStructure(name, text).model;
+          return { n: r.atoms.length, want: m.atoms.length, els: r.atoms.every((a, i) => a.el === m.atoms[i]?.el),
+                   dev: Math.max(...r.atoms.map((a, i) => Math.max(Math.abs(a.x - m.atoms[i].x), Math.abs(a.y - m.atoms[i].y), Math.abs(a.z - m.atoms[i].z)))) };
+        } catch (e) { return { error: String(e.message || e) }; } }""", [filename, text])
+    tol = 5e-4 if fmt == "pdb" else 1e-4                            # PDB's columns hold 3 decimals
+    if "error" in back:
+        out.append(f"the saved {fmt} file cannot be read back: {back['error']}")
+    elif back["n"] != back["want"] or not back["els"] or back["dev"] > tol:
+        out.append(f"the saved {fmt} file reads back as {back['n']} atoms (shown: {back['want']}), elements {'the same' if back['els'] else 'different'}, coordinates off by {back['dev']:.2e} A (allowed {tol})")
+    return out
+
+
+def png_chunks(data):
+    """The chunks of a PNG as [(type, bytes)]."""
+    out, at = [], 8
+    while at + 12 <= len(data):
+        n = int.from_bytes(data[at:at + 4], "big")
+        out.append((data[at + 4:at + 8].decode("latin-1"), data[at + 8:at + 8 + n]))
+        at += 12 + n
+    return out
+
+
+def png_file(page, data, filename):
+    """The PNG export (0.6.0): the size asked for, the background asked for, the picture in it, the provenance in a tEXt chunk."""
+    out, info = [], page.evaluate("() => window.molLab.png")
+    if not data.startswith(b"\x89PNG\r\n\x1a\n") or not info:
+        return [f"Save PNG gave {filename!r}, which is not a PNG the page recorded"]
+    want = page.evaluate("""() => { const c = document.getElementById('png-size').value, s = window.molLab.viewer.screenSize();
+        if (c === 'w') { const w = +document.getElementById('png-width').value; return [w, Math.max(1, Math.round(w * s.h / s.w))]; }
+        return [Math.round(s.w * c), Math.round(s.h * c)]; }""")
+    img = Image.open(io.BytesIO(data))
+    if list(img.size) != want or img.size != (info["width"], info["height"]) or len(data) != info["bytes"]:
+        out.append(f"the PNG is {img.size}, {len(data)} bytes; asked for {want}, the page recorded {info['width']}x{info['height']}, {info['bytes']} bytes")
+    texts = {t.split(b"\0", 1)[0].decode("latin-1"): t.split(b"\0", 1)[1].decode("latin-1") for k, t in png_chunks(data) if k == "tEXt"}
+    if not texts.get("Comment", "").startswith(f"Molecule Lab {VERSION}"):
+        out.append(f"the PNG carries no provenance comment: {texts}")
+    a = img.convert("RGBA").getchannel("A")
+    lo, hi = a.getextrema()
+    corner = a.getpixel((0, 0))
+    ink = sum(1 for p in img.convert("RGBA").getdata() if p[3] > 0 and sum(p[:3]) < 600)
+    if info["transparent"] and (corner != 0 or hi == 0):
+        out.append(f"a transparent PNG should have a clear corner and an opaque molecule (corner alpha {corner}, most {hi})")
+    if not info["transparent"] and lo != 255:
+        out.append(f"a PNG on white should be opaque everywhere (least alpha {lo})")
+    if ink < img.size[0] * img.size[1] * 0.005:
+        out.append(f"the PNG is nearly empty ({ink} inked pixels)")
     return out
 
 

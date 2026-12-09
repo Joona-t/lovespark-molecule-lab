@@ -3,7 +3,7 @@
 // with the same vendored OpenChemLib build (vendor/openchemlib/openchemlib.js, 9.26.0). The checks it applies (stereo,
 // audit) are the pure functions of src/geometry.js.
 import * as OCL from '../vendor/openchemlib/openchemlib.js';
-import { audit, compareStereo } from './geometry.js';
+import { audit, compareStereo, dedupeConformers, CONFORMER_RMSD } from './geometry.js';
 
 const { Molecule, ConformerGenerator, ForceFieldMMFF94 } = OCL;
 export const OCL_VERSION = OCL.version;
@@ -147,6 +147,21 @@ export function generate(req) {
   const heavy = mol.getAtoms();
   const conf = new ConformerGenerator(seed).getOneConformerAsMolecule(mol);
   if (!conf) throw new Refused('OpenChemLib found no collision-free arrangement of this structure (it tries 400 sets of torsion angles). Nothing is drawn.');
+  const done = finish(conf, mol, wanted, table, maxIters, seed, 'shape');
+  return {
+    ...done, smiles, seed, forceField: table, iterationsCap: maxIters,
+    method: 'OpenChemLib conformer generator (rigid fragments joined at rotatable bonds, torsions from Crystallography Open Database statistics), then MMFF94s minimisation',
+    versions: { openchemlib: OCL_VERSION }, heavy,
+  };
+}
+
+/**
+ * Minimise one set of coordinates (conf, changed in place) and apply every check: MMFF94 typing, the bond cross-check
+ * (BOND_SHIFT), the stereo of the input (wanted, from stereoOf on mol) and the geometry audit. Throws Refused with the
+ * reason; what names the thing refused in that reason ('shape', 'conformer'). Returns { model, energy, converged,
+ * minimised, attempts, stereo, audit }.
+ */
+function finish(conf, mol, wanted, table, maxIters, seed, what) {
   // MMFF94 atom typing: an atom it cannot type is refused, never drawn with the generator's unminimised guess
   let ff;
   try { ff = new ForceFieldMMFF94(conf, table); } catch (err) {
@@ -169,25 +184,116 @@ export function generate(req) {
   const moved = bondLengths(conf).map((d, b) => ({ b, d, shift: Math.abs(d - before[b]) })).sort((p, q) => q.shift - p.shift)[0];
   if (moved && moved.shift > BOND_SHIFT) {
     const i = conf.getBondAtom(0, moved.b), j = conf.getBondAtom(1, moved.b);
-    throw new Refused(`MMFF94s and OpenChemLib's own bond table disagree about the bond ${conf.getAtomLabel(i)}${i + 1}–${conf.getAtomLabel(j)}${j + 1}: minimisation moved it from ${before[moved.b].toFixed(3)} Å to ${moved.d.toFixed(3)} Å. MMFF94 most likely has no parameter for this bond (it then estimates one from the two elements alone, as a single bond) or has typed an atom wrongly, so the shape is not drawn.`);
+    throw new Refused(`MMFF94s and ${what === 'imported' ? 'the file' : "OpenChemLib's own bond table"} disagree about the bond ${conf.getAtomLabel(i)}${i + 1}–${conf.getAtomLabel(j)}${j + 1}: minimisation moved it from ${before[moved.b].toFixed(3)} Å to ${moved.d.toFixed(3)} Å. MMFF94 most likely has no parameter for this bond (it then estimates one from the two elements alone, as a single bond) or has typed an atom wrongly, so the ${what === 'imported' ? 'shape' : what} is not drawn.`);
   }
   const energy = energyOf(conf, table);
   const drawn = stereoFrom3D(conf);
   const stereo = compareStereo(wanted, drawn);
   if (!stereo.ok) {
     const m = stereo.mismatches[0];
-    throw new Refused(`The 3D shape does not keep the input's stereochemistry: ${m.kind === 'atom' ? `atom ${mol.getAtomLabel(+m.where)}${+m.where + 1}` : `double bond ${m.where.split('-').map(i => `${mol.getAtomLabel(+i)}${+i + 1}`).join('=')}`} should be ${m.want} and came out ${m.got ?? 'without a configuration'}. Nothing is drawn.`);
+    throw new Refused(`The 3D ${what === 'imported' ? 'shape' : what} does not keep the input's stereochemistry: ${m.kind === 'atom' ? `atom ${mol.getAtomLabel(+m.where)}${+m.where + 1}` : `double bond ${m.where.split('-').map(i => `${mol.getAtomLabel(+i)}${+i + 1}`).join('=')}`} should be ${m.want} and came out ${m.got ?? 'without a configuration'}. Nothing is drawn.`);
   }
   const model = modelOf(conf);
   const report = audit(model);
-  if (!report.ok) throw new Refused(`The geometry audit failed, so the shape is not drawn: ${report.problems.slice(0, 3).join('; ')}${report.problems.length > 3 ? `; and ${report.problems.length - 3} more` : ''}.`);
+  if (!report.ok) throw new Refused(`The geometry audit failed, so the ${what === 'imported' ? 'shape' : what} is not drawn: ${report.problems.slice(0, 3).join('; ')}${report.problems.length > 3 ? `; and ${report.problems.length - 3} more` : ''}.`);
   return {
-    model, smiles, seed, forceField: table, energy, converged, minimised: converged, attempts, iterationsCap: maxIters,
+    model, energy, converged, minimised: converged, attempts,
     stereo: { checked: stereo.checked, undefined: stereo.undefined.map(u => ({ ...u, label: u.kind === 'atom' ? `${mol.getAtomLabel(+u.where)}${+u.where + 1}` : u.where.split('-').map(i => `${mol.getAtomLabel(+i)}${+i + 1}`).join('=') })) },
     audit: { bonds: report.bonds, angles: report.angles, rings: report.rings, worst: report.worst },
-    method: 'OpenChemLib conformer generator (rigid fragments joined at rotatable bonds, torsions from Crystallography Open Database statistics), then MMFF94s minimisation',
+  };
+}
+
+/** The most conformers one request may ask for, and the default (0.6.0). */
+export const CONFORMERS_MAX = 50, CONFORMERS_DEFAULT = 10;
+
+/**
+ * A conformer ensemble (0.6.0). req: { smiles | molfile, seed, count }. OpenChemLib's ConformerGenerator, seeded, is
+ * asked for count new torsion sets (initializeConformers with its default strategy, STRATEGY_LIKELY_RANDOM: likely torsion
+ * sets first, then random ones); each conformer is minimised with MMFF94s and checked as one generated shape is (finish:
+ * typing, bond cross-check, stereo, audit). A conformer that fails a check is dropped, with its reason. The rest are sorted
+ * by energy (ties keep the order they were made in), and duplicates are removed by symmetry-aware heavy-atom RMSD
+ * (dedupeConformers in src/geometry.js, cutoff CONFORMER_RMSD). This is a stochastic sample of the conformations, not an
+ * exhaustive search: a conformation the generator did not reach is not in the list. Throws Refused when none is kept.
+ */
+export function conformers(req) {
+  if (!registered) throw new Error('OpenChemLib resources are not registered');
+  const seed = Number.isInteger(req.seed) && req.seed >= 0 ? req.seed : 42;
+  const count = Number.isInteger(req.count) && req.count >= 1 && req.count <= CONFORMERS_MAX ? req.count : null;
+  if (count == null) throw new Refused(`Ask for 1 to ${CONFORMERS_MAX} conformers.`);
+  const table = req.forceField || 'MMFF94s', maxIters = MAX_ITERS;
+  if (!['MMFF94', 'MMFF94s'].includes(table)) throw new Refused(`Unknown force field ${table}.`);
+  const mol = readInput(req);
+  screen(mol);
+  const smiles = mol.toIsomericSmiles();
+  const wanted = stereoOf(mol);
+  const heavy = mol.getAtoms();
+  const gen = new ConformerGenerator(seed);
+  if (!gen.initializeConformers(mol, {})) throw new Refused('OpenChemLib could not set up conformer generation for this structure. Nothing is drawn.');
+  const made = [], dropped = [];
+  let exhausted = false;
+  for (let k = 0; k < count; k++) {
+    const conf = gen.getNextConformerAsMolecule(null);
+    if (!conf) { exhausted = true; break; }
+    try { made.push({ ...finish(conf, mol, wanted, table, maxIters, seed + k, 'conformer'), made: k + 1 }); }
+    catch (err) { if (!(err instanceof Refused)) throw err; dropped.push({ made: k + 1, reason: err.reason }); }
+  }
+  if (!made.length) throw new Refused(dropped.length ? `No conformer passed the checks. The first: ${dropped[0].reason}` : 'OpenChemLib found no collision-free conformer of this structure. Nothing is drawn.');
+  made.sort((p, q) => p.energy - q.energy || p.made - q.made);
+  const d = dedupeConformers(made.map(m => m.model), CONFORMER_RMSD);
+  const lowest = made[d.kept[0]].energy;
+  const kept = d.kept.map(i => ({ ...made[i], rel: made[i].energy - lowest, duplicates: Object.values(d.duplicateOf).filter(k => k === i).length }));
+  return {
+    kept, smiles, seed, forceField: table, iterationsCap: maxIters, requested: count, generated: made.length + dropped.length,
+    exhausted, dropped, duplicates: made.length - kept.length, cutoff: CONFORMER_RMSD, minRMSD: d.minRMSD, symmetries: d.maps, symmetriesCapped: d.capped,
+    potential: gen.getPotentialConformerCount(),
+    method: 'OpenChemLib conformer generator, ensemble (initializeConformers, likely then random torsion sets), each conformer minimised with MMFF94s',
     versions: { openchemlib: OCL_VERSION }, heavy,
   };
+}
+
+/** Read an imported structure's molfile with its hydrogens as given (0.6.0). Throws Refused. */
+function readImported(molfile) {
+  let mol;
+  try {
+    mol = Molecule.fromMolfile(molfile);
+    try { mol.validate(); } catch (err) { if (!/unbalanced atom charge/.test(String(err?.message || err))) throw err; }
+  } catch (err) {
+    throw new Refused(`OpenChemLib cannot read this structure: ${String(err?.message || err).replace(/^[\w$]+:\s*/, '')}.`);
+  }
+  return mol;
+}
+
+/**
+ * What OpenChemLib perceives in an imported structure, from its coordinates (0.6.0): its isomeric SMILES and the R/S and
+ * E/Z read from the 3D coordinates (the molfile's chiral flag is 1, src/geometry.js toMolfile). Atom numbers in the result
+ * are positions among the heavy atoms (OpenChemLib puts hydrogens last; heavy atoms keep their order), so the page maps
+ * them back to its own atoms. Returns { smiles, stereo: { atoms, bonds }, implicitH } or { smiles: null, why }.
+ */
+export function analyse(molfile) {
+  let mol;
+  try { mol = readImported(molfile); } catch (err) { if (err instanceof Refused) return { smiles: null, why: err.reason }; throw err; }
+  const stereo = stereoOf(mol);
+  let implicitH = 0;
+  for (let i = 0; i < mol.getAtoms(); i++) implicitH += mol.getImplicitHydrogens(i);
+  return { smiles: mol.toIsomericSmiles(), stereo, implicitH };
+}
+
+/**
+ * Minimise an imported structure's own coordinates with MMFF94s (0.6.0): no new conformer is made. Every hydrogen must be
+ * in the file (MMFF94 needs them placed), and the same checks as a generated shape apply, the stereo compared with what
+ * the file's coordinates give. Returns as generate() does, plus { smiles }. Throws Refused.
+ */
+export function minimiseImported(req) {
+  if (!registered) throw new Error('OpenChemLib resources are not registered');
+  const table = req.forceField || 'MMFF94s', maxIters = MAX_ITERS;
+  const mol = readImported(req.molfile);
+  screen(mol);
+  let implicit = 0;
+  for (let i = 0; i < mol.getAtoms(); i++) implicit += mol.getImplicitHydrogens(i);
+  if (implicit) throw new Refused(`The file leaves out ${implicit} hydrogen atom${implicit === 1 ? '' : 's'}. MMFF94s minimises the atoms as placed and needs every hydrogen in the file, so nothing was minimised; to get a shape with hydrogens, generate it from its SMILES (${mol.toIsomericSmiles()}).`);
+  const wanted = stereoFrom3D(mol);
+  const done = finish(mol, mol, wanted, table, maxIters, 42, 'imported');
+  return { ...done, smiles: mol.toIsomericSmiles(), forceField: table, iterationsCap: maxIters, versions: { openchemlib: OCL_VERSION } };
 }
 
 /** The isomeric SMILES of a molfile's structure (stereo read from its coordinates), for "Generate here". Throws Refused. */
