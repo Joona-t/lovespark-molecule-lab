@@ -2,8 +2,8 @@
  "about": "The generator's fixed set (tools/check_generator.mjs part 2): each SMILES is either drawn (stereo kept, geometry audit passed) with the locked number of stereo elements checked, or refused with a reason containing the locked words. Chosen by hand on 2026-12-09 to cover small molecules, aromatic and strained rings, drug-like molecules, defined and unspecified R/S and E/Z, charged groups, S, P, halogens and Si, and inputs that must be refused (metals, salts, radicals, separate pieces, bad valence, a molecule above the size limit, and the five small molecules OpenChemLib 9.26.0's MMFF94s types wrongly). SMILES written by Claude from the structures' names; not taken from a database.",
  "seed": 42,
  "counts": {
-  "pass": 107,
-  "refused": 19
+  "pass": 108,
+  "refused": 18
  },
  "entries": [
   {
@@ -723,8 +723,8 @@
   {
    "name": "carbon dioxide",
    "smiles": "O=C=O",
-   "expect": "refused",
-   "reason": "MMFF94s and OpenChemLib's own bond table disagree about the bond C2–O3"
+   "expect": "pass",
+   "stereo": 0
   },
   {
    "name": "carbon disulfide",

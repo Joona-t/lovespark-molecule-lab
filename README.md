@@ -63,11 +63,11 @@ What it does not do, and what it refuses rather than guess:
 - **One piece.** Separate pieces (`CCO.O`, `[Na+].[Cl-]`) are refused: one conformer cannot say where they sit relative to each other. Radicals are refused (MMFF94 has no parameters for them), and so are atoms MMFF94 cannot type (`O=O`).
 - **At most 100 heavy atoms,** so the page stays responsive (PubChem itself computes 3D shapes only up to 50). A new request cancels one still running.
 - **Stereo:** R/S and E/Z are read back from the 3D coordinates and compared with the SMILES; a mismatch is refused. A stereocentre or double bond the SMILES leaves open is drawn one way, and the page says which.
-- **The force field's own mistakes.** OpenChemLib 9.26.0's MMFF94s gives some small molecules wrong bond lengths: CO2's C=O comes out 1.405 Å (experiment 1.162), and CS2, SO2, N2 and cyanogen are as far off (BUG-106). Every bond between heavy atoms that minimisation moves more than 0.15 Å from the generator's own starting length is refused, naming the bond and both lengths. Two strained cages (bicyclo[1.1.1]pentane, tetrahedrane) are refused by the same check.
+- **The force field's own gaps.** OpenChemLib 9.26.0 typed carbon dioxide's oxygens as carboxylate oxygens, so MMFF94s drew its C=O at 1.405 Å (experiment 1.162). Molecule Lab patches that one line of OpenChemLib (patch OCL-1, `vendor/openchemlib/PATCHES.md`; BUG-106), and CO2 is now drawn at 1.163 Å. MMFF94 itself has no parameters for the bonds in CS2, SO2, N2 and cyanogen's central C–C, and its fallback rule treats them as single bonds, so they still come out 0.16 to 0.36 Å too long. Every bond between heavy atoms that minimisation moves more than 0.15 Å from the generator's own starting length is refused, naming the bond and both lengths. Two strained cages (bicyclo[1.1.1]pentane, tetrahedrane) are refused by the same check.
 - **The geometry check,** with Friedrich and others' limits (J. Chem. Inf. Model. 2017): a bond more than 0.2 Å from its ideal, an angle more than 12° from its ideal (16° at O, S and P), an aromatic ring more than 20° out of plane, or atoms four or more bonds apart overlapping by more than 30% of their van der Waals radii (Bondi's) refuses the shape. Ideal bonds are sums of Pyykkö's covalent radii (aromatic: the mean of single and double). Ideal angles are VSEPR's (109.47°, 120°, 180°), with our own additions, stated here because VSEPR has no number for them: the angle inside a ring of 3, 4 or 5 atoms is the ring's own (60°, 90°, 108°), and the other angles at such an atom are not checked (cubane's H–C–C is 125° by geometry alone); at an sp2 atom the angles outside its rings share what the ring leaves of 360° (furan's H–C–C, 126°); at an atom shared by two small rings only 3- and 4-ring angles are checked; divalent sulfur and trivalent phosphorus with lone pairs use 95.5°, the middle of their measured 92° to 99° (CCCBDB: H2S 92.1°, PH3 93.3°, thiophene 92.2°, dimethyl sulfide 98.9°); a nitrogen with three neighbours next to a double or aromatic bond is planar; a hydrogen on N or O close to N, O or F is a hydrogen bond, not a clash.
 - **Known false refusals** in the fixed set (`tools/reference/generator-set.json`): metformin (an NH angle 15° from planar, as MMFF94s draws it) and the glycine zwitterion (its carboxylate's O–C–O, 133°). They are refused, not drawn wrong.
 
-The gates: `tools/check_generator.mjs` compares water, ammonia, methane, ethanol and carbon dioxide with CCCBDB's experimental geometries (0.05 Å and 3°), runs the 126 fixed SMILES (107 drawn, 19 refused, each with its locked reason), and generates each drawn one twice to prove the same seed gives the same coordinates. Carbon dioxide fails the reference part, because the generator refuses it (BUG-106): the gate stays red on it until that is decided, rather than leave it out.
+The gates: `tools/check_generator.mjs` compares water, ammonia, methane, ethanol and carbon dioxide with CCCBDB's experimental geometries (0.05 Å and 3°), runs the 126 fixed SMILES (108 drawn, 18 refused, each with its locked reason), and generates each drawn one twice to prove the same seed gives the same coordinates. `tools/vendor_openchemlib.sh PACKAGE_DIR` rebuilds the patched OpenChemLib from the npm package and compares it byte for byte.
 
 ## What a picture is, and how to share it
 
@@ -142,7 +142,7 @@ python3 tools/build_data.py --offline  # rebuilds from tools/cache/ only, no net
 
 `tools/cache/MANIFEST.json` lists every cached file with its source URL, its sha256 and the day it was retrieved. The build stops if a cached file no longer matches its sha256, and stamps `data/*.json` with the latest retrieval day of the files it read, so an offline rebuild gives the same bytes on any day and in any time zone.
 
-Run the unit tests (101 unit tests in `tests/`):
+Run the unit tests (102 unit tests in `tests/`):
 
 ```sh
 node --test tests/*.test.mjs
@@ -151,7 +151,7 @@ node --test tests/*.test.mjs
 Run the layout check. It needs Python 3.13 with the versions in `tools/requirements-check.txt` (Playwright and Pillow). It serves the repo itself and answers PubChem requests from `tools/cache/` and constructed stand-ins, so nothing leaves the machine.
 
 ```sh
-python3.13 tools/check_layout.py               # every theme, font and screen size, 140 page states each, plus the statement pages
+python3.13 tools/check_layout.py               # every theme, font and screen size, 141 page states each, plus the statement pages
 python3.13 tools/check_layout.py --jobs 4      # 4 combinations at a time (default: half the CPU count; --jobs 1 is serial)
 python3.13 tools/check_layout.py --quick       # theme font only
 python3.13 tools/check_layout.py --smoke       # one theme, one font, one size: every state in under a minute
@@ -179,7 +179,7 @@ MOL_INJECT_DEFECT=2 python3.13 tools/check_layout.py --quick   # the app's guard
                                                                 # answering copper sulfate with the sodium chloride drawing
 ```
 
-The mutation gate puts small mistakes into a temporary copy of the app, one at a time (a flipped sign, a removed guard, a wrong count; 137 mutants), and runs the unit tests and the smoke check on each. Every mistake must be caught:
+The mutation gate puts small mistakes into a temporary copy of the app, one at a time (a flipped sign, a removed guard, a wrong count; 138 mutants), and runs the unit tests and the smoke check on each. Every mistake must be caught:
 
 ```sh
 python3.13 tools/mutants.py            # --jobs N runs N mutants at once, each in its own copy
@@ -200,7 +200,7 @@ A kill is a failed assertion and nothing else: unit tests that end with a failin
 - Charges are not supported in formulas. Type the neutral composition.
 - The plain metal crystals from ASE (Ashcroft and Mermin) state no temperature, and some of their cell edges are given to fewer digits than the measurement had (niobium 3.30 Å). The page says where a value comes from.
 - The 3D shapes are computed conformers from PubChem, or one conformer generated in the browser, not measurements. Real molecules bend and vibrate.
-- The generator refuses carbon dioxide, CS2, SO2, N2 and cyanogen (OpenChemLib 9.26.0's MMFF94s gets their bonds wrong, BUG-106), metformin and the glycine zwitterion (the geometry check), and anything outside its elements, one piece and 100 heavy atoms. The fixed set's results are in `tools/reference/generator-set.json`.
+- The generator refuses CS2, SO2, N2 and cyanogen (MMFF94 has no parameters for their bonds and its fallback makes them single bonds, BUG-106), metformin and the glycine zwitterion (the geometry check), and anything outside its elements, one piece and 100 heavy atoms. The fixed set's results are in `tools/reference/generator-set.json`.
 - The Bohr atom is a model. Real electrons form clouds, and the nucleus is drawn far too big.
 
 ## Licence

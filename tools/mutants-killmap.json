@@ -110,6 +110,7 @@
   "F54": "unit:tests/generate.test.mjs",
   "F55": "state:smiles-ethanol",
   "F56": "unit:tests/generate.test.mjs",
+  "F57": "unit:tests/generate.test.mjs",
   "F6": "state:builtin-carried",
   "F7": "unit:tests/share.test.mjs",
   "F8": "unit:tests/share.test.mjs",

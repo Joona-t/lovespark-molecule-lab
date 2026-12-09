@@ -571,9 +571,12 @@ STATES = [
     ("smiles-either", None, [("search", "OCO")], 3, {"title": "carbon dioxide", "msg": "“OCO” was read as a formula; it is also SMILES.", "visible": ["#msg button"]}),
     # the offered SMILES reading: OCO as SMILES is methanediol (single bonds), generated; the message offers the formula back
     ("smiles-either-switch", None, [("click", "#msg button", "#title")], 7, {"title": "OCO", "hash": "smi=OCO&seed=42", "msg": "“OCO” is read here as SMILES.", "visible": ["#msg button", "#prov"]}),
-    # O=C=O is carbon dioxide, which OpenChemLib 9.26.0's MMFF94s types wrongly (BUG-106): refused, said why, nothing new drawn
-    ("smiles-refused-co2", None, [("search", "O=C=O")], 7, {"title": "OCO", "msg": "Not drawn. MMFF94s and OpenChemLib's own bond table disagree about the bond C2–O3"}),
+    # S=C=S: MMFF94 has no parameter for an sp carbon's C=S, and its empirical rule makes it a single bond (BUG-106):
+    # refused, said why, nothing new drawn
+    ("smiles-refused-cs2", None, [("search", "S=C=S")], 7, {"title": "OCO", "msg": "Not drawn. MMFF94s and OpenChemLib's own bond table disagree about the bond C2–S3"}),
     ("smiles-refused-metal", None, [("search", "[Na+].[Cl-]")], 7, {"msg": "Na is outside what the generator handles"}),
+    # O=C=O is drawn since patch OCL-1 (its oxygens typed O=C, not carboxylate): linear, at MMFF94's C=O of 1.176 A
+    ("smiles-co2", None, [("search", "O=C=O")], 3, {"title": "O=C=O", "hash": "smi=O%3DC%3DO&seed=42", "visible": ["#prov"], "has_text": [("#prov", "Generated in this browser from the SMILES O=C=O")]}),
     # stereo the SMILES leaves open is said, named as on the picture
     ("smiles-stereo-open", None, [("search", "CCC(C)O")], 15, {"title": "CCC(C)O", "note": "Stereo not given", "has_text": [("#prov", "not given: C3 drawn as")]}),
     # a link draws the same molecule with the same seed; L-alanine's S is kept and checked

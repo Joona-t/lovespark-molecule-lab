@@ -38,7 +38,7 @@ Copies of these pages are kept out of the repository (`tools/reference/pages/` i
 
 ## Code
 
-- **OpenChemLib JS** 9.26.0 (npm `openchemlib`, https://github.com/cheminfo/openchemlib-js), BSD 3-Clause licence, copyright (c) 2015-2017 cheminfo (`vendor/openchemlib/LICENSE`). Vendored unchanged: `openchemlib.js` (the ES module build) and `resources.json` (its torsion statistics from the Crystallography Open Database and the MMFF94 parameter tables); `tools/vendor_openchemlib.sh` checks them against the package. It generates and minimises the shapes made in the browser (0.5.0). The force field it implements is MMFF94s: Halgren, J. Comput. Chem. 1999, 20, 720 (not read; cited from its record).
+- **OpenChemLib JS** 9.26.0 (npm `openchemlib`, https://github.com/cheminfo/openchemlib-js), BSD 3-Clause licence, copyright (c) 2015-2017 cheminfo (`vendor/openchemlib/LICENSE`). Vendored: `openchemlib.js` (the ES module build, with one patch, OCL-1, to its MMFF94 atom typing: `vendor/openchemlib/PATCHES.md`) and `resources.json` (unchanged) (its torsion statistics from the Crystallography Open Database and the MMFF94 parameter tables); `tools/vendor_openchemlib.sh` rebuilds them from the package and checks them. It generates and minimises the shapes made in the browser (0.5.0). The force field it implements is MMFF94s: Halgren, J. Comput. Chem. 1999, 20, 720 (not read; cited from its record).
 - **three.js** 0.187.0 (`REVISION = '187'` in `vendor/three.core.js`), MIT licence, copyright the three.js authors. Licence: `vendor/THREE-LICENSE`. Vendored files: `three.module.js`, `three.core.js`, `OrbitControls.js`.
 
 ## Fonts

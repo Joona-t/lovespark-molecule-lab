@@ -197,10 +197,26 @@ test('generator: refusals carry their reasons', () => {
   refusal('C1CC', 'not a structure OpenChemLib can read');
   refusal('C'.repeat(HEAVY_MAX + 1), `${HEAVY_MAX + 1} heavy atoms`);
   refusal('O=O', 'MMFF94 cannot type');
-  // BUG-106: OpenChemLib 9.26.0's MMFF94s stretches CO2's C=O to 1.405 A; the cross-check refuses it
+  // BUG-106: the cross-check refuses bonds MMFF94 has no parameter for (its empirical rule makes them single bonds).
+  // Until patch OCL-1 it also refused CO2; that case moved to the patch's own test below, and CS2 took its place here.
   assert.equal(BOND_SHIFT, 0.15);
-  refusal('O=C=O', 'disagree about the bond');
+  refusal('S=C=S', 'disagree about the bond C2–S3');
   refusal('N#N', 'disagree about the bond');
+});
+
+// patch OCL-1 (vendor/openchemlib/PATCHES.md): fails on the unpatched openchemlib.js, where CO2's oxygens are typed as
+// carboxylate oxygens (MMFF 32), the bond falls to the empirical rule (r0 1.405 A) and the start energy is 70 kcal/mol
+test('patch OCL-1: carbon dioxide is typed O=C (MMFF 7) and drawn at its measured length; carboxylates are unchanged', () => {
+  const startEnergy = smiles => {
+    const c = new OCL.ConformerGenerator(42).getOneConformerAsMolecule(OCL.Molecule.fromSmiles(smiles));
+    return new OCL.ForceFieldMMFF94(c, 'MMFF94s').getTotalEnergy();
+  };
+  close(startEnergy('O=C=O'), 0.3666, 1e-3);        // row 4-7: r0 1.176 A, kb 14.916, at the generator's 1.163 A
+  close(startEnergy('CC(=O)[O-]'), 26.1132, 1e-3);  // acetate's oxygens stay O2CM (32): the same as unpatched
+  close(startEnergy('[O-]C=O'), 18.2126, 1e-3);     // formate, a carboxylate carbon with an implicit hydrogen
+  const co2 = generate({ smiles: 'O=C=O', seed: 42 });
+  const [o1, c, o2] = co2.model.atoms;
+  for (const o of [o1, o2]) close(Math.hypot(o.x - c.x, o.y - c.y, o.z - c.z), 1.162, 0.05);   // CCCBDB: 1.162 A
 });
 
 test('generator: ions are structures too (a net charge is not refused)', () => {

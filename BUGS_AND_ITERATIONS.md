@@ -84,6 +84,19 @@ Change-set E, planned by Claude (Fable), implemented by an Opus subagent on the 
 - **Proof the new checks fail on real defects:** the docs check failed 12 facts on the tree before the worker files were in sw.js and the statement pages had `worker-src` (each fixed after); the unit tests failed on BUG-107, the layout check on BUG-108 and the fixed set on BUG-110 to BUG-112 before their fixes, and the mutation gate's baseline failed on BUG-109 (the print sheet). The mutants' kills are in the verification below.
 - **Open, for the planner:** carbon dioxide fails the reference gate, because the generator refuses it (BUG-106). The threshold was not loosened and the molecule was not taken out of the reference set.
 
+## Verification of the BUG-106 fix, patch OCL-1 (2026-12-09)
+
+Measured on this Mac after the patch, by Claude (the implementing agent).
+
+- **Root cause proven** with a traced copy of the package's debug build: CO2's oxygens typed 32, C=O r0 1.405 Å / kb 5.129 (empirical rule), stretch energy 35.00 kcal/mol per bond at 1.163 Å; patched: typed 7, r0 1.176 Å / kb 14.916 (row 4-7), 0.18 kcal/mol. Linear O-C-O bend term in place both times (theta0 180°). N2 is unchanged (42-42, no row, r0 1.46 Å).
+- **Generator gate:** `GENERATOR OK`. Worst against CCCBDB: water bond 0.011 Å / angle 0.50°, ammonia 0.007 / 0.67, methane 0.005 / 0.00, carbon dioxide 0.014 / 0.00 (was refused), ethanol 0.011 / 1.66. Fixed set relocked: 108 drawn, 18 refused (was 107 and 19): CO2 now drawn; CS2, SO2, N2 and cyanogen still refused by the cross-check (no MMFF94 bond parameter).
+- **Unit tests:** 102 of 102 pass. The new "patch OCL-1" test fails on the unpatched file (18 of 19 in tests/generate.test.mjs).
+- **Docs:** `DOCS OK` (141 states, 102 tests, 138 mutants). `tools/vendor_openchemlib.sh PACKAGE_DIR` rebuilds the patched file byte for byte.
+- **Layout smoke, each theme:** kr-seoul, kr-neon, kr-gingham, kr-holo: `LAYOUT OK: 0 problems in 147 page states` each. The new state `smiles-co2` fails on the unpatched build (3 failures: provenance, 7 atoms not 3, address) and passes patched.
+- **Mutants F47 to F57:** `MUTANTS OK: 11 of 11 killed` (161 s); F57 reverts the patch and is killed by the unit test.
+
+RSI: about 60 s per generator gate -> top loss: the first diagnosis blamed "linear and cumulated groups" as one defect when it was one typing bug plus four parameter gaps -> fix: the trace prints types and parameters per bond, so each refusal now has its own cause on record.
+
 ## Verification of 0.5.0 (2026-12-09, ITER-009)
 
 Measured on this Mac after the last change, by Claude (the implementing agent).
@@ -884,11 +897,12 @@ Reported by the planner as "BUG-050"; that number was already taken in this chan
 
 ### BUG-106: OpenChemLib 9.26.0's MMFF94s draws carbon dioxide with a C=O of 1.405 Å
 
-- **Problem:** minimised with MMFF94s (and MMFF94s+), CO2's C=O comes out 1.405 Å against 1.162 Å measured (CCCBDB); CS2's C=S 1.798 Å, SO2's S=O 1.658 Å, N2 1.460 Å, cyanogen's C–C 1.551 Å, OCS's C=S 1.798 Å. The shapes passed the 0.2 Å audit's ideal for some of them and would have been drawn as if right.
-- **Root cause:** the force field's atom typing in this build gives these linear and cumulated groups single-bond parameters. MMFF's own bond table holds the right one (types 4-7, r0 1.176 Å), so the parameters are not at fault; the typer is [the exact line in OpenChemLib's source not yet found]. The generator's own starting lengths before minimisation were right (1.163, 1.634, 1.461, 1.099, 1.374 Å).
+- **Problem:** minimised with MMFF94s (and MMFF94s+), CO2's C=O came out 1.405 Å against 1.162 Å measured (CCCBDB); CS2's C=S 1.798 Å, SO2's S=O 1.658 Å, N2 1.460 Å, cyanogen's C–C 1.551 Å, OCS's C=S 1.798 Å. Some passed the 0.2 Å audit's ideal and would have been drawn as if right.
+- **Root cause, CO2:** OpenChemLib's MMFF atom typer, `Atom.java:888` (`isCarboxylateO = nOtoS == 2;`), types a terminal oxygen as carboxylate (32) whenever its carbon carries two terminal oxygens, without asking that the carbon have three neighbours; CO2's oxygens became 32 instead of O=C (7). MMFF94 has no 4-32 bond row, so the empirical rule gave r0 1.405 Å, kb 5.129; the 4-7 row (r0 1.176 Å, kb 14.916) was never used. Proven with a traced debug build: types, parameters and every energy term before and after (`vendor/openchemlib/PATCHES.md`).
+- **Root cause, the others:** not a typing defect. MMFF94's bond table has no row for CS2 (4-72), SO2 (32-74), N2 (42-42) or cyanogen's C–C (4-4, bond type 1); the empirical rule has no bond-order term, so these come out as single bonds.
 - **Why it was missed:** found by the reference gate (CO2 against CCCBDB) on its first run; nothing in the audit compares minimised bonds with anything but a covalent-radius sum.
-- **Fix (at our source, the generator):** every bond between two heavy atoms is measured before and after minimisation; a move of more than 0.15 Å (`BOND_SHIFT`) refuses the shape, naming the bond and both lengths. The largest legitimate move seen in the fixed set was methyl azide's N=N, 0.094 Å. Bonds to hydrogen are not compared: the generator places them at 0.92 to 0.95 Å and minimisation rightly lengthens them (BUG-111).
-- **Prevention:** the unit tests refuse O=C=O and N#N; the fixed set locks CO2, CS2, SO2, N2 and cyanogen as refused; the page state `smiles-refused-co2`; mutant F50. Still open: reporting the typing defect upstream, and the planner's decision on CO2 in the reference gate.
+- **Fix:** (1) at the source: patch OCL-1, one condition added to the compiled OpenChemLib (`isCarboxylateO = nOtoS == 2 && degree(mol, nbr) == 3`), applied only by `tools/patch_openchemlib.py` and rebuilt byte for byte by `tools/vendor_openchemlib.sh`; CO2 is drawn at 1.163 Å, worst bond 0.014 Å and angle 0.00° against CCCBDB. (2) Kept as a second guard: every bond between two heavy atoms is measured before and after minimisation, and a move of more than 0.15 Å (`BOND_SHIFT`) refuses the shape, naming the bond and both lengths; it refuses CS2, SO2, N2 and cyanogen. The largest legitimate move seen was methyl azide's N=N, 0.094 Å. Bonds to hydrogen are not compared (BUG-111).
+- **Prevention:** the unit test "patch OCL-1" (fails on the unpatched file); the unit tests refuse S=C=S and N#N; the fixed set locks CO2 as drawn and CS2, SO2, N2 and cyanogen as refused (108 drawn, 18 refused); the page states `smiles-co2` and `smiles-refused-cs2`; mutants F50 (cross-check off) and F57 (patch reverted). Upstream report drafted in `docs/upstream/openchemlib-mmff-issue.md`, not filed (Joona's call).
 
 ### BUG-107: Generate here lost every stereocentre (the molfile said racemic)
 

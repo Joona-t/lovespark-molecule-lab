@@ -17,11 +17,13 @@ const RETRIES = 3;                                                  // nudged re
 /**
  * The cross-check between OpenChemLib's two parameter sets: a bond that minimisation moves more than this (angstrom) from
  * the length the conformer generator's own bond table gave it means the force field and the generator disagree about
- * what the bond is, and the structure is refused. Found on OpenChemLib 9.26.0 (BUG-106): MMFF94s minimises CO2's C=O
- * to 1.405 A (experiment 1.162 A), CS2's C=S to 1.798 A, SO2's S=O to 1.658 A, N2 to 1.460 A and cyanogen's C-C to
- * 1.551 A, each far from the generator's own value; the largest legitimate move seen was methyl azide's N=N, 0.094 A.
- * Bonds to hydrogen are not compared (see bondLengths). The check also refuses two strained cages whose generated
- * fragment had a bond far from MMFF's (bicyclo[1.1.1]pentane, tetrahedrane): a refusal, never a wrong drawing.
+ * what the bond is, and the structure is refused. Kept as a second guard after the fix of BUG-106 (patch OCL-1 in
+ * vendor/openchemlib/PATCHES.md: carbon dioxide's oxygens were typed as carboxylate oxygens, so C=O took 1.405 A).
+ * What it still refuses: bonds MMFF94 has no parameter for (CS2's C=S, SO2's S=O, N2, cyanogen's central C-C), whose
+ * length MMFF94's empirical rule estimates from the two elements alone, as a single bond (1.798, 1.658, 1.460, 1.551 A;
+ * RDKit's implementation of the rule leaves bond order out the same way), and two strained cages whose generated
+ * fragment had a bond far from MMFF's (bicyclo[1.1.1]pentane, tetrahedrane). The largest legitimate move seen in the
+ * fixed set was methyl azide's N=N, 0.094 A. Bonds to hydrogen are not compared (see bondLengths).
  */
 export const BOND_SHIFT = 0.15;
 // bonds between two heavy atoms only: the generator places hydrogens at rough lengths (0.92 to 0.95 A for C-H in aspirin
@@ -167,7 +169,7 @@ export function generate(req) {
   const moved = bondLengths(conf).map((d, b) => ({ b, d, shift: Math.abs(d - before[b]) })).sort((p, q) => q.shift - p.shift)[0];
   if (moved && moved.shift > BOND_SHIFT) {
     const i = conf.getBondAtom(0, moved.b), j = conf.getBondAtom(1, moved.b);
-    throw new Refused(`MMFF94s and OpenChemLib's own bond table disagree about the bond ${conf.getAtomLabel(i)}${i + 1}–${conf.getAtomLabel(j)}${j + 1}: minimisation moved it from ${before[moved.b].toFixed(3)} Å to ${moved.d.toFixed(3)} Å. The force field has most likely typed this molecule wrongly, so the shape is not drawn.`);
+    throw new Refused(`MMFF94s and OpenChemLib's own bond table disagree about the bond ${conf.getAtomLabel(i)}${i + 1}–${conf.getAtomLabel(j)}${j + 1}: minimisation moved it from ${before[moved.b].toFixed(3)} Å to ${moved.d.toFixed(3)} Å. MMFF94 most likely has no parameter for this bond (it then estimates one from the two elements alone, as a single bond) or has typed an atom wrongly, so the shape is not drawn.`);
   }
   const energy = energyOf(conf, table);
   const drawn = stereoFrom3D(conf);
