@@ -558,6 +558,35 @@ STATES = [
                (SCROLL_CUE, "a table wider than its card should say it scrolls sideways and be a tab stop, and one that fits should not")],
       "after": [("reload",), ("viewport",)]}),
     ("zoom-200", "#c=sodium+chloride", [("viewport", "half"), ("click", "#measure > summary")], 27, {"after": [("viewport",)]}),
+    # ---- 0.5.0 (change-set E): shapes generated in the browser from SMILES (OpenChemLib + MMFF94s, in a worker)
+    # plainly SMILES (a repeated atom): generated, the provenance card says how, the link carries the SMILES and the seed
+    ("smiles-ethanol", None, [("search", "CCO")], 9, {"title": "CCO", "hash": "smi=CCO&seed=42", "visible": ["#prov"], "hidden": ["#gen-here"], "nonote": "A computed shape",
+        "has_text": [("#prov", "Generated in this browser from the SMILES CCO"), ("#prov", "MMFF94s"), ("#prov", "Yes, converged"), ("#prov", "kcal/mol"),
+                     ("#prov", "Seed42"), ("#prov", "In vacuo, one conformer, not a global minimum search."), ("#prov", "Friedrich et al. 2017"), ("#kind", "shape generated here")]}),
+    ("smiles-cite", None, [("open", "#cite"), ("open", "#measure")], 9,
+     {"cite": ["3D shape generated in the browser from the SMILES CCO: OpenChemLib 9.26.0 conformer generator (seed 42), minimised with MMFF94s (converged;",
+               "One conformer, in vacuo, not a global minimum search.", "OpenChemLib: https://github.com/cheminfo/openchemlib-js.", "Halgren TA. MMFF VI. MMFF94s option"],
+      "measure": ["Measured on the shape generated in this browser (OpenChemLib, MMFF94s)"]}),
+    # ambiguous (decision in README, "SMILES or formula"): read as a formula first, and the message offers SMILES
+    ("smiles-either", None, [("search", "OCO")], 3, {"title": "carbon dioxide", "msg": "“OCO” was read as a formula; it is also SMILES.", "visible": ["#msg button"]}),
+    # the offered SMILES reading: OCO as SMILES is methanediol (single bonds), generated; the message offers the formula back
+    ("smiles-either-switch", None, [("click", "#msg button", "#title")], 7, {"title": "OCO", "hash": "smi=OCO&seed=42", "msg": "“OCO” is read here as SMILES.", "visible": ["#msg button", "#prov"]}),
+    # O=C=O is carbon dioxide, which OpenChemLib 9.26.0's MMFF94s types wrongly (BUG-106): refused, said why, nothing new drawn
+    ("smiles-refused-co2", None, [("search", "O=C=O")], 7, {"title": "OCO", "msg": "Not drawn. MMFF94s and OpenChemLib's own bond table disagree about the bond C2–O3"}),
+    ("smiles-refused-metal", None, [("search", "[Na+].[Cl-]")], 7, {"msg": "Na is outside what the generator handles"}),
+    # stereo the SMILES leaves open is said, named as on the picture
+    ("smiles-stereo-open", None, [("search", "CCC(C)O")], 15, {"title": "CCC(C)O", "note": "Stereo not given", "has_text": [("#prov", "not given: C3 drawn as")]}),
+    # a link draws the same molecule with the same seed; L-alanine's S is kept and checked
+    ("smiles-link", "#smi=C%5BC%40%40H%5D%28C%28%3DO%29O%29N&seed=7", [], 13, {"title": "C[C@@H](C(=O)O)N", "hash": "smi=C%5BC%40%40H%5D%28C%28%3DO%29O%29N&seed=7",
+        "has_text": [("#prov", "Seed7"), ("#prov", "1 given in the input, each checked on the 3D shape")]}),
+    # Generate here on a PubChem shape: generated from its structure, with the heavy-atom RMSD to PubChem's
+    ("generate-here", "#c=caffeine", [("click", "#gen-here", "#title")], 24, {"title": "caffeine", "visible": ["#prov"], "hidden": ["#gen-here"],
+        "has_text": [("#prov", "Generated in this browser from PubChem compound 2519"), ("#prov", "Heavy-atom RMSD"), ("#prov", "14 atoms")]}),
+    ("generate-here-offered", "#c=caffeine", [], 24, {"visible": ["#gen-here", "#gen-here-hint", "#prov"], "has_text": [("#prov", "PubChem, compound 2519")]}),
+    # a new request cancels the one still running: the first worker is terminated and only the second answer is drawn
+    ("smiles-cancel", "#c=water", [("eval", "() => { const q = document.getElementById('q'); q.value = 'CC(C)Cc1ccc(cc1)[C@H](C)C(=O)O'; q.form.requestSubmit(); q.value = 'CCO'; q.form.requestSubmit(); }"),
+                                   ("wait", "() => document.getElementById('title').textContent === 'CCO' && !document.getElementById('msg').hasAttribute('aria-busy')")], 9,
+     {"title": "CCO", "true": [("() => window.molLab.gen.cancelled >= 1", "the first generation should have been cancelled")]}),
 ]
 
 # what the stand-in PubChem answers for a formula search: real rows (2026-12-04) plus the junk the app has to filter out.

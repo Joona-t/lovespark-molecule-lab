@@ -252,6 +252,10 @@ select { -webkit-appearance: none; appearance: none; padding-right: 34px;
 :root[data-theme="kr-neon"] .note-h { color: var(--hot-ink); }
 .note p { font-size: .95em; overflow-wrap: anywhere; }
 .source { margin-top: 12px; font-size: .88em; color: var(--muted); overflow-wrap: anywhere; }
+.prov { margin-top: 14px; padding: 10px 12px; background: var(--sheet-soft); border: 1.5px solid var(--sakura); border-radius: 10px; }   /* 0.5.0: how the shape was made */
+.prov .dl { font-size: .92em; }
+.prov .hint { margin-top: 10px; overflow-wrap: anywhere; }
+.prov .tog { margin-top: 8px; }
 .source .src-line { display: block; margin-top: 4px; }          /* a second source on its own line, not run on after a link */
 .record-off { font-family: var(--font-mono); color: var(--ink-soft); }
 
@@ -367,7 +371,7 @@ select { -webkit-appearance: none; appearance: none; padding-right: 34px;
     --persimmon: #555; --persimmon-ink: #000; --sakura: #999; --frame: #000; --shade: transparent; --on-ink: #fff; --bad: #000; --page-bg: #fff; color-scheme: light; }
   html { background: #fff; }
   body { color: #000; }
-  #glyphField, .skip, .prefs, .find, .table, .tools, .nav, .share, #keys, #views, #same, #labels-why, .joins, .foot, .stage canvas, #nogl, #lost { display: none !important; }
+  #glyphField, .skip, .prefs, .find, .table, .tools, .nav, .share, #keys, #views, #same, #labels-why, .joins, .foot, .stage canvas, #nogl, #lost, #gen-here, #gen-here-hint { display: none !important; }
   .wrap { display: block; max-width: none; padding: 0; }
   .card { box-shadow: none; border: 0; padding: 0; margin-bottom: 14px; background: #fff; }
   .stage { height: auto; max-height: none; background: #fff; border: 1px solid #000; break-inside: avoid; }

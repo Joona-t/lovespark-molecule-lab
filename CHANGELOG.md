@@ -3,6 +3,17 @@
 Each version, newest first. The full record of what was found and fixed, with root causes, is `BUGS_AND_ITERATIONS.md`.
 Dates are the day each version was committed. Versions are not tagged yet.
 
+## 0.5.0 (2026-12-09)
+
+Change-set E: shapes generated in the browser.
+
+- **SMILES in the search box.** Text that is plainly SMILES (a bond sign, `@`, a ring number, brackets, a dot, an aromatic atom, or the same atom twice in a row) is generated in the browser. Text that is both a formula and SMILES (`CO`, `NO`, `OCO`) is read as a formula first, and the message says so and offers the SMILES reading, and back. The rule is in the README and `src/smiles.js`.
+- **The generator:** OpenChemLib 9.26.0 (BSD 3-Clause, vendored unchanged with checksums) builds one seeded conformer and minimises it with MMFF94s, in a Web Worker (`worker-src 'self'` added to every page's policy). A new request cancels one still running. Nothing is sent anywhere.
+- **Generate here** on a PubChem 3D shape generates the same molecule and shows the heavy-atom RMSD to PubChem's shape (symmetry-aware, best rotation without reflection).
+- **How this shape was made:** a card on every structure, with the source, method and version, force field, convergence and final energy, seed, stereo, the geometry check, and "In vacuo, one conformer, not a global minimum search." The link carries the SMILES and the seed; the citation names OpenChemLib and MMFF94s.
+- **Refused, never guessed:** a stereo mismatch between the SMILES and the 3D shape, elements outside H C N O F Si P S Cl Br I, separate pieces, radicals, atoms MMFF94 cannot type, more than 100 heavy atoms, a failed geometry check (Friedrich and others' limits), and a bond MMFF94s moves more than 0.15 Å from the generator's own length: OpenChemLib 9.26.0's MMFF94s draws CO2's C=O at 1.405 Å (BUG-106).
+- Gates: `tools/check_generator.mjs` (reference geometries from CCCBDB at 0.05 Å and 3°, 126 fixed SMILES with locked results, the same seed giving the same coordinates) in `tools/gates.sh`; 18 new unit tests; 11 new page states; mutants F47 to F56. Carbon dioxide fails the reference part because the generator refuses it (BUG-106), and is left failing until that is decided.
+
 ## 0.4.0 (2026-12-04)
 
 Change-set D of the pre-public audit: what a picture is, and how to share and cite it.

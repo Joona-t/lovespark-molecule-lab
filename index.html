@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' https://pubchem.ncbi.nlm.nih.gov; img-src 'self' data:; style-src 'self'; script-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; worker-src 'self'; connect-src 'self' https://pubchem.ncbi.nlm.nih.gov; img-src 'self' data:; style-src 'self'; script-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
 <meta name="referrer" content="no-referrer">
 <meta name="description" content="Molecule Lab: type a name or a composition and see the molecule in 3D, with a clickable periodic table. Free, no ads, no tracking.">
 <title>Molecule Lab · LoveSpark</title>
@@ -145,6 +145,12 @@
     <dl id="facts" class="dl"></dl>
     <div id="notes" class="notes"></div>
     <p id="source" class="source"></p>
+    <section id="prov" class="prov" aria-labelledby="prov-h" hidden>
+      <h3 id="prov-h" class="h-small">How this shape was made</h3>
+      <dl id="prov-list" class="dl"></dl>
+      <p id="gen-here-hint" class="hint" hidden>Generate here makes this molecule’s shape in this browser, from its structure, and compares it with PubChem’s. Nothing is sent anywhere.</p>
+      <button type="button" class="tog" id="gen-here" aria-describedby="gen-here-hint" hidden>Generate here</button>
+    </section>
     <details id="cite" class="joins cite">
       <summary>Cite this</summary>
       <div id="cite-text" class="cite-text"></div>

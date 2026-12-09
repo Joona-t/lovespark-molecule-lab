@@ -32,10 +32,13 @@ Molecule Lab is made by Joona and Claude. It stands on the work below. Anything 
 
 - **The geometry check** (`docs/GEOMETRY-CHECK.md`, made by `tools/geometry_check.py`): experimental bond lengths and angles of five molecules from the NIST Computational Chemistry Comparison and Benchmark Database, NIST Standard Reference Database Number 101, Release 22, May 2022, Editor: Russell D. Johnson III, http://cccbdb.nist.gov/, doi:10.18434/T47C7Z, read 2026-12-04. Only the values are used (`tools/reference/geometry.json`); no table is copied. The five molecules' values are not shown on the page; the H2 and F2 bond lengths are (above).
 
+- **The generator's geometry check** (0.5.0, `src/geometry.js`): ideal bond lengths are sums of Pyykkö's covalent radii (single, double and triple bonds; Pyykkö and Atsumi 2009, Pyykkö, Riedel and Patzschke 2005), read from the table in Wikipedia's "Covalent radius" (CC BY-SA 4.0) on 2026-12-09; the papers themselves were not read. Van der Waals radii are Bondi's (1964), read from the Bondi column of Alvarez's table (Dalton Transactions 2013, 42, 8617); silicon's 2.10 Å is not yet checked against Bondi's paper. The thresholds are Friedrich and others' (J. Chem. Inf. Model. 2017, 57, 529). The bond angles of H2S, PH3, thiophene and dimethyl sulfide that set the angle for sulfur and phosphorus with lone pairs are from NIST CCCBDB, read 2026-12-09. The reference gate (`tools/check_generator.mjs`) compares generated shapes with CCCBDB's experimental geometries in `tools/reference/geometry.json`.
+
 Copies of these pages are kept out of the repository (`tools/reference/pages/` is ignored); only the values used, with their address, date and checksum, are committed. `tools/fetch_reference.py --pages` rebuilds the reference files from those copies.
 
 ## Code
 
+- **OpenChemLib JS** 9.26.0 (npm `openchemlib`, https://github.com/cheminfo/openchemlib-js), BSD 3-Clause licence, copyright (c) 2015-2017 cheminfo (`vendor/openchemlib/LICENSE`). Vendored unchanged: `openchemlib.js` (the ES module build) and `resources.json` (its torsion statistics from the Crystallography Open Database and the MMFF94 parameter tables); `tools/vendor_openchemlib.sh` checks them against the package. It generates and minimises the shapes made in the browser (0.5.0). The force field it implements is MMFF94s: Halgren, J. Comput. Chem. 1999, 20, 720 (not read; cited from its record).
 - **three.js** 0.187.0 (`REVISION = '187'` in `vendor/three.core.js`), MIT licence, copyright the three.js authors. Licence: `vendor/THREE-LICENSE`. Vendored files: `three.module.js`, `three.core.js`, `OrbitControls.js`.
 
 ## Fonts
