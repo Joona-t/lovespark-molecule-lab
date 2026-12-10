@@ -90,6 +90,20 @@ What these do not do:
 - **No structure file** for a crystal, an atom, a gas or a flat drawing; the page says why and offers the PNG.
 - **Imported files** are not kept in the browser and have no link.
 
+## Drawing, point groups and partial charges (0.7.0)
+
+**Draw a structure.** Under the search box, **Draw a structure** opens a 2D editor: pick an element from the palette, click to add atoms (a click on the selected atom grows a bonded one, Shift+click bonds two atoms), click a bond to select it and again to make it double or triple, add a benzene, cyclohexane or cyclopentane ring, change charges, draw wedges and hashes, delete, undo and redo. Everything is a key too: in the drawing the arrow keys select atoms, Shift+arrows bonds, Enter adds an atom, letters set elements (L for Cl, B for Br), 1 2 3 set the bond order, + and − the charge, W a wedge or hash, Ctrl+Z undo; the selection is written under the drawing and said to screen readers. Hydrogens are written on heteroatoms (OH, NH₂). The SMILES box under it follows the drawing (OpenChemLib reads the drawing in a worker in the browser), and **Draw this SMILES** draws a typed one. **Make 3D** sends the SMILES to the same generator as a typed SMILES, with the same checks, stereo comparison and refusals; the card says the shape came from the editor. Stereo comes only from what is drawn (wedges, hashes) or typed (@, / \); a centre without it is left open and the generator says which way it drew it. Why this editor and not OpenChemLib's: `docs/EDITOR.md`.
+
+**Point group.** Under the description of every molecule on screen: its point group and symmetry elements in words, for example "Point group: C2v (tolerance 0.1 Å …). Symmetry elements: 1 C2 axis; 2 mirror planes containing the main axis (σv)." The atoms are centred on their centre of mass, and an operation counts when it moves every atom to within 0.1 Å of an atom of the same element. The method and its tests (water C2v to SF6 Oh, on hand-built and generated shapes): `docs/POINT-GROUP.md`.
+
+**Colour by charge.** On a shape generated or minimised in the browser, **Colour by charge** colours each atom by its MMFF94 partial charge, red negative and blue positive, with a legend in units of e and every atom's charge listed in words. These are MMFF94 force-field partial charges (bond-charge increments on the formal charges, Halgren 1996), not measured, not a quantum-chemical population analysis; they are what MMFF94's electrostatic term uses. OpenChemLib computes them but did not expose them, so patch OCL-2 opens them (`vendor/openchemlib/PATCHES.md`); `tests/charges.test.mjs` checks nine molecules against values worked out by hand from MMFF94's parameter rows.
+
+What these do not do:
+
+- **The editor** has no dragging, free-hand bond angles or clean-up, no elements beyond the palette (type them in a SMILES), no radicals, isotopes, query features or reactions, and no copy and paste of drawings. A drawing is not kept when the page is closed.
+- **Point groups** are those of the one conformer on screen within 0.1 Å, not of the molecule averaged over its motions. Axes above C8 are not looked for; flat drawings and structures over 300 atoms get none.
+- **Charges** are shown only for shapes generated or minimised here: PubChem's shapes, the built-in ones and files as given have none in the page. They depend on the bonds, not on the shape, so every conformer of a molecule has the same charges; they are not dipoles, electrostatic potentials or charges from any quantum method.
+
 ## What a picture is, and how to share it
 
 - **Where it comes from.** A molecule from PubChem shows its PubChem CID (linked to its record, as plain text while Built-in only is on), its IUPAC name, its InChIKey and the day it was retrieved. A computed 3D shape carries PubChem's own words on what such shapes are and are not. A crystal names its paper and its Crystallography Open Database record.
@@ -165,7 +179,7 @@ python3 tools/build_data.py --offline  # rebuilds from tools/cache/ only, no net
 
 `tools/cache/MANIFEST.json` lists every cached file with its source URL, its sha256 and the day it was retrieved. The build stops if a cached file no longer matches its sha256, and stamps `data/*.json` with the latest retrieval day of the files it read, so an offline rebuild gives the same bytes on any day and in any time zone.
 
-Run the unit tests (130 unit tests in `tests/`):
+Run the unit tests (148 unit tests in `tests/`):
 
 ```sh
 node --test tests/*.test.mjs
@@ -174,7 +188,7 @@ node --test tests/*.test.mjs
 Run the layout check. It needs Python 3.13 with the versions in `tools/requirements-check.txt` (Playwright and Pillow). It serves the repo itself and answers PubChem requests from `tools/cache/` and constructed stand-ins, so nothing leaves the machine.
 
 ```sh
-python3.13 tools/check_layout.py               # every theme, font and screen size, 174 page states each, plus the statement pages
+python3.13 tools/check_layout.py               # every theme, font and screen size, 190 page states each, plus the statement pages
 python3.13 tools/check_layout.py --jobs 4      # 4 combinations at a time (default: half the CPU count; --jobs 1 is serial)
 python3.13 tools/check_layout.py --quick       # theme font only
 python3.13 tools/check_layout.py --smoke       # one theme, one font, one size: every state in under a minute
@@ -202,7 +216,7 @@ MOL_INJECT_DEFECT=2 python3.13 tools/check_layout.py --quick   # the app's guard
                                                                 # answering copper sulfate with the sodium chloride drawing
 ```
 
-The mutation gate puts small mistakes into a temporary copy of the app, one at a time (a flipped sign, a removed guard, a wrong count; 182 mutants), and runs the unit tests and the smoke check on each. Every mistake must be caught:
+The mutation gate puts small mistakes into a temporary copy of the app, one at a time (a flipped sign, a removed guard, a wrong count; 202 mutants), and runs the unit tests and the smoke check on each. Every mistake must be caught:
 
 ```sh
 python3.13 tools/mutants.py            # --jobs N runs N mutants at once, each in its own copy

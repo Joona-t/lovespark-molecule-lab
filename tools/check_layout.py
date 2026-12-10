@@ -178,6 +178,22 @@ TUNE_FAST = ("eval", "() => { window.molLabTune = { timeoutMs: 400, retryMs: 50 
 TUNE_OFF = ("eval", "() => { delete window.molLabTune; }")
 # nothing a person started is still running: the status line is aria-busy for a search, a pick from the strip and a chip (BUG-049)
 IDLE = "() => !document.getElementById('msg').hasAttribute('aria-busy') && !document.getElementById('msg').textContent.endsWith('…')"
+# 0.7.0: the editor reads its drawing in a worker of its own; it has finished when nothing is pending
+DRAW_IDLE = "() => window.molLab.draw && !window.molLab.draw.state().pending"
+# click points for the pointer state, from the SVG's own geometry: the drawing area scrolled into view, then a point in it
+# (fractions of its box), the centre of atom N's drawn mark, or the middle of bond N's drawn line, through the SVG's
+# screen matrix. None of them asks the editor where its atoms are
+DRAW_AT = """(fx, fy) => { const a = document.getElementById('draw-area'); a.scrollIntoView({ block: 'center' });
+  const r = a.getBoundingClientRect(); return { x: r.left + r.width * fx, y: r.top + r.height * fy }; }"""
+ATOM_AT = """(i) => { const g = document.querySelector(`#draw-svg [data-atom="${i}"]`); g.scrollIntoView({ block: 'center' });
+  const m = g.querySelector('.draw-label, .draw-dot'), r = m.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; }"""
+BOND_AT = """(k) => { const l = document.querySelector(`#draw-svg [data-bond="${k}"] .draw-line`); l.scrollIntoView({ block: 'center' });
+  const svg = l.ownerSVGElement, m = svg.getScreenCTM(), p = svg.createSVGPoint();
+  p.x = (l.x1.baseVal.value + l.x2.baseVal.value) / 2; p.y = (l.y1.baseVal.value + l.y2.baseVal.value) / 2;
+  const q = p.matrixTransform(m); return { x: q.x, y: q.y }; }"""
+def at(js, *args):
+    """A function of no arguments for the mouseat step: js applied to args."""
+    return f"() => ({js})({', '.join(json.dumps(a) for a in args)})"
 # rows written by an older version (no schema) and a current row whose model cannot be drawn; the app must drop both
 SEED = """([schema]) => new Promise((res, rej) => {
   const r = indexedDB.open('molecule-lab', 1);
@@ -729,6 +745,74 @@ STATES = [
     ("png-save", "#smi=CCCC&seed=42", [("open", "#export"), ("pngsave",)], 14, {"has_text": [("#export-status", "Saved cccc-")]}),
     ("png-transparent-width", "#smi=CCCC&seed=42", [("open", "#export"), ("eval", "() => { const s = document.getElementById('png-size'); s.value = 'w'; s.dispatchEvent(new Event('change')); document.getElementById('png-width').value = '640'; }"),
                                                     ("click", "#png-clear"), ("pngsave",)], 14, {"has_text": [("#export-status", "640 by"), ("#export-status", "transparent background")]}),
+    # ---- 0.7.0 (change-set G): the 2D editor, point groups, colour by charge
+    # the editor, empty: its parts are on the page, Make 3D says it cannot run yet (aria-disabled, focus kept)
+    ("draw-empty", "#c=water", [("open", "#draw"), ("click", "#draw-make")], 3,
+     {"visible": ["#draw-area", "#draw-palette", "#draw-make", "#draw-smiles", "#draw-load"], "title": "water", "attr": ("#draw-make", "aria-disabled", "true"),
+      "has_text": [("#draw-said", "The drawing is empty. Press Enter to add a carbon atom."), ("#draw-status", "Nothing drawn yet.")], "live": "Draw a molecule first."}),
+    # keyboard only: Enter adds C1, Enter grows C2, O makes it oxygen; Left selects C1, Shift+Right the bond, 2 makes it double
+    ("draw-keyboard", "#c=water", [("open", "#draw"), ("press", "#draw-area", "Enter"), ("key", "Enter", "#draw-area"), ("key", "o", "#draw-area"), ("wait", DRAW_IDLE),
+                                   ("key", "ArrowLeft", "#draw-area"), ("key", "Shift+ArrowRight", "#draw-area"), ("key", "2", "#draw-area"), ("wait", DRAW_IDLE)], 3,
+     {"has_text": [("#draw-said", "Selected Bond C1–O2: double."), ("#draw-status", "SMILES from the drawing: C=O")], "live": "Bond now double.", "attr": ("#draw-make", "aria-disabled", "false"),
+      "true": [("() => document.getElementById('draw-smiles').value === 'C=O'", "the SMILES box should read C=O"),
+               ("() => window.molLab.draw.state().labels.join() === 'O'", "the drawing should label only the oxygen (C=O: no hydrogen on O)")]}),
+    # a drawing from a SMILES (laid out by OpenChemLib), with its hydrogens written on the heteroatoms; Undo brings the empty drawing back
+    ("draw-from-smiles", "#c=water", [("open", "#draw"), ("eval", "() => { document.getElementById('draw-smiles').value = 'CC(=O)N'; }"), ("click", "#draw-load"), ("wait", DRAW_IDLE)], 3,
+     {"has_text": [("#draw-status", "SMILES from the drawing: CC(N)=O")], "live": "Drew CC(=O)N: 4 atoms, 3 bonds.",
+      "true": [("() => window.molLab.draw.state().labels.sort().join() === 'NH₂,O'", "acetamide should be drawn with NH2 and O written"),
+               ("() => document.querySelectorAll('#draw-svg .draw-bond').length === 3", "three bonds should be drawn")]}),
+    ("draw-undo", "#c=water", [("open", "#draw"), ("eval", "() => { document.getElementById('draw-smiles').value = 'CCO'; }"), ("click", "#draw-load"), ("wait", DRAW_IDLE), ("click", "#draw-undo"), ("wait", DRAW_IDLE)], 3,
+     {"has_text": [("#draw-said", "The drawing is empty")], "live": "Undone.", "attr": ("#draw-redo", "aria-disabled", "false")}),
+    # Make 3D: the drawing goes through the generator like a typed SMILES; the card says it was drawn
+    ("draw-make-3d", "#c=water", [("open", "#draw"), ("eval", "() => { document.getElementById('draw-smiles').value = 'CC(=O)O'; }"), ("click", "#draw-load"), ("wait", DRAW_IDLE), ("click", "#draw-make", "#title")], 8,
+     {"title": "CC(O)=O", "visible": ["#prov", "#pg"], "has_text": [("#prov", "Generated in this browser from a drawing in the editor, read by OpenChemLib as the SMILES CC(O)=O"), ("#kind", "shape generated here")]}),
+    # the error state: a carbon given a fifth bond; OpenChemLib's reason and the atom are said, Make 3D says why it cannot run
+    ("draw-error", "#c=water", [("open", "#draw"), ("eval", "() => { document.getElementById('draw-smiles').value = 'C(C)(C)(C)C'; }"), ("click", "#draw-load"), ("wait", DRAW_IDLE),
+                                ("press", "#draw-area", "ArrowRight"), ("key", "Enter", "#draw-area"), ("wait", DRAW_IDLE), ("click", "#draw-make")], 3,
+     {"title": "water", "attr": ("#draw-make", "aria-disabled", "true"), "has_text": [("#draw-status", "valence"), ("#draw-status", "Too many bonds on C1.")],
+      "live": "The drawing is not a structure the generator can take.", "true": [("() => document.querySelectorAll('#draw-svg .is-over .draw-over').length === 1", "the atom with too many bonds should be marked with a drawn ring")]}),
+    # drawing with the mouse (real clicks, at points the check reads from the SVG): an atom in the empty drawing, a click
+    # beside it adds a second bonded to it, a click on the bond selects it and a second click makes it double. (A palette
+    # element chosen while an atom is selected changes that atom, so the palette is not used here.)
+    ("draw-pointer", "#c=water", [("open", "#draw"), ("mouseat", at(DRAW_AT, 0.35, 0.5)), ("mouseat", at(DRAW_AT, 0.8, 0.5)),
+                                  ("mouseat", at(BOND_AT, 0)), ("mouseat", at(BOND_AT, 0))], 3,
+     {"has_text": [("#draw-status", "SMILES from the drawing: C=C"), ("#draw-said", "Selected Bond C1–C2: double.")],
+      "true": [("() => document.getElementById('draw-smiles').value === 'C=C'", "the SMILES box should read C=C after two atoms, the bond and its second click"),
+               ("() => { const s = window.molLab.draw.state(); return s.atoms === 2 && s.bonds === 1; }", "two atoms and one bond should be drawn: a click on the bond must not add an atom")]}),
+    # a click on an atom selects it and Shift+click on another bonds them: two free carbons (Escape clears the selection
+    # between them), then C1 clicked and C2 Shift+clicked
+    ("draw-pointer-shift", "#c=water", [("open", "#draw"), ("mouseat", at(DRAW_AT, 0.3, 0.5)), ("key", "Escape", "#draw-area"), ("mouseat", at(DRAW_AT, 0.8, 0.5)), ("mouseat", at(ATOM_AT, 0)),
+                                        ("mouseat", at(ATOM_AT, 1), "shift")], 3,
+     {"has_text": [("#draw-status", "SMILES from the drawing: CC")], "live": "Bonded C1 to C2.",
+      "true": [("() => { const s = window.molLab.draw.state(); return s.atoms === 2 && s.bonds === 1 && s.sel && s.sel.type === 'bond'; }", "a Shift+click on the second atom should not add atoms and leave the bond selected")]}),
+    # BUG-133: two questions before the first answer, and the answers delivered out of order through the page's own hook
+    # (no timed wait): each answer must go to its own question, and the box must show the drawing as it is
+    ("draw-answer-order", "#c=water", [("open", "#draw"),
+                                       ("eval", "() => { window.molLabDrawReorder = {}; const a = document.getElementById('draw-area'); a.focus(); for (let k = 0; k < 2; k++) a.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })); }"),
+                                       ("wait", DRAW_IDLE)], 3,
+     {"has_text": [("#draw-status", "SMILES from the drawing: CC")],
+      "true": [("() => document.getElementById('draw-smiles').value === 'CC'", "the SMILES box should show the drawing as it is (CC), not an earlier answer"),
+               ("() => { const l = window.molLab.draw.state().log; return l.length === 2 && l.every(e => e.smiles === (e.atoms === 1 ? 'C' : 'CC')); }",
+                "each answer should go to its own question: the one-atom drawing gets C, the two-atom drawing CC")]}),
+    # point group, with its tolerance and its symmetry elements in words
+    ("point-group-water", "#smi=O&seed=42", [], 3,
+     {"visible": ["#pg"], "has_text": [("#pg", "Point group: C2v (tolerance 0.1 Å"), ("#pg", "Symmetry elements: 1 C2 axis; 2 mirror planes containing the main axis (σv).")]}),
+    ("point-group-benzene", "#smi=c1ccccc1&seed=42", [], 12, {"has_text": [("#pg", "Point group: D6h"), ("#pg", "1 mirror plane across the main axis (σh)"), ("#pg", "a centre of inversion")]}),
+    ("point-group-flat", None, [("search", "flatium chloride")], 2, {"has_text": [("#pg", "not determined, because this is a flat drawing")]}),
+    ("point-group-crystal", "#c=diamond", [], None, {"hidden": ["#pg", "#charge-colour"]}),
+    # colour by charge: each atom's ball in the colour of its MMFF94 charge, the legend in e, every charge in words
+    ("charge-colour", "#smi=O&seed=42", [("click", "#charge-colour")], 3,
+     {"visible": ["#charge-note", "#charges", "#legend"], "attr": ("#charge-colour", "aria-pressed", "true"),
+      "has_text": [("#legend", "−1 e or below"), ("#legend", "+1 e or above"), ("#charge-note", "MMFF94 force-field partial charges, not measured, not a quantum-chemical population analysis"),
+                   ("#charges-list", "O −0.86 e"), ("#charges-list", "H1 +0.43 e"), ("#charges-list", "H2 +0.43 e")],
+      "true": [("() => { const c = window.molLab.stats().drawn.colors; return c.length === 3 && c[0] === '#c3383a' && c[1] === '#7bb4d5' && c[2] === '#7bb4d5'; }",
+                "water's oxygen (−0.86 e) should be drawn #c3383a and each hydrogen (+0.43 e) #7bb4d5")]}),
+    ("charge-colour-off", "#smi=O&seed=42", [("click", "#charge-colour"), ("click", "#charge-colour")], 3,
+     {"hidden": ["#charge-note", "#charges"], "attr": ("#charge-colour", "aria-pressed", "false"), "has_text": [("#legend", "Oxygen (1)")]}),
+    # PubChem's or the lab's own shapes have no charges here: the button says why and keeps focus
+    ("charge-unavailable", "#c=water", [("click", "#charge-colour")], 3,
+     {"visible": ["#charge-why"], "hidden": ["#charges", "#charge-note"], "attr": ("#charge-colour", "aria-disabled", "true"),
+      "live": "Partial charges are computed for shapes generated or minimised in this browser (MMFF94)."}),
 ]
 
 # what the stand-in PubChem answers for a formula search: real rows (2026-12-04) plus the junk the app has to filter out.
@@ -1562,6 +1646,23 @@ def run_step(page, base, step):
         frames(page)
         if not until(page, SIZED):
             out.append("after full screen changed, the picture's drawing buffer did not follow the stage")
+    elif kind == "mouseat":
+        # 0.7.0: a real mouse click at a point the check works out from the drawing's own geometry (arg: a function
+        # returning the point in viewport pixels), never from the editor's hit-testing code (the lesson of BUG-124).
+        # step[2]: "shift" for a Shift+click
+        pt = page.evaluate(arg)
+        vw, vh = page.evaluate("() => [innerWidth, innerHeight]")
+        if not pt or not (0 <= pt["x"] < vw and 0 <= pt["y"] < vh):
+            out.append(f"the click point {pt} is not on the screen")
+        else:
+            mods = ["Shift"] if len(step) > 2 and step[2] == "shift" else []
+            for m in mods:
+                page.keyboard.down(m)
+            page.mouse.click(pt["x"], pt["y"])
+            for m in mods:
+                page.keyboard.up(m)
+            page.wait_for_function(DRAW_IDLE)
+            settle(page)
     elif kind == "open":
         # open a disclosure (it may be open already, from the state before): a click on its summary only when closed
         if not page.evaluate("sel => document.querySelector(sel).open", arg):

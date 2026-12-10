@@ -91,6 +91,27 @@ Change-set F, on the branch `feat/v0.6.0-structures`, implemented by an Opus sub
 - **New gates:** `tests/formats.test.mjs` (18 tests, fuzzing included) and `tests/structures.test.mjs` (9); `tools/check_generator.mjs` part 4; 28 page states and five new step kinds in `tools/check_layout.py` (upload through the file chooser, a drop, clicks on atoms in front, a real download read back by the page's own reader, a real PNG decoded); mutants F59 to F94.
 - **Not done:** listed in the verification below.
 
+### ITER-011 (2026-12-09): 0.7.0, draw a structure, its point group, its partial charges
+
+Change-set G, on the branch `feat/v0.7.0-draw`, implemented by an Opus subagent: a 2D structure editor of our own (`src/editor.js` model, `src/draw.js` page; OpenChemLib's CanvasEditor checked and set aside for keyboard operation and names, `docs/EDITOR.md`), point-group detection at 0.1 Å (`src/symmetry.js`, `docs/POINT-GROUP.md`), and MMFF94 partial charges through patch OCL-2 with colour by charge, a legend in e and a per-atom list. Defects BUG-127 to BUG-134.
+
+- **New gates:** `tests/symmetry.test.mjs` (6), `tests/charges.test.mjs` (3), `tests/editor.test.mjs` (9); 16 page states; mutants F100 to F119, one per new rule.
+- **Not done:** listed in the verification below.
+
+## Verification of 0.7.0 (2026-12-10, ITER-011)
+
+Measured on this Mac, by Claude (the implementing agent). Firefox was not run (it cannot start on this Mac); WebKit was not run.
+
+- **Unit tests:** 148 of 148 (18 new: symmetry 6, charges 3, editor 9). Charges on the unpatched OpenChemLib build: 0 of 3 pass ("getPartialCharges is not a function"). **Docs:** `DOCS OK` (187 states, 148 tests, 200 mutants). **Generator gate:** `GENERATOR OK`.
+- **Layout, full, `--jobs 4`:** `LAYOUT OK: 0 problems in 6844 page states (36 combinations, 187 states and 3 statement pages each)`. Before the fixes, the 13 new states failed on real defects: Make 3D at 3.38:1 (BUG-130), the SVG hint off-screen in OpenDyslexic at 390 px in all four themes (BUG-131, 16 problems), focus left on Make 3D (BUG-132). After `draw-error` was tightened: that state 0 problems in all 36 combinations.
+- **Mutation gate, whole, `--jobs 4`:** first run `198 of 200 killed, survived: F101 F114`: F101 (elements may swap) because the isotope test cannot catch it (H and D lie at different distances from the centre of mass), F114 because `draw-error` counted the atom's class, not the drawn ring. A test of H and F at mirror places with equal weights, and the state counting `.draw-over`, kill both; then `MUTANTS OK: 200 of 200 killed (693 s)`. F100 to F117: 9 killed by unit tests, 9 by page states.
+- **Point groups and charges, values:** see `docs/POINT-GROUP.md` and `tests/charges.test.mjs` (water O −0.86, H +0.43; acetate O −0.90, C +0.906, CH3 −0.106; methylammonium N −0.853).
+- **By eye:** the lab card with colour by charge (acetate) and the editor with L-alanine (hash drawn), kr-seoul and kr-neon, 1440 and 390 px.
+- **Coordinator's two gaps, closed:** BUG-133 now has `draw-answer-order` (above). Drawing by pointer: `draw-pointer` (two atoms by clicks, the bond clicked twice: C=C) and `draw-pointer-shift` (two free atoms, a click and a Shift+click bond them: CC), real mouse clicks at points the check computes from the SVG's own geometry (the drawing area's box, each atom's drawn mark, each bond line through the SVG's screen matrix), never from the editor's hit test (BUG-124's lesson). The first run of `draw-pointer` failed on its own assumption (choosing O in the palette changes the selected atom, as designed), so it draws without the palette. Mutant F119 offsets the hit test by 0.6 bond lengths and is killed.
+- **After the coordinator's two gaps (2026-12-10):** full layout check `LAYOUT OK: 0 problems in 6952 page states (36 combinations, 190 states and 3 statement pages each)`; unit tests 148 of 148; `DOCS OK` (190 states, 148 tests, 202 mutants); `GENERATOR OK`; `MUTANTS OK: 202 of 202 killed (692 s)`; the offline rebuild (`tools/build_data.py --offline` in a copy, as `tools/gates.sh` runs it) byte-identical to `data/` (data/version.json, edited by hand to 0.7.0, sha256 081768da… in both).
+- **Not covered:** real screen readers; Firefox and WebKit.
+- RSI: about 70 minutes of gate time -> top loss: a whole mutation rerun for two survivors that a mutant-first check of each new state would have caught in 8 minutes -> fix: run the new mutants alone (`mutants.py F100 ...`) before the whole gate, done for the rerun.
+
 ## Verification of 0.6.0 (2026-12-09, ITER-010)
 
 Measured on this Mac, by Claude (the implementing agent). Firefox was not run (it cannot start on this Mac).
@@ -1077,6 +1098,55 @@ Reported by the planner as "BUG-050"; that number was already taken in this chan
 - **Root cause:** 0.6.0 put the Export block next to the share buttons, by kind (saving), not by what the reader needs next to the picture; no check measured where the controls end up with Export open.
 - **Choice:** everything that operates or reads the picture stays together directly under it: the turn and zoom buttons and Copy link, Save picture and Full screen (inside the viewer box, as before), then the help text, the display controls, Measure between atoms and the colour legend. Export follows them, before the description and the tables. Saving a file is done after looking and measuring, and Export no longer pushes anything away from the picture. No CSS reorders the page and no element has a positive tabindex, so the tab order and the screen-reader reading order follow the visual order.
 - **Prevention:** step `controlsnear` in `export-open-controls-near` (new): with Export open on an ORCA input, Ball and stick must come before the Export panel in the page's order and end at most 420 px below the picture (221 to 370 px measured with the new order; 390 px in OpenDyslexic is the most). Mutant F99 moves Export back: both assertions fail in every font at 390, 768 and 1440 px (726 to 1298 px).
+
+### BUG-127: point groups: nearly symmetric benzene lost its C2 axes
+
+- **Problem:** found by the new test "0.03 Å of noise keeps the group": benzene shaken by 0.03 Å came out C6h, not D6h. Two causes, each measured: candidate axes were merged when within 6°, and a principal axis of a symmetric top points anywhere in its degenerate plane, so it stood 5° from a C2 and hid it (the C2 at 30° and 90° were never tried); and an axis made from one or two atoms carries their error (0.03 Å on an atom 1.4 Å out tilts it about 1°, which moves an atom 2.5 Å out by 0.1 Å under a C2).
+- **Fix:** candidates are kept apart only within 0.5°; each is matched loosely (3 × tolerance), re-estimated from every matched pair, and only then tested at 0.1 Å (`src/symmetry.js`, `refineAxis`, `refineNormal`).
+- **Prevention:** the noise test on twelve molecules; mutant F103 removes the refinement.
+
+### BUG-128: the editor: a stereocentre drawn without a wedge was refused
+
+- **Problem:** found by `tests/editor.test.mjs` (alanine drawn with no wedge): OpenChemLib's `validate()` throws "Over- or under-specified stereo feature" for a molfile stereocentre with no wedge, while the same molecule typed as SMILES without @ is accepted. The drawing was refused instead of left open.
+- **Fix:** `smilesOfDrawing` lets that one message pass when no wedge or hash is drawn at all; with a wedge drawn it still refuses (an over-specified centre is a real error).
+- **Prevention:** the test; mutant F111.
+
+### BUG-129: the editor's molfiles did not read back as written
+
+- **Problem:** found by the molfile round-trip test: `loadMolfile` rescaled every file to a median bond of exactly 1 (the editor's own were 0.99998 after 4 decimals, so every atom moved by 3e-5), read "-0.0000" as −0, and a cut-off file whose last line is empty was read as an atom of no element instead of refused.
+- **Fix:** only a file more than 5% from bond length 1 is rescaled; −0 is read as 0; a line shorter than its fields is refused with its line number.
+- **Prevention:** the round-trip test (coordinates within the format's 5e-5) and the cut-off file test.
+
+### BUG-130: Make 3D, unavailable, failed contrast
+
+- **Problem:** found by the layout check (`draw-empty`, `draw-undo`, `draw-error`): the unavailable Make 3D was the pink button at 60% opacity, 3.38:1 for its white text (needs 4.5:1).
+- **Fix:** an unavailable Make 3D is drawn as the page's other unavailable controls are (sheet background, muted text, dashed border).
+- **Prevention:** those states, in every theme.
+
+### BUG-131: the empty drawing's hint ran off a phone screen in OpenDyslexic
+
+- **Problem:** found by the layout check: "Empty: press Enter or click to add an atom" is SVG text, which does not wrap; at 390 px in OpenDyslexic it ran 41 px past both edges (all four themes).
+- **Fix:** the SVG says only "Empty"; the how-to is in `#draw-said` and `#draw-keys`, which wrap.
+- **Prevention:** `draw-empty` and `draw-undo` in every font and size.
+
+### BUG-132: after Make 3D, focus stayed on the button
+
+- **Problem:** found by the layout check's focus test (`draw-make-3d`): the new shape was drawn but focus stayed on Make 3D, far from the title that names it.
+- **Fix:** as Generate here: focus moves to the title when a shape was drawn, and stays on Make 3D after a refusal.
+- **Prevention:** the state's focus expectation.
+
+### BUG-133: the editor's worker could pair an answer with the wrong question
+
+- **Problem:** found by reading the code before it ran: `src/draw.js` kept one waiting slot, so a second question asked before the first answer arrived would take the first answer as its own, and the SMILES box showed the drawing as it was before (two keys pressed at once: the drawing CC, the box C).
+- **First fix, not enough:** a queue in the order asked. It holds only while answers arrive in order; the coordinator asked for a check that delivers them out of order, and on that the queue gives each question the other's answer (mutant F118).
+- **Fix:** every question carries an id, the worker (`src/generate-worker.js`) sends it back, and the answer goes to the question with that id; each caller still numbers its questions and drops an answer when a newer one was asked.
+- **Prevention:** page state `draw-answer-order`: two Enters in one task (two questions before any answer), the answers delivered out of order through the page's own hook (`window.molLabDrawReorder`, webdriver only; no timed wait), and a log of what each question got. On a scratch copy with the old single-slot code it fails three ways ("SMILES from the drawing: C", each answer to its own question, the box should show CC); on the id pairing it passes in all 36 combinations. Mutant F118 puts the queue back and is killed by it.
+
+### BUG-134: a charge of −0.57 e was written "−0.570 e"
+
+- **Problem:** seen in the first page run: the per-atom list chose 2 or 3 decimals from a floating-point remainder.
+- **Fix:** three decimals with a last zero dropped (MMFF94's increments have at most three).
+- **Prevention:** `charge-colour` asserts "O −0.86 e" and "H1 +0.43 e".
 
 ## Verification (2026-12-04, ITER-004)
 

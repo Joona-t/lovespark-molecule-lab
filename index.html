@@ -56,6 +56,40 @@
       <input type="file" id="import-file" accept=".mol,.sdf,.sd,.xyz,.pdb,.ent" hidden>
     </div>
     <p id="import-hint" class="hint">MOL, SDF, XYZ or PDB, or drop the file on the picture. It is read in this browser; nothing is uploaded.</p>
+    <!-- 0.7.0: the 2D structure editor (src/draw.js, src/editor.js; why our own: docs/EDITOR.md) -->
+    <details id="draw" class="joins draw">
+      <summary>Draw a structure</summary>
+      <p id="draw-keys" class="hint">Click to add or select atoms, Shift+click an atom to bond it to the selected one. In the drawing: arrow keys select an atom, Shift+arrow a bond; Enter adds an atom (or cycles the selected bond); C N O S P F H I, L for Cl, B for Br set the element; 1 2 3 bond order; + and − charge; W wedge or hash; Delete; Ctrl+Z undo, Ctrl+Shift+Z redo; Escape clears the selection.</p>
+      <div id="draw-palette" class="draw-palette" role="group" aria-label="Element for new atoms"></div>
+      <div id="draw-area" class="draw-area" tabindex="0" role="application" aria-roledescription="structure editor" aria-label="Structure drawing" aria-describedby="draw-said draw-keys">
+        <svg id="draw-svg" class="draw-svg" aria-hidden="true" focusable="false" preserveAspectRatio="xMidYMid meet"></svg>
+      </div>
+      <p id="draw-said" class="draw-said"></p>
+      <div class="draw-tools" role="group" aria-label="Edit the drawing">
+        <button type="button" class="tog" id="draw-add">Add atom</button>
+        <button type="button" class="tog" id="draw-order">Bond order</button>
+        <button type="button" class="tog" id="draw-stereo">Wedge or hash</button>
+        <button type="button" class="tog" id="draw-plus" aria-label="Charge plus one">Charge +</button>
+        <button type="button" class="tog" id="draw-minus" aria-label="Charge minus one">Charge −</button>
+        <button type="button" class="tog" id="draw-delete">Delete</button>
+        <button type="button" class="tog" id="draw-undo">Undo</button>
+        <button type="button" class="tog" id="draw-redo">Redo</button>
+        <button type="button" class="tog" id="draw-clear">Clear</button>
+      </div>
+      <div id="draw-rings" class="draw-tools" role="group" aria-label="Rings (on the selected atom, or on their own)">
+        <button type="button" class="tog" data-ring="benzene">Benzene</button>
+        <button type="button" class="tog" data-ring="cyclohexane">Cyclohexane</button>
+        <button type="button" class="tog" data-ring="cyclopentane">Cyclopentane</button>
+      </div>
+      <div class="field-row">
+        <label for="draw-smiles">SMILES</label>
+        <input id="draw-smiles" type="text" spellcheck="false" autocomplete="off" autocapitalize="off" maxlength="400" aria-describedby="draw-status">
+        <button type="button" class="tog" id="draw-load">Draw this SMILES</button>
+      </div>
+      <p id="draw-status" class="draw-status"></p>
+      <button type="button" class="btn" id="draw-make">Make 3D</button>
+      <p class="hint">Stereo comes from wedges and hashes drawn here, or from @ and / \ in a SMILES; a centre without them is left open and the generator says which way it drew it. Make 3D runs the same generator, checks and refusals as a typed SMILES.</p>
+    </details>
     <div class="switch-row">
       <label class="check"><input type="checkbox" id="builtin" aria-describedby="builtin-note"><span>Built-in only: never ask PubChem</span></label>
     </div>
@@ -129,10 +163,12 @@
       </div>
       <button type="button" class="tog" id="labels" aria-pressed="false" aria-describedby="labels-why">Labels</button>
       <button type="button" class="tog" id="numbers" aria-pressed="false" hidden>Numbers</button>
+      <button type="button" class="tog" id="charge-colour" aria-pressed="false" aria-describedby="charge-why" hidden>Colour by charge</button>
       <button type="button" class="tog" id="motion" aria-pressed="true">Motion</button>
       <button type="button" class="tog" id="reset">Reset view</button>
     </div>
     <p id="labels-why" class="hint" hidden></p>
+    <p id="charge-why" class="hint" hidden></p>
     <div id="pick" class="pick" hidden>
       <label for="pick-atoms" class="pick-l">Measure between atoms</label>
       <div class="field-row">
@@ -143,6 +179,11 @@
       <p id="pick-out" class="pick-out"></p>
     </div>
     <ul id="legend" class="legend" aria-label="What the colours mean"></ul>
+    <p id="charge-note" class="hint" hidden>MMFF94 force-field partial charges, not measured, not a quantum-chemical population analysis. In units of the elementary charge e; values beyond ±1 e are drawn in the end colours.</p>
+    <details id="charges" class="joins" hidden>
+      <summary>Every atom’s partial charge</summary>
+      <ul id="charges-list" class="charges-list"></ul>
+    </details>
     <!-- 0.6.0: Export after everything that operates or reads the picture (turn and zoom, share, help, display
          controls, measuring, the legend), so an open Export never pushes them away from it (BUG-126) -->
     <details id="export" class="joins export" hidden>
@@ -177,6 +218,7 @@
       <p id="export-status" class="hint share-status" hidden></p>
     </details>
     <p id="desc" class="desc"></p>
+    <p id="pg" class="pg" hidden></p>
     <details id="joins" class="joins" hidden>
       <summary>Every atom and what it is bonded to</summary>
       <p id="joins-list"></p>

@@ -129,10 +129,20 @@ export function modelOf(mol) {
 
 /** MMFF energy of the molecule's present coordinates, in kcal/mol, from a fresh force field (never a minimiser's cache). */
 const energyOf = (mol, table) => new ForceFieldMMFF94(mol, table).getTotalEnergy();
+/**
+ * MMFF94 partial charges (0.7.0), one per atom in the molecule's own order, in units of the elementary charge e. They are
+ * the charges MMFF94's electrostatic term uses: bond-charge increments added to the formal charges (Halgren 1996), read
+ * through getPartialCharges(), which patch OCL-2 adds to OpenChemLib's force field (vendor/openchemlib/PATCHES.md).
+ * They depend on the atom types and bonds only, not on the coordinates, and MMFF94s uses MMFF94's charge parameters
+ * unchanged. Force-field charges: not measured, not a quantum-chemical population analysis.
+ */
+export function chargesOf(mol, table = 'MMFF94s') {
+  return new ForceFieldMMFF94(mol, table).getPartialCharges().map(q => Math.round(q * 1e4) / 1e4);
+}
 
 /**
  * Generate one conformer. req: { smiles | molfile, seed, forceField: 'MMFF94s', maxIters }. Returns the result or throws
- * Refused. The result: { model, smiles, seed, forceField, energy, converged, minimised, attempts, iterationsCap, stereo,
+ * Refused. The result: { model, smiles, seed, forceField, energy, converged, minimised, attempts, iterationsCap, charges, stereo,
  * audit, method, versions, heavy }.
  */
 export function generate(req) {
@@ -186,7 +196,7 @@ function finish(conf, mol, wanted, table, maxIters, seed, what) {
     const i = conf.getBondAtom(0, moved.b), j = conf.getBondAtom(1, moved.b);
     throw new Refused(`MMFF94s and ${what === 'imported' ? 'the file' : "OpenChemLib's own bond table"} disagree about the bond ${conf.getAtomLabel(i)}${i + 1}–${conf.getAtomLabel(j)}${j + 1}: minimisation moved it from ${before[moved.b].toFixed(3)} Å to ${moved.d.toFixed(3)} Å. MMFF94 most likely has no parameter for this bond (it then estimates one from the two elements alone, as a single bond) or has typed an atom wrongly, so the ${what === 'imported' ? 'shape' : what} is not drawn.`);
   }
-  const energy = energyOf(conf, table);
+  const energy = energyOf(conf, table), charges = chargesOf(conf, table);
   const drawn = stereoFrom3D(conf);
   const stereo = compareStereo(wanted, drawn);
   if (!stereo.ok) {
@@ -197,7 +207,7 @@ function finish(conf, mol, wanted, table, maxIters, seed, what) {
   const report = audit(model);
   if (!report.ok) throw new Refused(`The geometry audit failed, so the ${what === 'imported' ? 'shape' : what} is not drawn: ${report.problems.slice(0, 3).join('; ')}${report.problems.length > 3 ? `; and ${report.problems.length - 3} more` : ''}.`);
   return {
-    model, energy, converged, minimised: converged, attempts,
+    model, energy, converged, minimised: converged, attempts, charges,
     stereo: { checked: stereo.checked, undefined: stereo.undefined.map(u => ({ ...u, label: u.kind === 'atom' ? `${mol.getAtomLabel(+u.where)}${+u.where + 1}` : u.where.split('-').map(i => `${mol.getAtomLabel(+i)}${+i + 1}`).join('=') })) },
     audit: { bonds: report.bonds, angles: report.angles, rings: report.rings, worst: report.worst },
   };
@@ -301,4 +311,44 @@ export function smilesOfMolfile(molfile) {
   const mol = readInput({ molfile });
   screen(mol);
   return mol.toIsomericSmiles();
+}
+
+// ------------------------------------------------------------------ 0.7.0: the 2D editor's conversions (src/draw.js)
+/**
+ * The SMILES of a drawing (a 2D V2000 molfile from src/editor.js): OpenChemLib reads it, wedges and hashes included (the
+ * chiral flag is 1 when one is drawn), checks the valences and writes its isomeric SMILES. Returns { smiles, heavy,
+ * pieces }; { smiles: '' } for an empty drawing. Throws Refused with OpenChemLib's reason when the drawing is not a
+ * structure it accepts (a carbon with five bonds).
+ */
+export function smilesOfDrawing(molfile) {
+  let mol;
+  try { mol = Molecule.fromMolfile(molfile); } catch (err) { throw new Refused(`OpenChemLib cannot read the drawing: ${String(err?.message || err).replace(/^[\w$]+:\s*/, '')}.`); }
+  if (!mol.getAllAtoms()) return { smiles: '', heavy: 0, pieces: 0 };
+  // validate() also calls a stereocentre drawn without a wedge or hash "under-specified"; a drawing with no wedge or hash
+  // at all leaves every centre open, as a SMILES without @ does, so that message refuses only when one is drawn
+  let wedges = 0;
+  for (let b = 0; b < mol.getAllBonds(); b++) if (mol.isStereoBond(b)) wedges++;
+  try { mol.validate(); } catch (err) {
+    const why = String(err?.message || err);
+    const open = !wedges && /Over- or under-specified stereo feature/.test(why);
+    if (!open && !/unbalanced atom charge/.test(why)) throw new Refused(`The drawing is not a structure OpenChemLib accepts: ${why.replace(/^[\w$]+:\s*/, '')}.`);
+  }
+  return { smiles: mol.toIsomericSmiles(), heavy: mol.getAtoms(), pieces: mol.getFragments().length };
+}
+
+/**
+ * A drawing of a SMILES: OpenChemLib parses it and lays it out in 2D (bonds about 1 long), with wedges and hashes for its
+ * stereocentres, and writes a V2000 molfile for the editor. Throws Refused with the reason.
+ */
+export function drawingOfSmiles(smiles) {
+  if (typeof smiles !== 'string' || !smiles.trim()) throw new Refused('There is no SMILES to draw.');
+  let mol;
+  try {
+    mol = Molecule.fromSmiles(smiles.trim());
+    try { mol.validate(); } catch (err) { if (!/unbalanced atom charge/.test(String(err?.message || err))) throw err; }
+  } catch (err) {
+    throw new Refused(`This is not a SMILES OpenChemLib can read: ${String(err?.message || err).replace(/^[\w$]+:\s*/, '').replace(/^SmilesParser:\s*/, '')}.`);
+  }
+  if (mol.getAllAtoms() > 250) throw new Refused(`It has ${mol.getAllAtoms()} atoms; a drawing holds at most 250.`);
+  return { molfile: mol.toMolfile(), smiles: mol.toIsomericSmiles() };
 }

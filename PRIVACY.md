@@ -1,6 +1,6 @@
 # Privacy
 
-Molecule Lab collects nothing. It has no analytics, no cookies, no accounts and no advertising. This page says exactly what stays in your browser and what is sent, and where. It describes version 0.6.0; the code it describes is `src/app.js`, `src/store.js`, `src/boot.js`, `src/page.js` and `sw.js`.
+Molecule Lab collects nothing. It has no analytics, no cookies, no accounts and no advertising. This page says exactly what stays in your browser and what is sent, and where. It describes version 0.7.0; the code it describes is `src/app.js`, `src/store.js`, `src/boot.js`, `src/page.js` and `sw.js`.
 
 ## What is sent, and to whom
 
@@ -16,6 +16,7 @@ Molecule Lab collects nothing. It has no analytics, no cookies, no accounts and 
 
 - **Shapes generated in your browser** (0.5.0): a SMILES you type, and **Generate here** on a PubChem shape, are worked out entirely in your browser, in a background thread (a Web Worker) that runs this site's own copy of OpenChemLib. Nothing about them is sent anywhere: the thread fetches only OpenChemLib's own resource file from this site. A generated shape is not kept in your browser's storage; the address carries its SMILES and seed, so it is in the browser's history like every other view.
 - **Files you open and save** (0.6.0): a structure file you open (MOL, SDF, XYZ or PDB, by the Open button or by dropping it on the picture) is read by this page in your browser and never uploaded; it is not kept in your browser's storage, and the address does not carry it. Conformers, **Minimise with MMFF94s** and every file you save (structure files, quantum-chemistry inputs, PNG pictures) are made in your browser too; a saved file goes to your own downloads and nowhere else. Each saved file carries a comment saying where the structure came from, which Molecule Lab made it and the date; nothing about you.
+- **Drawings** (0.7.0): a structure you draw in **Draw a structure** stays in this page. It is read by OpenChemLib in a worker in your browser (its SMILES, its 2D layout); point groups and partial charges are computed in your browser too. Nothing is sent, and the drawing is not kept in your browser's storage; a shape made from it with **Make 3D** has a link that carries its SMILES, as any generated shape's does.
 
 The page's security policy allows connections only to its own site and to PubChem; any other request the page tried to make would be blocked by the browser. A link you open is a new visit in its own tab, not a request from the page.
 

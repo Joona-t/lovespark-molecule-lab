@@ -17,6 +17,15 @@ PATCHES = [
     # Java: org.openmolecules.chem.forcefield.mmff / com.actelion.research.chem.forcefield.mmff.type.Atom,
     #   isCarboxylateO = nOtoS == 2;   ->   isCarboxylateO = nOtoS == 2 && degree(mol, nbr) == 3;
     ("OCL-1", "t.D[lt]==6&&(K=Pn==2,", "t.D[lt]==6&&(K=Pn==2&&t.e[lt]+It(t,lt)==3,", 1),
+    # OCL-2 (0.7.0): a way to read the MMFF94 partial charges. OpenChemLib computes them in
+    # com.actelion.research.chem.forcefield.mmff.type.Charge.getCharges(table, mol) for the electrostatic term, but its
+    # JavaScript API (ForceFieldMMFF94: size, getTotalEnergy, minimise) returns none of them. Two additions, no change to
+    # what is computed: (a) the JS wrapper keeps the name of the table it was made with (sv is JSForceFieldMMFF94's
+    # constructor; e is the table name); (b) a method getPartialCharges() that calls the same getCharges (minified V$) on
+    # the force field's own MMFF molecule (this.a.b, mMMFFMol) with the table looked up as its constructor does it
+    # (Ku(bl, name): ForceFieldMMFF94.mTables.get(name)). It returns a plain array of numbers, one per atom, in e.
+    ("OCL-2a", "function sv(t,e,A){zU||OL(),V_(e),this.a=new B6(t.a,e,new YP)}", "function sv(t,e,A){zU||OL(),V_(e),this.a=new B6(t.a,e,new YP),this.t=e}", 1),
+    ("OCL-2b", "o.size=function(){return this.a.b.r};var d0t=K4", "o.size=function(){return this.a.b.r},o.getPartialCharges=function(){return Array.from(V$(Ku(bl,this.t),this.a.b))};var d0t=K4", 1),
 ]
 
 
