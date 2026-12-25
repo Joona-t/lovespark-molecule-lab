@@ -1282,7 +1282,8 @@ def painted_contrast(page, paint):
     The box is widened by 2 px on each side: a one-letter text node ("H" in H<sub>2</sub>O) is a box the width of the
     letter, and a dense letter can cover a quarter of it, so its measure depended on how it fell on the pixel grid (0.3.0).
     """
-    img = Image.open(io.BytesIO(full_shot(page))).convert("RGB")
+    with Image.open(io.BytesIO(full_shot(page))) as raw_img:
+        img = raw_img.convert("RGB")
     out = []
     for t in paint:
         box = (max(0, int(t["x"]) - 2), max(0, int(t["y"])), min(img.width, int(t["x"] + t["w"]) + 3), min(img.height, int(t["y"] + t["h"]) + 1))
@@ -1355,8 +1356,10 @@ def full_shot(page, path=None):
     if h <= limit:
         png = page.screenshot(full_page=True)
     else:
-        tiles = [Image.open(io.BytesIO(page.screenshot(full_page=True, clip={"x": 0, "y": y, "width": w, "height": min(4000, h - y)}))).convert("RGB")
-                 for y in range(0, h, 4000)]
+        tiles = []
+        for y in range(0, h, 4000):
+            with Image.open(io.BytesIO(page.screenshot(full_page=True, clip={"x": 0, "y": y, "width": w, "height": min(4000, h - y)}))) as tile:
+                tiles.append(tile.convert("RGB"))
         img = Image.new("RGB", (tiles[0].width, sum(t.height for t in tiles)))
         y = 0
         for t in tiles:
@@ -1803,7 +1806,8 @@ def picture_file(page, data, filename):
         return [f"Save picture gave {filename!r}, which is not a PNG"]
     if not info:
         return ["Save picture gave a file but the page did not record what it drew"]
-    img = Image.open(io.BytesIO(data)).convert("RGB")
+    with Image.open(io.BytesIO(data)) as raw_img:
+        img = raw_img.convert("RGB")
     if img.size != (info["width"], info["height"]) or len(data) != info["bytes"]:
         out.append(f"the saved picture is {img.size} and {len(data)} bytes, the page drew {info['width']}x{info['height']} and {info['bytes']} bytes")
     if not filename.endswith("-molecule-lab.png"):
@@ -1882,21 +1886,23 @@ def png_file(page, data, filename):
     want = page.evaluate("""() => { const c = document.getElementById('png-size').value, s = window.molLab.viewer.screenSize();
         if (c === 'w') { const w = +document.getElementById('png-width').value; return [w, Math.max(1, Math.round(w * s.h / s.w))]; }
         return [Math.round(s.w * c), Math.round(s.h * c)]; }""")
-    img = Image.open(io.BytesIO(data))
-    if list(img.size) != want or img.size != (info["width"], info["height"]) or len(data) != info["bytes"]:
-        out.append(f"the PNG is {img.size}, {len(data)} bytes; asked for {want}, the page recorded {info['width']}x{info['height']}, {info['bytes']} bytes")
+    with Image.open(io.BytesIO(data)) as img:
+        img_size = img.size
+        rgba = img.convert("RGBA")
+    if list(img_size) != want or img_size != (info["width"], info["height"]) or len(data) != info["bytes"]:
+        out.append(f"the PNG is {img_size}, {len(data)} bytes; asked for {want}, the page recorded {info['width']}x{info['height']}, {info['bytes']} bytes")
     texts = {t.split(b"\0", 1)[0].decode("latin-1"): t.split(b"\0", 1)[1].decode("latin-1") for k, t in png_chunks(data) if k == "tEXt"}
     if not texts.get("Comment", "").startswith(f"Molecule Lab {VERSION}"):
         out.append(f"the PNG carries no provenance comment: {texts}")
-    a = img.convert("RGBA").getchannel("A")
+    a = rgba.getchannel("A")
     lo, hi = a.getextrema()
     corner = a.getpixel((0, 0))
-    ink = sum(1 for p in img.convert("RGBA").getdata() if p[3] > 0 and sum(p[:3]) < 600)
+    ink = sum(1 for p in rgba.getdata() if p[3] > 0 and sum(p[:3]) < 600)
     if info["transparent"] and (corner != 0 or hi == 0):
         out.append(f"a transparent PNG should have a clear corner and an opaque molecule (corner alpha {corner}, most {hi})")
     if not info["transparent"] and lo != 255:
         out.append(f"a PNG on white should be opaque everywhere (least alpha {lo})")
-    if ink < img.size[0] * img.size[1] * 0.005:
+    if ink < img_size[0] * img_size[1] * 0.005:
         out.append(f"the PNG is nearly empty ({ink} inked pixels)")
     return out
 
@@ -2076,7 +2082,9 @@ def picture_contrast(page, mode):
     taken against the stage at that pixel. At least 90% of the edge must reach 3:1: an outline is seen as a line, so a few
     pixels where two atoms touch do not count against it, and an atom with no light rim fails by far."""
     part = {"all": "all", "rings": "ring", "cell": "cell"}[mode]
-    shot = lambda: Image.open(io.BytesIO(page.locator("#view").screenshot(animations="disabled"))).convert("RGB")
+    def shot():
+        with Image.open(io.BytesIO(page.locator("#view").screenshot(animations="disabled"))) as raw_img:
+            return raw_img.convert("RGB")
     page.evaluate(SHOW, part); on = shot()
     page.evaluate(SHOW, "none"); off = shot()
     page.evaluate(SHOW, "all")
