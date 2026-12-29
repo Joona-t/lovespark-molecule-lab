@@ -197,6 +197,8 @@ select { -webkit-appearance: none; appearance: none; padding-right: 34px;
 .nav { display: flex; flex-wrap: wrap; gap: 8px; }
 .navb { min-width: 44px; min-height: 44px; display: inline-flex; align-items: center; justify-content: center; font: 700 1.2em/1 var(--font-body); color: var(--ink); background: var(--sheet-soft);
   border: 1.5px solid var(--frame); border-radius: 12px; box-shadow: 2px 2px 0 var(--shade); cursor: pointer; touch-action: manipulation; user-select: none; -webkit-user-select: none; }
+.navb--play { gap: 6px; padding: 0 13px; min-width: 6.4em; font-size: .92em; }
+.navb--play[aria-pressed="true"] { background: var(--ink); color: var(--on-ink); }
 .navb:active { background: var(--sakura-soft); }
 /* without WebGL: nothing that only acts on the picture */
 .no-3d .nav, .no-3d #keys, .no-3d #styles, .no-3d #labels, .no-3d #numbers, .no-3d #labels-why, .no-3d #reset, .no-3d #cells, .no-3d #save, .no-3d #full { display: none; }
@@ -400,9 +402,9 @@ select { -webkit-appearance: none; appearance: none; padding-right: 34px;
   button, button *, select, input { -webkit-text-fill-color: ButtonText; }
   select { -webkit-appearance: auto; appearance: auto; }   /* forced colours drop the drawn arrow: the system's own menu instead */
   input::placeholder { -webkit-text-fill-color: GrayText; }
-  .chip[aria-current="true"], .chip[aria-current="true"] *, .seg input:checked + span, .tog[aria-pressed="true"] { -webkit-text-fill-color: HighlightText; }
+  .chip[aria-current="true"], .chip[aria-current="true"] *, .seg input:checked + span, .tog[aria-pressed="true"], .navb--play[aria-pressed="true"], .navb--play[aria-pressed="true"] * { -webkit-text-fill-color: HighlightText; }
   .el, .el *, .sw, .dot { -webkit-text-fill-color: currentcolor; }
-  .chip[aria-current="true"], .seg input:checked + span, .tog[aria-pressed="true"] { forced-color-adjust: none; background: Highlight; color: HighlightText; }
+  .chip[aria-current="true"], .seg input:checked + span, .tog[aria-pressed="true"], .navb--play[aria-pressed="true"] { forced-color-adjust: none; background: Highlight; color: HighlightText; }
   .el, .sw, .dot, .el::after, .sw::after, .dot--plus::after { forced-color-adjust: none; }
   .el, .sw, .dot { border: 1.5px solid CanvasText; }
   .el[aria-current="true"] { box-shadow: inset 0 0 0 3px Highlight; }

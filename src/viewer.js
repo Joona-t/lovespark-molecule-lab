@@ -91,8 +91,10 @@ export class Viewer {
     // OrbitControls sets touch-action: none on the canvas, which blocks the page's own scrolling under one finger. Put
     // pan-y back (0.4.0: until then the stylesheet's pan-y was overridden, and one finger on the picture did nothing)
     canvas.style.touchAction = 'pan-y';
-    this.controls.addEventListener('change', () => this.requestRender());
-    this.controls.addEventListener('start', () => this.grab());
+    this._interacting = false;
+    this.controls.addEventListener('start', () => { this._interacting = true; });
+    this.controls.addEventListener('end', () => { this._interacting = false; });
+    this.controls.addEventListener('change', () => { if (this._interacting) this.grab(); this.requestRender(); });
     canvas.addEventListener('keydown', e => this.key(e));
     // 0.6.0: a click on an atom (a press and release that did not move, not a drag that turns) picks it: onPick(index)
     this.picked = []; this.onPick = null;

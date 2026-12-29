@@ -29,7 +29,7 @@ const root = document.documentElement;
 
 // by, byName and compounds have no prototype: a typed "constructor" or "__proto__" finds nothing, not Object's members.
 // motion: boot.js set data-motion from the saved choice (ml-motion), or from the system's reduced-motion setting.
-const S = { chargeColour: false, ens: null, picked: [], elements: [], by: Object.create(null), byName: Object.create(null), compounds: Object.create(null), known: new Set(), library: null, lattices: [], sel: null, comp: null, turn: 0, style: 'ball', labels: false, numbers: false, motion: root.dataset.motion !== 'off', cells: 1, mine: [], kept: 0,
+const S = { chargeColour: false, ens: null, picked: [], elements: [], by: Object.create(null), byName: Object.create(null), compounds: Object.create(null), known: new Set(), library: null, lattices: [], sel: null, comp: null, turn: 0, style: 'ball', labels: false, numbers: false, motion: root.dataset.motion !== 'off', motionPref: root.dataset.motion !== 'off', grabPaused: false, cells: 1, mine: [], kept: 0,
   linkCells: 1, version: null, place: null, builtinOnly: false, choiceKept: true };
 S.builtinOnly = builtinChoice();
 let viewer = null;
@@ -75,7 +75,7 @@ const ready = (async function start() {
   }
   try {
     viewer = new Viewer($('stage'), { colorOf: s => S.by[s]?.color || '#b0a0b8', radiusOf: s => S.by[s]?.radius ?? null },
-      { motion: S.motion, onMotion: on => setMotion(on, false), onLost: lost => { $('lost').hidden = !lost; } });
+      { motion: S.motion, onMotion: on => setMotion(on, false, { fromGrab: true }), onLost: lost => { $('lost').hidden = !lost; } });
   } catch (err) {
     // no WebGL: the picture and every control that only acts on it go away; the skip link leads to the title
     console.warn('3D unavailable:', err);
@@ -1021,11 +1021,15 @@ function wireStructures() {
 }
 
 // ------------------------------------------------------------------ selections
+function resumeMotionOnSelect() {
+  if (S.grabPaused && S.motionPref) setMotion(true, false);
+}
 function selectElement(e, view, focus) {
   const drawable = e.form.kind !== 'none';
   S.turn++; S.comp = null;
   S.sel = { type: 'element', e, view: view === 'form' && drawable ? 'form' : 'atom' };
   S.cells = S.linkCells; S.linkCells = 1;
+  resumeMotionOnSelect();
   remember({ e: e.symbol, v: S.sel.view });
   say('');
   draw(focus);
@@ -1034,6 +1038,7 @@ function selectElement(e, view, focus) {
 function selectCompound(name, model, focus, keep = false) {
   if (!keep) { S.turn++; S.comp = null; say(''); }
   S.sel = { type: 'compound', name, model };
+  resumeMotionOnSelect();
   // a record from PubChem (not a built-in) carries its CID, so the link opens exactly this record
   const cid = model.cid && !isBuiltIn(name) ? model.cid : undefined;
   if (model.origin === 'generated') remember({ smi: model.gen.input, seed: model.gen.seed, ...(model.gen.conf ? { conf: model.gen.conf.requested, k: model.gen.conf.index } : {}) });
@@ -1046,6 +1051,7 @@ function selectLattice(l, focus, keep = false) {
   if (!keep) { S.turn++; S.comp = null; say(''); }
   S.sel = { type: 'lattice', l };
   S.cells = S.linkCells; S.linkCells = 1;
+  resumeMotionOnSelect();
   remember(S.comp ? { f: S.comp.typed, n: l.key } : { c: l.key });
   draw(focus);
 }
@@ -1447,19 +1453,36 @@ function syncTools() {
   $('labels').setAttribute('aria-pressed', S.labels);
   $('numbers').setAttribute('aria-pressed', S.numbers);
   $('motion').setAttribute('aria-pressed', S.motion);
+  const play = $('play');
+  if (play) {
+    play.setAttribute('aria-pressed', S.motion);
+    const lbl = S.motion ? 'Pause animation' : 'Play animation';
+    play.setAttribute('aria-label', lbl);
+    play.title = lbl;
+    $('play-ico').textContent = S.motion ? '⏸' : '▶';
+    $('play-txt').textContent = S.motion ? 'Pause' : 'Play';
+  }
 }
 
 // ------------------------------------------------------------------ motion: one control for the model and the background
 /** on: turn both the model and the glyph field; persist: save it as the person's choice (ml-motion), read by boot.js. */
-function setMotion(on, persist) {
+function setMotion(on, persist, { fromGrab = false } = {}) {
   S.motion = on;
+  if (fromGrab) {
+    S.grabPaused = !on;
+  } else {
+    S.motionPref = on;
+    S.grabPaused = false;
+  }
   root.dataset.motion = on ? 'on' : 'off';                          // the glyph field watches this attribute
   viewer?.setMotion(on);
   if (persist) save('ml-motion', on ? 'on' : 'off');
   syncTools();
 }
 function wireMotion() {
-  $('motion').addEventListener('click', () => { setMotion(!S.motion, true); announce(S.motion ? 'Motion on' : 'Motion off'); });
+  const toggle = () => { setMotion(!S.motion, true); announce(S.motion ? 'Motion on' : 'Motion off'); };
+  $('motion').addEventListener('click', toggle);
+  $('play')?.addEventListener('click', toggle);
   // a live change of the system setting is followed at once, and from then on it is what counts
   reducedMQ.addEventListener('change', () => { try { localStorage.removeItem('ml-motion'); } catch { /* blocked */ } setMotion(!reducedMQ.matches, false); });
 }
@@ -1669,7 +1692,7 @@ function wire() {
   $('cells-less').addEventListener('click', cellsBy(-1));
   $('cells-more').addEventListener('click', cellsBy(1));
   // turn and zoom buttons: one step per press, repeating while held (pointer or Enter), the same code as the keys
-  for (const b of document.querySelectorAll('.navb')) {
+  for (const b of document.querySelectorAll('.navb[data-step]')) {
     let timer = 0, fromPointer = false;
     const stop = () => { clearTimeout(timer); timer = 0; };
     const run = () => viewer?.step(b.dataset.step);

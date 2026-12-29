@@ -2426,24 +2426,33 @@ def motion_steps(page, base, problems):
     # movement is waited for (it can be shown as soon as it happens); stillness is timed, since only time can show it
     if not until(page, "f0 => window.molLab.field() > f0", page.evaluate("() => window.molLab.field()")):
         problems.append("motion: the glyph background did not move with motion on")
-    # turning by key stops the spin, and the Motion control says so
+    # turning by key stops the spin, and the Motion + Play controls say so
     page.focus("#view"); page.keyboard.press("ArrowLeft")
     if not until(page, OFF) or still()[1] != 0:
         problems.append("motion: turning the picture by key did not stop the spin (or Motion still says on)")
+    if page.get_attribute("#play", "aria-pressed") != "false":
+        problems.append("motion: Play button still says pressed after turning by key")
+    # changing compound after a grab resumes the default animation automatically (unless Motion was explicitly paused)
+    page.click('.chip[data-key="caffeine"]'); settle(page)
+    if not until(page, ON) or not until(page, "y0 => window.molLab.viewer.root.rotation.y !== y0", page.evaluate("() => window.molLab.viewer.root.rotation.y")):
+        problems.append("motion: changing compound after a key turn did not resume animation")
     # one control for both, remembered across a reload
     page.reload(); settle(page)
     if page.get_attribute("#motion", "aria-pressed") != "true":
         problems.append("motion: a turn by key was remembered as a choice to stop motion")
-    page.click("#motion")
+    page.click("#play")
     got = still() if until(page, OFF) else ["Motion still on", 0]
     if got != [0, 0]:
-        problems.append(f"motion: with Motion off, the background drew {got[0]} frames and the model turned {got[1]:.3f}")
+        problems.append(f"motion: with Play paused, the background drew {got[0]} frames and the model turned {got[1]:.3f}")
+    page.click('.chip[data-key="water"]'); settle(page)
+    if not page.evaluate(OFF) or still() != [0, 0]:
+        problems.append("motion: explicit Pause did not stay paused when changing compound")
     page.reload(); settle(page)
     if not page.evaluate(OFF) or still() != [0, 0]:
         problems.append("motion: Motion off was not remembered after a reload")
-    page.click("#motion")
+    page.click("#play")
     if not until(page, ON) or not until(page, "y0 => window.molLab.viewer.root.rotation.y !== y0", page.evaluate("() => window.molLab.viewer.root.rotation.y")):
-        problems.append("motion: Motion on again did not start the model")
+        problems.append("motion: Play button did not restart the model")
     # a live change of the system setting is followed, and wins over the old choice
     page.emulate_media(reduced_motion="reduce")
     if not until(page, OFF) or still() != [0, 0]:
