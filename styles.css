@@ -197,7 +197,7 @@ select { -webkit-appearance: none; appearance: none; padding-right: 34px;
 .nav { display: flex; flex-wrap: wrap; gap: 8px; }
 .navb { min-width: 44px; min-height: 44px; display: inline-flex; align-items: center; justify-content: center; font: 700 1.2em/1 var(--font-body); color: var(--ink); background: var(--sheet-soft);
   border: 1.5px solid var(--frame); border-radius: 12px; box-shadow: 2px 2px 0 var(--shade); cursor: pointer; touch-action: manipulation; user-select: none; -webkit-user-select: none; }
-.navb--play { gap: 6px; padding: 0 13px; min-width: 6.4em; font-size: .92em; }
+.navb--play { gap: 6px; padding: 0 13px; min-width: 7.2em; font-size: .92em; }
 .navb--play[aria-pressed="true"] { background: var(--ink); color: var(--on-ink); }
 .navb:active { background: var(--sakura-soft); }
 /* without WebGL: nothing that only acts on the picture */
