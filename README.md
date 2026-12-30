@@ -6,7 +6,7 @@ Molecule Lab is a free web page from the LoveSpark suite. You type a composition
 
 No ads. No accounts. Nothing collected. MIT licensed.
 
-Made by Joona and Claude.
+Made by Joona.
 
 ## Open it
 
@@ -149,6 +149,28 @@ The full statement is `privacy.html` (from `PRIVACY.md`). In short:
 - A SMILES or **Generate here** is worked out in your browser (a Web Worker running the site's own OpenChemLib); nothing about it is sent anywhere.
 - A file you open is read in your browser and never uploaded; conformers, minimising and every file you save are made in your browser too.
 - The page's security policy allows connections only to its own site and to PubChem.
+
+## Researching your own compounds (offline and self-hosted)
+
+To work on private or unpublished compounds without sending queries to PubChem:
+
+1. **In the browser right away (no setup):** turn on **Built-in only: never ask PubChem** (or open `?pubchem=off`), then type a SMILES string, sketch in **Draw a structure** → **Make 3D**, or open/drop a `.mol`, `.sdf`, `.xyz` or `.pdb` file. Everything runs locally in your browser via OpenChemLib and MMFF94s.
+2. **Run locally, 100% offline:** clone this repository, start the local static server, and open `http://127.0.0.1:8765/?pubchem=off`:
+
+```sh
+./start.sh
+```
+
+3. **Bundle your own compound library:** built-in molecules live in `data/library.json`, built by `tools/build_data.py`.
+   - To pre-cache additional public compounds once on a build machine (so end-users never query PubChem live), add `(name, pubchem_name, formula)` tuples to `LIBRARY` in `tools/build_data.py`, fetch once, and rebuild offline thereafter:
+
+```sh
+python3 tools/build_data.py            # fetch new LIBRARY entries into tools/cache/ and rebuild data/
+python3 tools/build_data.py --offline  # rebuild data/ strictly offline from tools/cache/ and tools/reference/
+```
+
+   - For private structures that should never touch PubChem, add your own entries directly to `data/library.json` (matching its `name`, `formula`, `atoms`, `bonds` and `origin` fields), or load local `.mol`, `.sdf`, `.xyz` or `.pdb` files in your self-hosted copy.
+4. **Host it yourself:** serve the folder on your own intranet, private static host or air-gapped machine. For a browser-enforced lock, remove PubChem from `connect-src` in `index.html`.
 
 ## For developers
 

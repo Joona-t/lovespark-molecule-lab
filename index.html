@@ -94,6 +94,29 @@
       <label class="check"><input type="checkbox" id="builtin" aria-describedby="builtin-note"><span>Built-in only: never ask PubChem</span></label>
     </div>
     <p id="builtin-note" class="hint" hidden></p>
+    <details id="self-host" class="joins local-guide">
+      <summary>Research your own compounds without PubChem</summary>
+      <p>By default, looking up a name or formula that is not built in sends that query (and your IP address) to PubChem. If you are working on private or unpublished compounds and do not want anything sent to PubChem, you have two ways to keep everything on your own machine:</p>
+      <h3 class="local-h">1. Right here in your browser (no setup)</h3>
+      <ol class="local-steps">
+        <li>Tick <strong>Built-in only: never ask PubChem</strong> above (or bookmark this page with <code>?pubchem=off</code>).</li>
+        <li>Type a <strong>SMILES</strong> string in the search box, sketch in <strong>Draw a structure</strong> and press <strong>Make 3D</strong>, or click <strong>Open a structure file</strong> (or drop a <code>.mol</code>, <code>.sdf</code>, <code>.xyz</code> or <code>.pdb</code> file onto the 3D viewer).</li>
+        <li>Everything — 3D generation (OpenChemLib + MMFF94s), conformers, point groups, partial charges, minimising and exports — runs locally in your browser. Nothing is uploaded or sent to PubChem.</li>
+      </ol>
+      <h3 class="local-h">2. Run and host your own private Molecule Lab + compound library</h3>
+      <ol class="local-steps">
+        <li><strong>Get the static files:</strong> clone the MIT-licensed repo (<a href="https://github.com/Joona-t/lovespark-molecule-lab" target="_blank" rel="noopener noreferrer">github.com/<wbr>Joona-t/<wbr>lovespark-molecule-lab<span class="sr"> (opens in a new tab)</span></a>). There is no backend or build step required.</li>
+        <li><strong>Run locally:</strong> run <code>./start<wbr>.sh</code> and open <code>http://127.0.0.1:8765/<wbr>?pubchem=off</code>. Every script, font and data file stays on your machine.</li>
+        <li><strong>Bundle your own compounds:</strong> the built-in library lives in <code>data/<wbr>library<wbr>.json</code>, compiled by <code>tools/<wbr>build_data<wbr>.py</code>.
+          <ul>
+            <li><em>To pre-download public compounds once ahead of time:</em> add <code>(name, pubchem_name, formula)</code> rows to <code>LIBRARY</code> in <code>tools/<wbr>build_data<wbr>.py</code> and run <code>python3 tools/<wbr>build_data<wbr>.py</code> once; it caches the SDFs in <code>tools/<wbr>cache/</code> with SHA-256 hashes and builds <code>data/<wbr>library<wbr>.json</code>. Later rebuilds run offline with <code>python3 tools/<wbr>build_data<wbr>.py --offline</code>.</li>
+            <li><em>For private structures that should never touch PubChem:</em> add your own entries directly into <code>data/<wbr>library<wbr>.json</code> (following the existing <code>atoms</code>, <code>bonds</code> and <code>formula</code> format), or open local <code>.mol</code> / <code>.sdf</code> / <code>.xyz</code> / <code>.pdb</code> files in your local copy.</li>
+          </ul>
+        </li>
+        <li><strong>Host it yourself:</strong> serve the folder on your lab intranet, private static host or air-gapped machine. For a hard browser-enforced lock, remove <code>https://pubchem.ncbi.nlm.nih.gov</code> from the <code>Content-Security-Policy</code> <code>connect-src</code> line in <code>index<wbr>.html</code> so the browser refuses any PubChem connection.</li>
+      </ol>
+      <p class="hint">See <a href="privacy.html">Privacy</a> for everything that stays in your browser versus what goes to PubChem.</p>
+    </details>
     <div id="down" class="down" hidden>
       <button id="reload" class="btn" type="button">Reload</button>
     </div>
@@ -282,7 +305,7 @@
 
 <footer class="foot">
   <p><strong>Private by design.</strong> Nothing is collected. Looking up something that is not built in asks PubChem, the open chemistry database of the US National Institutes of Health. The request carries the name you typed, the formula in Hill order, or a record’s number; like any web request it also shows PubChem your IP address and this site’s address, but not which page you are on. “Built-in only” sends nothing to PubChem; this site’s own server still serves the page. Lookups are kept in this browser, and once the page has loaded the browser keeps a copy of the lab and its built-in data, so both open without a connection next time.</p>
-  <p>Element data and 3D shapes: PubChem. Crystal data: the Crystallography Open Database and ASE. Atomic weights and isotopes: CIAAW. 3D drawing: three.js. Themes and glyph field: Glyph Grid Studio and LoveSpark. Made by Joona and Claude. Free, MIT licensed.</p>
+  <p>Element data and 3D shapes: PubChem. Crystal data: the Crystallography Open Database and ASE. Atomic weights and isotopes: CIAAW. 3D drawing: three.js. Themes and glyph field: Glyph Grid Studio and LoveSpark. Made by Joona. Free, MIT licensed.</p>
   <ul class="foot-links">
     <li><a href="credits.html">Credits and sources</a></li>
     <li><a href="privacy.html">Privacy</a></li>

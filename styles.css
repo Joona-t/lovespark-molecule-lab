@@ -203,7 +203,7 @@ select { -webkit-appearance: none; appearance: none; padding-right: 34px;
 /* without WebGL: nothing that only acts on the picture */
 .no-3d .nav, .no-3d #keys, .no-3d #styles, .no-3d #labels, .no-3d #numbers, .no-3d #labels-why, .no-3d #reset, .no-3d #cells, .no-3d #save, .no-3d #full { display: none; }
 /* the data could not load: the message and Reload, nothing that cannot work */
-.is-down .facts, .is-down .table, .is-down .tools, .is-down #views, .is-down #legend, .is-down #desc, .is-down #same { display: none; }
+.is-down .facts, .is-down .table, .is-down .tools, .is-down #views, .is-down #legend, .is-down #desc, .is-down #same, .is-down .local-guide { display: none; }
 .stepper output { font-weight: 700; font-size: .88em; padding: 0 8px; min-width: 86px; text-align: center; }
 .legend { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: .95em; }
 .legend li { display: inline-flex; align-items: center; gap: 7px; }
@@ -251,6 +251,12 @@ select { -webkit-appearance: none; appearance: none; padding-right: 34px;
 .link-box { font: 400 .9em/1.3 var(--font-body); color: var(--ink); background: var(--sheet-soft); border: 2px solid var(--frame); border-radius: 10px; padding: 8px 10px; min-height: 44px; width: 100%; box-sizing: border-box; }
 /* the built-in only switch: a native checkbox inside a 44 px tall label */
 .switch-row { margin-top: 8px; }
+.local-guide { margin-top: 4px; }
+.local-guide p, .local-guide li { line-height: 1.55; overflow-wrap: anywhere; }
+.local-h { font: 700 .98em/1.3 var(--font-body); color: var(--ink); margin: 12px 0 4px; }
+.local-steps { margin: 4px 0 0 1.35em; display: grid; gap: 6px; }
+.local-steps ul { list-style: disc; margin: 6px 0 0 1.25em; display: grid; gap: 5px; }
+.local-guide code { font-family: var(--font-mono); font-size: .92em; font-weight: 700; color: var(--ink); overflow-wrap: anywhere; }
 .check { display: inline-flex; align-items: center; gap: 10px; min-height: 44px; font-weight: 700; cursor: pointer; }
 .check input { width: 24px; height: 24px; margin: 0; accent-color: var(--hot-ink); flex: none; cursor: pointer; }
 /* bonds and angles: real tables, numbers lined up */
